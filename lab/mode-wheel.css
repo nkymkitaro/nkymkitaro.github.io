@@ -294,3 +294,8 @@ body.mode-monitor #monitorArea:not(.replaying) .mw.mw-compact .mw-slot .bx.vrb {
   .mw-wheel .m.sel b { color: #fff; }
   .mw-wheel .m.sel::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: #fff; }
 }
+
+/* 初めての人・すぐ離脱した人への一行(2026-11-30)。映像の上に重ね、高さを取らない。タップは下へ通す */
+.mw .mw-guide { position: absolute; left: 0; top: 0; transform: translateX(-50%); background: rgba(12, 22, 54, .8); color: #fff; font-size: 13px; font-weight: 800; line-height: 1.3; padding: 7px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s ease; z-index: 5; }
+.mw .mw-guide.side { transform: translate(-100%, -50%); }
+.mw .mw-guide.show { opacity: 1; }

@@ -82,6 +82,7 @@ function init() {
     <button type="button" class="mw-main" aria-label="VAR"><div class="shape"></div></button>
     <div class="mw-wheel" role="listbox" aria-label="モード"></div>
     <div class="mw-note" role="status"></div>
+    <div class="mw-guide">動いてから押すと、直前が見返せます</div>
     <img class="mw-logo" src="icons/logo-mitori-onscreen.png" alt="MITORI" draggable="false">`;
   area.appendChild(root);
   const q = (s) => $(s, root);
@@ -89,6 +90,20 @@ function init() {
   const slotDl = q('.mw-slot.dl'); const slotRc = q('.mw-slot.rc'); const slotVr = q('.mw-slot.vr'); const note = q('.mw-note');
 
   const st = { pos: 1, rec: false, delay: false, recT: 0, delaySec: 10, open: false };
+
+  // ---- 初めての人・すぐ離脱した人への一行と、動きのヒント(2026-11-30 技術マネージャーの依頼 2026-11-30-to-coder-first-use-guide.md) ----
+  // 「まだ一度も操作していない」(VAR・ディレイ・録画のどれも押していない)間だけ出す。印は端末の中だけ(送らない)。
+  // 前からある「VARを使った」印(js/app.js の kendo-var-var-used)が付いている人も、操作した人として扱う。読めない端末では毎回出す
+  const OP_KEY = 'kendo-var-first-op';
+  const readL = (k) => { try { return localStorage.getItem(k); } catch (err) { return null; } };
+  let operated = readL(OP_KEY) === '1' || readL('kendo-var-var-used') === '1';
+  const t0Visit = Date.now(); let pulsed = false;
+  function markOp() {
+    if (operated) return;
+    operated = true;
+    try { localStorage.setItem(OP_KEY, '1'); } catch (err) { /* 覚えられない端末は、次もまた出る */ }
+    const g = root.querySelector('.mw-guide'); if (g) g.classList.remove('show'); // CSS で0.3秒かけて消える
+  }
   let cur = -1; let userTurn = false; let pending = null; let wasFull = false;
 
   // ---- 今の本番の状態と設定を読む・押す ----
@@ -273,6 +288,7 @@ function init() {
   // ---- 押したときの働き(今の本番のボタンを押す) ----
   const labRec = () => $('#labRec');
   main.addEventListener('click', () => {
+    markOp();
     const k = MODES[cur].k;
     if (k === 'var') {
       const b = $('#btnRewind'); if (b) b.click();
@@ -289,6 +305,7 @@ function init() {
       if (t) { pending = { key: 'delay', t: Date.now() }; t.click(); }
     }
   });
+  [slotRc, slotVr, slotDl].forEach((sl) => sl.querySelector('.bx').addEventListener('click', markOp));
   slotRc.querySelector('.bx').addEventListener('click', () => { if (seatRec()) { const b = labRec(); if (b) b.click(); } else q('#mwList').click(); });
   const startDelay = () => { const t = delayBtns().find((b) => secOf(b) === delaySec()); if (t) t.click(); };
   slotVr.querySelector('.bx').addEventListener('click', () => { const b = $('#btnRewind'); if (b) b.click(); });
@@ -399,7 +416,7 @@ function init() {
   const canFs = () => !!(document.fullscreenEnabled && document.documentElement.requestFullscreen) && !document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
   function fit() {
     const all = [fsBtn, stage, main, wheel, slotRc, slotDl, slotVr, secs, camBtn, backBtn, zoomBtn(), zoomBar(), topRow, flip, logo];
-    if (area.classList.contains('replaying') || !document.body.classList.contains('mode-monitor')) { all.forEach(clear); fsBtn.hidden = true; return; }
+    if (area.classList.contains('replaying') || !document.body.classList.contains('mode-monitor')) { all.forEach(clear); fsBtn.hidden = true; guide.classList.remove('show'); return; }
     const W = window.innerWidth; const H = window.innerHeight; const land = isLand();
     const both = st.rec && st.delay;
     const flipOn = !flip.hidden && !document.body.classList.contains('mw-no-camtools');
@@ -510,9 +527,46 @@ function init() {
     if (camBtn && !camCorner) camBtn.style.background = '';
     root.style.setProperty('--mw-main', `${m}px`);
     px(main, mx, my, m, m);
+    placeGuide(land, mx, my, m);
+  }
+  // 一行の案内: 縦は真ん中のボタンのすぐ上(横の段のボタンにかかるなら、その段の上)。横は真ん中のボタンの左、映像の上。
+  // モードがVARのときだけ(ほかのモードでは、押すと別のことが起きるので文が合わない)
+  const guide = q('.mw-guide');
+  function placeGuide(land, mx, my, m) {
+    const zs = zoomBar();
+    const zoomOpen = zs && getComputedStyle(zs).display !== 'none' && zs.getBoundingClientRect().width > 0;
+    const toast = document.getElementById('toast'); const toastOn = toast && toast.classList.contains('show'); // 指示は一度に1つ(ほかの知らせが出ている間は出さない)
+    const on = !operated && cur >= 0 && MODES[cur].k === 'var' && !st.rec && !st.delay && !zoomOpen && !toastOn;
+    guide.classList.toggle('show', on);
+    guide.classList.toggle('side', land);
+    const h = guide.offsetHeight || 30; const w = guide.offsetWidth || 240;
+    if (land) {
+      // 映像と紺の列の境目をまたがない: 列の中(真ん中のボタンの左)に入ればそこ、入らなければ映像の中の右端、どちらも無理なら映像の下の中央
+      const sr = stage.getBoundingClientRect(); const cy = my + m / 2;
+      let right;
+      if (mx - 10 - w >= sr.right + 8) right = mx - 10;
+      else if (sr.width >= w + 20) right = sr.right - 10;
+      else { guide.classList.remove('side'); guide.style.left = `${Math.round(sr.left + sr.width / 2)}px`; guide.style.top = `${Math.round(sr.bottom - h - 64)}px`; return; }
+      guide.style.left = `${Math.round(right)}px`; guide.style.top = `${Math.round(cy)}px`; return;
+    }
+    let top = my - 8 - h; const cx = mx + m / 2;
+    const hit = (el) => { if (!el || getComputedStyle(el).display === 'none' || el.hidden) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.right > cx - w / 2 && r.left < cx + w / 2 && r.bottom > top && r.top < top + h; };
+    if (hit(camBtn) || hit(zoomBtn()) || hit(flip)) {
+      const ys = [camBtn, zoomBtn(), flip].filter((el) => el && !el.hidden && getComputedStyle(el).display !== 'none').map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.top);
+      top = Math.min(top, ...ys) - 6 - h;
+    }
+    guide.style.left = `${Math.round(cx)}px`; guide.style.top = `${Math.round(top)}px`;
+  }
+  // 迷っている人への、動きのヒント: 撮影画面に着いて20秒、一度も操作していなければ、真ん中のボタンを1回だけゆっくり脈打たせる(1回の訪問に1回まで)
+  function maybePulse() {
+    if (pulsed || operated || Date.now() - t0Visit < 20000) return;
+    if (document.hidden || area.classList.contains('replaying') || !document.body.classList.contains('mode-monitor')) return;
+    pulsed = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) return;
+    main.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 800, easing: 'ease-in-out' });
   }
   window.addEventListener('resize', fit);
-  setInterval(() => { sync(); fit(); }, 250);
+  setInterval(() => { sync(); fit(); maybePulse(); }, 250);
   landMq.addEventListener('change', () => { drawWheel(); fit(); });
 
   // アプリを開いたときは、必ずディレイから(VARは使われ始めるまで時間がかかる前提。中山さん 2026-11-14)
