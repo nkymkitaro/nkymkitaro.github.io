@@ -299,3 +299,6 @@ body.mode-monitor #monitorArea:not(.replaying) .mw.mw-compact .mw-slot .bx.vrb {
 .mw .mw-guide { position: absolute; left: 0; top: 0; transform: translateX(-50%); background: rgba(12, 22, 54, .8); color: #fff; font-size: 13px; font-weight: 800; line-height: 1.3; padding: 7px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s ease; z-index: 5; }
 .mw .mw-guide.side { transform: translate(-100%, -50%); }
 .mw .mw-guide.show { opacity: 1; }
+
+/* 縦で縦に余りがあるとき、映像の左右を最大10%切って伸ばす(表示だけ。2026-12-01) */
+body.mode-monitor #monitorArea:not(.replaying) #displayCanvas.mw-crop { object-fit: cover; }

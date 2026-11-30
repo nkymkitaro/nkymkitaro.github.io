@@ -460,6 +460,14 @@ function init() {
       vx = (W - vw) / 2;
       const sb = safe().b;
       const wh = Math.round(Math.max(40, Math.min(48, H * 0.054))); // 名前の帯の高さ
+      // 縦に余りがあるとき(全画面でURLバーが消えた、背の高い画面)は、映像の左右を最大10%まで切って縦に伸ばし、紺の帯が広がって映像が小さく見えるのを抑える
+      // (2026-12-01 中山さん「Bでいいかも。センサーをうまく使いつつ体験を最大化」)。表示だけで、録画・VAR・ディレイの映像は切らない。
+      // 下の操作(名前の帯+真ん中のボタン+カメラを追加の段)の分は残し、足りなければ伸ばさない
+      const cropMax = 0.10; const growTo = Math.min(W / (ar * (1 - cropMax)), H - (wh + 140));
+      let crop = false;
+      if (vw === W && growTo > vh + 1) { vh = growTo; crop = true; }
+      stage.classList.toggle('mw-crop', crop);
+      const cv = document.getElementById('displayCanvas'); if (cv) cv.classList.toggle('mw-crop', crop);
       const wheelY = H - wh - Math.max(8, sb + 4);
       m = Math.round(Math.max(56, Math.min(72, W * 0.17))); // 真ん中のボタン(標準のカメラのシャッターくらい)
       // 映像の下の紺の帯が低いとき、ボタンが帯と映像の境目をまたいで見苦しかった(iPhone SE、2026-11-26)。まず真ん中のボタンを小さく(最小52px)して、
