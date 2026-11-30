@@ -530,13 +530,17 @@ function init() {
     placeGuide(land, mx, my, m);
   }
   // 一行の案内: 縦は真ん中のボタンのすぐ上(横の段のボタンにかかるなら、その段の上)。横は真ん中のボタンの左、映像の上。
-  // モードがVARのときだけ(ほかのモードでは、押すと別のことが起きるので文が合わない)
+  // VARとディレイで文を変える(2026-12-01 中山さん「Cで」。開いた直後はディレイなので、初めての人はまずディレイの文を見る)
   const guide = q('.mw-guide');
   function placeGuide(land, mx, my, m) {
     const zs = zoomBar();
     const zoomOpen = zs && getComputedStyle(zs).display !== 'none' && zs.getBoundingClientRect().width > 0;
     const toast = document.getElementById('toast'); const toastOn = toast && toast.classList.contains('show'); // 指示は一度に1つ(ほかの知らせが出ている間は出さない)
-    const on = !operated && cur >= 0 && MODES[cur].k === 'var' && !st.rec && !st.delay && !zoomOpen && !toastOn;
+    // 文はモードごと(録画は押せば分かるので出さない)。ディレイの文は秒数を書かない(10・15・30秒の選択式のため)
+    const GUIDE = { var: '動いてから押すと、直前が見返せます', delay: '押すと、少し前の自分が映ります' };
+    const k = cur >= 0 ? MODES[cur].k : '';
+    if (GUIDE[k] && guide.textContent !== GUIDE[k]) guide.textContent = GUIDE[k];
+    const on = !operated && !!GUIDE[k] && !st.rec && !st.delay && !zoomOpen && !toastOn;
     guide.classList.toggle('show', on);
     guide.classList.toggle('side', land);
     const h = guide.offsetHeight || 30; const w = guide.offsetWidth || 240;
