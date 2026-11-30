@@ -6,7 +6,7 @@ import { track } from './analytics.js';
 import { copyText } from './join-qr.js';
 
 const APP_URL = 'https://kendovar.jp/?utm_source=app_invite&utm_medium=share';
-const APP_TEXT = 'MITORI。スマホで撮って、その場で見返す。2台なら、死角からも。';
+const APP_TEXT = 'MITORI。剣道用カメラアプリ。撮ったら、すぐ見返せる。';
 
 // 「仲間に送る」: 共有画面を開く。開けない端末では、文面とリンクをコピーする
 export async function shareApp() {
