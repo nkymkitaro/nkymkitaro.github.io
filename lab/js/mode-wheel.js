@@ -29,6 +29,15 @@ function diamond(fill) {
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="${id}"><rect class="mw-fillclip" x="0" y="${100 - h}" width="100" height="${h}"/></clipPath></defs>`
     + `<path d="${d}" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.6)" stroke-width="2.5"/><path d="${d}" fill="#fff" clip-path="url(#${id})"/></svg>`;
 }
+// ディレイの形も、VARの菱形と同じく下から白がたまる(ためた映像がディレイの秒数に届くと満タン。押せばすぐ映る。2026-12-01 中山さん)
+// たまっていない所は、薄い枠と白い人の線。たまった所は、白地に紺の人
+function delayCharge(fill) {
+  const id = `mwd${uid++}`; const h = Math.max(0, Math.min(1, fill)) * 100;
+  const ppl = (col, a, b) => [[40, a], [60, b]].map(([x, op]) => `<g transform="translate(${x} 52) scale(1.25)" opacity="${op}"><circle cx="0" cy="-13" r="6" fill="${col}"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="${col}"/></g>`).join('');
+  return `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><defs><clipPath id="${id}"><rect class="mw-fillclip" x="0" y="${100 - h}" width="100" height="${h}"/></clipPath></defs>`
+    + `<rect x="4" y="4" width="92" height="92" rx="26" fill="rgba(255,255,255,.16)" stroke="rgba(255,255,255,.6)" stroke-width="2.5"/>${ppl('#fff', 0.3, 0.75)}`
+    + `<g clip-path="url(#${id})"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/>${ppl(NAVY, 0.3, 1)}</g></svg>`;
+}
 const person = (x, op) => `<g transform="translate(${x} 52) scale(1.25)" opacity="${op}"><circle cx="0" cy="-13" r="6" fill="${NAVY}"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="${NAVY}"/></g>`;
 // 録画中・ディレイ中は、その働きの「止める」が真ん中(主役)。VARは横の小さなボタンへ(中山さん 2026-11-14)
 const SHAPE_ON = {
@@ -144,7 +153,7 @@ function init() {
     const k = MODES[cur].k;
     if (k === 'rec' && st.rec) shape.innerHTML = SHAPE_ON.rec(fmt(Date.now() - st.recT));
     else if (k === 'delay' && st.delay) shape.innerHTML = SHAPE_ON.delay(delaySec());
-    else shape.innerHTML = k === 'var' ? diamond(fillNow()) : SHAPE[k]();
+    else shape.innerHTML = k === 'var' ? diamond(fillNow()) : k === 'delay' ? delayCharge(fillDelayNow()) : SHAPE[k]();
     main.setAttribute('aria-label', k === 'rec' && st.rec ? '録画を止める' : k === 'delay' && st.delay ? 'ディレイを止める' : MODES[cur].lb);
     main.classList.remove('dim'); // ディレイ中もVARを使える(2026-11-06の仕組み。止めを外した 2026-11-14)
   }
@@ -156,10 +165,19 @@ function init() {
       return Math.min(1, ((frames[frames.length - 1].ts - frames[0].ts) / 1000) / rewindSec());
     } catch (err) { return 0; }
   }
+  // ディレイ: ためた映像が、選んだ秒数(10・15・30秒)の何割か
+  function fillDelayNow() {
+    try {
+      const frames = app.recorder.getFrames(app.cameraLink.activeSource);
+      if (frames.length < 2) return 0;
+      return Math.min(1, ((frames[frames.length - 1].ts - frames[0].ts) / 1000) / delaySec());
+    } catch (err) { return 0; }
+  }
   function updateFill() {
     if (!slotVr.hidden) { const r2 = slotVr.querySelector('.mw-fillclip'); const f2 = fillNow(); if (r2) { r2.setAttribute('y', 100 - f2 * 100); r2.setAttribute('height', f2 * 100); } }
-    if (MODES[cur].k !== 'var') return;
-    const f = fillNow(); const r = shape.querySelector('.mw-fillclip');
+    const kk = MODES[cur].k;
+    if (kk !== 'var' && !(kk === 'delay' && !st.delay)) return;
+    const f = kk === 'var' ? fillNow() : fillDelayNow(); const r = shape.querySelector('.mw-fillclip');
     if (r) { r.setAttribute('y', 100 - f * 100); r.setAttribute('height', f * 100); }
     const full = f >= 0.999;
     if (full && !wasFull) { main.classList.remove('full'); void main.offsetWidth; main.classList.add('full'); }
