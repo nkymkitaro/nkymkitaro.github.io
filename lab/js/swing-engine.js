@@ -32,7 +32,10 @@ export class SwingEngine {
     this.signStats = { 1: [], '-1': [] };
     this.faceVotes = []; this.torsoHist = []; this.rejects = 0; this.pending = [];
     this.debug = null; // { mask, comp, a, p0, p1 }
-    this.toolMinRatio = 1.4; this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
+    this.toolMinRatio = 1.4; this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; 
+    // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
+    // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
+    this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -279,9 +282,10 @@ export class SwingEngine {
       let k = this.samples.length - 1; while (k >= 0 && this.samples[k].ang == null && t - this.samples[k].t < 0.13) k--;
       const pv = k >= 0 ? this.samples[k] : null, gap = pv && pv.ang != null ? t - pv.t : 0;
       if (gap >= this.gapMin && gap < 0.13 && k < this.samples.length - 1 && !(this.gapNoFan && (fanUsed || pv.fan))) { // 短い穴は、向きの小さなずれで大きく出すぎる(2コマで8度ずれると4m/秒)。0.05秒以上の穴だけ
-        const w = (ang - pv.ang) / gap * this.gapScale, vg = Math.min(30, Math.abs(w) * this.effM);
+        const w = (ang - pv.ang) / gap * this.gapScale, vg = Math.min(30, Math.abs(w) * this.effM), wOk = !this.guardOn || Math.abs(w) * 180 / Math.PI <= this.omegaMax;
+        if (!wOk) { const Wg = this.why || (this.why = {}); Wg.omegaGap = (Wg.omegaGap || 0) + 1; }
         if (this.gapLog) this.gapLog.push([t, gap, pv.ang, ang, vg]);
-        if (vg > 3 && (!this._peak || vg > this._peak.v)) {
+        if (wOk && vg > 3 && (!this._peak || vg > this._peak.v)) {
           const Lm = Math.max(0.1, (this.lengthCm * 0.75 - 13) / 100);
           this._peak = Object.assign(this._peak || {}, { v: vg, mono: Math.abs(w) * Lm, hand: this._peak ? this._peak.hand : 0, t: t - gap / 2, sign: Math.sign(w), vx: -w * Math.sin((ang + pv.ang) / 2), gapUsed: true });
         }
@@ -321,6 +325,7 @@ export class SwingEngine {
     const D = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4); if (Math.abs(D) < 1e-18) return;
     const omega = det3(s0, y0, s2, s1, y1, s3, s2, y2, s4) / D;
     const a0 = det3(y0, s1, s2, y1, s2, s3, y2, s3, s4) / D;
+    if (this.guardOn && Math.abs(omega) * 180 / Math.PI > this.omegaMax) { const Wg = this.why || (this.why = {}); Wg.omegaFit = (Wg.omegaFit || 0) + 1; this.speed *= 0.85; for (const k in this.speeds) this.speeds[k] *= 0.85; return; } // 人に出せない回り方 = 向きの取り違えが窓に入った
     const win = [], H = []; let sk2 = 0, skx = 0, sky = 0, nh = 0;
     for (let k = -m; k <= m; k++) { const s = S[c + k]; win.push(s); sk2 += (s.t - t0) * (s.t - t0); }
     // 手元の速さ(骨格があるとき)。骨格の結果そのもの(前後0.2秒)に直線を当てる。画素→mは道具の見えた長さから
@@ -360,6 +365,7 @@ export class SwingEngine {
       if (prev) {
         if (pk.v > prev.v) {
           if (this.recalcOn) this._recalc(pk);
+          if (this.guardOn && !prev.pending && !this._guard(pk)) return;
           const arr = this.signStats[prev.sign], j = arr.lastIndexOf(prev.v); if (j >= 0) arr[j] = pk.v;
           const pend = prev.pending; Object.assign(prev, pk); if (pend) prev.pending = true; else delete prev.pending;
         }
@@ -379,6 +385,24 @@ export class SwingEngine {
     pk.pending = true; this.pending.push(pk);
   }
   _rej(why) { this.lastRej = { at: performance.now(), why }; }
+  // はずれの1本か(数えないなら false)。①1本の最高を「その振り下ろしの0.25秒の平均の回る速さ」の capK 倍で頭打ちにする
+  // (向きの取り違えが1〜2コマ入ると、最高だけが飛び出す。本物の振りは最高÷平均が0.8〜1.3。2026-12-02 緑ネット3本の答え合わせ)
+  // ②それでも25m/秒を超えたら数えない
+  _guard(pk) {
+    const Wg = this.why || (this.why = {}), log = (why) => { Wg[why] = (Wg[why] || 0) + 1; this.guardLog.push([+pk.t.toFixed(3), +pk.v.toFixed(2), pk.sign, why]); if (this.guardLog.length > 50) this.guardLog.shift(); };
+    const S = this.samples; let best = 0;
+    for (let i = 0; i < S.length; i++) {
+      const si = S[i]; if (si.ang == null || si.t < pk.t - 0.6 || si.t > pk.t + 0.15) continue;
+      let j = -1; for (let k = i + 1; k < S.length && S[k].t <= si.t + 0.25; k++) if (S[k].ang != null) j = k;
+      if (j > 0 && S[j].t - si.t > 0.1) best = Math.max(best, Math.abs(S[j].ang - si.ang) / (S[j].t - si.t));
+    }
+    if (best > 0) {
+      const cap = best * this.effM * this.capK;
+      if (pk.v > cap) { const f = cap / pk.v; log('capped'); pk.raw = pk.v; pk.v = cap; if (pk.mono) pk.mono *= f; if (pk.pv) pk.pv = Math.min(pk.pv, cap); pk.capped = true; }
+    }
+    if (pk.v > this.vMax) { log('tooFast'); this._rej('tooFast'); return false; }
+    return true;
+  }
   // 向いている側: +1 = 右、-1 = 左、0 = まだ分からない(鼻と両肩から)
   front() { const fv = this.faceVotes, fs = fv.reduce((a, b) => a + b, 0); return fv.length >= 8 && Math.abs(fs) >= fv.length * 0.6 ? Math.sign(fs) : 0; }
   // 今の1本(表示用): 決める前の1本(その場の計算)があれば、それを先に出す。決まったら、計算し直した値に替わる
@@ -395,6 +419,7 @@ export class SwingEngine {
     }
   }
   _commit(pk) {
+    if (this.guardOn && !this._guard(pk)) return;
     // 道具かどうかは見つける段階で確かめている(手元から始まる・胴の1〜3倍の長さ・細い)。ここでは遅すぎる動き(4m/秒未満)と、始めの背景づくりの間を除く
     // 同じ向きの山が0.15秒以内に続いたら、1本の振りが割れたもの。速いほうだけ残す(割れた後半の小さい山を1本と数えていた。2026-11-22 答え合わせ)
     const last = this.swings[this.swings.length - 1];
@@ -453,6 +478,7 @@ export class SwingEngine {
     const cands = [];
     const put = (t0, omega, a, vh) => {
       if (Math.sign(omega) !== pk.sign || Math.abs(t0 - pk.t) > 0.3) return; // 同じ向き・近い時刻だけ(前後の振りかぶりを拾わない)
+      if (this.guardOn && Math.abs(omega) * 180 / Math.PI > this.omegaMax) return; // 人に出せない回り方は候補にしない
       const at = (r) => Math.min(30, Math.hypot(vh[0] - omega * r * Math.sin(a), vh[1] + omega * r * Math.cos(a)));
       const c = { v: at(L), mono: at(Lm), hand: Math.min(30, Math.hypot(vh[0], vh[1])), t: t0, sign: Math.sign(omega), vx: vh[0] - omega * L * Math.sin(a) };
       cands.push(c); if (Math.abs(t0 - pk.t) <= this.recalcSpan && (!best || c.v > best.v)) best = c;
