@@ -11,6 +11,9 @@ const FPS = 30;
 const KEY_MS = 1000;     // 全体を保存するコマの間隔
 const FEED_AHEAD_MS = 150;
 const MAX_ENC_QUEUE = 4; // 圧縮が追いつかないときは、このコマを飛ばす
+// 短い辺の上限。長い辺だけを1920にすると、4:3の取り込み(1440×1920)が H.264 の段階(level)4.0・4.2 を超えて圧縮できない。
+// 録画(lab/js/recorder-b.js の fitRecSize)と同じ 1920×1080 の枠に収める(技術マネージャーの回答 2026-11-15「案1」)
+const MAX_SHORT = 1080;
 
 export function delayCodecSupported() {
   return typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined'
@@ -69,7 +72,7 @@ class Channel {
     if (this.enc && this.enc.state !== 'closed') { try { this.enc.close(); } catch (err) { /* 閉じ済み */ } }
     this.enc = null;
     this.segCfg = null; this.segSig = ''; // 新しい圧縮役の最初の出力で決まる
-    const scale = Math.min(1, this.owner.edge / Math.max(video.videoWidth, video.videoHeight));
+    const scale = Math.min(1, this.owner.edge / Math.max(video.videoWidth, video.videoHeight), MAX_SHORT / Math.min(video.videoWidth, video.videoHeight));
     const w = even(video.videoWidth * scale);
     const h = even(video.videoHeight * scale);
     this.src = srcKey;
@@ -235,8 +238,9 @@ export class DelayCodec {
   // 使えるときだけ作る(使えなければ null → 今までの写真方式)。edge は映像の長い辺の上限(px)
   static async create(recorder, edge) {
     if (!delayCodecSupported()) return null;
+    // 圧縮方式は、いちばん大きくなる形(4:3、短い辺は上限まで)で選ぶ。16:9で選ぶと「高」の縦(960×1280)が level 3.1 を超える
     const w = even(edge);
-    const h = even(edge * 9 / 16);
+    const h = even(Math.min(MAX_SHORT, edge * 3 / 4));
     const codec = await pickCodec(w, h);
     return codec ? new DelayCodec(recorder, edge, codec) : null;
   }
