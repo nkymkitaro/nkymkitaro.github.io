@@ -109,7 +109,7 @@ export class Prebuilder {
 
   // 録画のあと、まとめを作るときに呼ぶ。先に作った分があれば、残りだけ作ってつなぐ。使えないときは null
   // cams/all は composeTake が集めたもの。戻り値は composeTake と同じ形(diag に先に作った分の内訳)
-  async finish(takeId, quality, cams, all, audioCam, { onProgress = () => {}, shouldCancel = () => false } = {}) {
+  async finish(takeId, quality, cams, all, audioCam, { onProgress = () => {}, shouldCancel = () => false, isPaused = () => false } = {}) {
     if (!this.active() || takeId !== this.takeId || quality !== this.quality || !this.pieces.length) return null;
     const started = performance.now();
     this.finishing = true; // 以後、先に作る動きは止める
@@ -123,13 +123,14 @@ export class Prebuilder {
       let k = this.builtK;
       if (k > plan.total) return null;
       const pieces = this.pieces.slice();
+      const stats = this.stats; const builtFrames = this.builtK; // 作っている間に新しい録画が始まると、中身が次の録画ぶんに入れ替わる
       // 残りを区間に分けて作る(進み具合の表示と中止のため)
       const P = Math.round(PIECE_SEC * plan.fps);
       let restFrames = 0;
       while (k < plan.total) {
         if (shouldCancel()) throw Object.assign(new Error('中止しました'), { cancelled: true });
         const k1 = Math.min(plan.total, k + P);
-        const piece = await buildPiece(cams, plan, q, k, k1, { shouldCancel });
+        const piece = await buildPiece(cams, plan, q, k, k1, { shouldCancel, isPaused });
         pieces.push(piece); restFrames += piece.frames; k = k1;
         const done = k / plan.total;
         onProgress({ fraction: Math.min(0.97, done), remainMs: Math.max(0, ((performance.now() - started) / Math.max(1, restFrames)) * (plan.total - k)) });
@@ -140,7 +141,7 @@ export class Prebuilder {
       const diag = { t: { read: 0, readWait: 0, draw: 0, encWait: 0 }, q: {}, hiddenMs: 0 };
       const frames = pieces.reduce((a, p) => a + p.frames, 0);
       return finishFast(out, plan, q, frames, started, diag, {}, () => {}, {
-        pre: { pieces: this.stats.pieces, builtFrames: this.builtK, restFrames, busyMs: Math.round(this.stats.busyMs), drops: this.stats.drops, errors: this.stats.errors, lastError: this.stats.lastError },
+        pre: { pieces: stats.pieces, builtFrames, restFrames, busyMs: Math.round(stats.busyMs), drops: stats.drops, errors: stats.errors, lastError: stats.lastError },
       });
     } finally {
       this.finishing = false;

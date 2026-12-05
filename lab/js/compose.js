@@ -214,7 +214,7 @@ export function canComposeByReplay() {
 
 // 録画1本を、まとめの動画にする。戻り値: { blob, mime, ext, mode, hasAudio, videoCodec, width, height, fps, frames, ms }
 // onProgress({ fraction, remainMs })、shouldCancel() が true なら中止する(例外 .cancelled)
-export async function composeTake(store, take, { quality = 'low', audioCam = 'auto', onProgress = () => {}, shouldCancel = () => false, forceReplay = false, prebuilder = null } = {}) {
+export async function composeTake(store, take, { quality = 'low', audioCam = 'auto', onProgress = () => {}, shouldCancel = () => false, forceReplay = false, prebuilder = null, isPaused = () => false } = {}) {
   const q = QUALITY[quality] || QUALITY.low;
   const { all, cams } = await groupTake(store, take.id);
   if (cams.length < 2) throw Object.assign(new Error('カメラが1台のため、まとめは作りません'), { single: true });
@@ -224,17 +224,25 @@ export async function composeTake(store, take, { quality = 'low', audioCam = 'au
     // 録画の最中に先に作っておいた区間があれば、残りだけ作ってつなぐ。使えない・失敗したときは、今までの「全部を作る」方法に戻る
     if (prebuilder) {
       try {
-        const r = await prebuilder.finish(take.id, quality, cams, all, audioCam, { onProgress, shouldCancel });
+        const r = await prebuilder.finish(take.id, quality, cams, all, audioCam, { onProgress, shouldCancel, isPaused });
         if (r) return r;
       } catch (err) {
         if (err && err.cancelled) throw err;
         if (typeof window !== 'undefined') window.__lastPrebuildError = String(err && err.message ? err.message : err);
       }
     }
-    return composeFast(cams, all, q, audioCam, { onProgress, shouldCancel });
+    return composeFast(cams, all, q, audioCam, { onProgress, shouldCancel, isPaused });
   }
-  if (canComposeByReplay()) return composeByReplay(store, take, cams, q, audioCam, { onProgress, shouldCancel });
+  if (canComposeByReplay()) return composeByReplay(store, take, cams, q, audioCam, { onProgress, shouldCancel, isPaused });
   throw Object.assign(new Error('この端末では、まとめ動画を作れません'), { unsupported: true });
+}
+
+// isPaused() が true の間は待つ(まとめの最中に新しい録画を始めたとき。録画が優先)。待っている間も中止はできる
+async function holdWhilePaused(isPaused, shouldCancel) {
+  while (isPaused()) {
+    if (shouldCancel()) throw cancelled();
+    await new Promise((r) => setTimeout(r, 200));
+  }
 }
 
 // ---- 速い作り方(WebCodecs) ----
@@ -268,7 +276,7 @@ export function samePlan(a, b) {
 // 出力のコマ k0 以上 k1 未満を並べて圧縮する。戻り値: { chunks: [{ type, ts, dur, data, meta? }], frames }
 // コマ k の時刻は tMin + k/コマ数。圧縮のタイムスタンプは全体の通し番号(k × 1コマの長さ)なので、そのままつなげられる
 // 先頭のコマは必ずキーフレーム。meta は区間の先頭の1つだけ(圧縮の設定の記述を入れる)
-export async function buildPiece(cams, plan, q, k0, k1, { shouldCancel = () => false, onFrame = () => {}, diag = null } = {}) {
+export async function buildPiece(cams, plan, q, k0, k1, { shouldCancel = () => false, onFrame = () => {}, diag = null, isPaused = () => false } = {}) {
   const dg = diag || newDiag();
   const tracks = cams.map((l) => new ExportTrack(l[0].cam, l[0].label, l));
   tracks.forEach((tr) => { tr.diag = dg; });
@@ -299,6 +307,7 @@ export async function buildPiece(cams, plan, q, k0, k1, { shouldCancel = () => f
     const fontPx = 15;
     let drawn = 0;
     for (let k = k0; k < k1; k++) {
+      if (isPaused()) await holdWhilePaused(isPaused, shouldCancel);
       if (shouldCancel()) throw cancelled();
       if (encErr) throw encErr;
       const t = tMin + (k * 1000) / plan.fps;
@@ -391,7 +400,7 @@ export async function assembleMp4(cams, plan, pieces, audioCam, { shouldCancel =
   return { blob: new Blob([target.buffer], { type: 'video/mp4' }), hasAudio, audioCam: aCam[0].label, audioCodec: aKind ? aCfg.codec : '' };
 }
 
-async function composeFast(cams, all, q, audioCam, { onProgress, shouldCancel }) {
+async function composeFast(cams, all, q, audioCam, { onProgress, shouldCancel, isPaused }) {
   const started = performance.now();
   const diag = newDiag();
   // まとめを作っている間に、画面が隠れていた時間(隠れている間はブラウザが処理を遅くするため、時間の見方に必要)
@@ -405,7 +414,7 @@ async function composeFast(cams, all, q, audioCam, { onProgress, shouldCancel })
     const plan = await planFast(cams, all, q);
     const hw = await probeHardware(plan.cfg);
     const piece = await buildPiece(cams, plan, q, 0, plan.total, {
-      shouldCancel, diag,
+      shouldCancel, diag, isPaused,
       onFrame: async (k, n) => {
         if ((n - 1) % 5 === 0) {
           const el = performance.now() - started;
@@ -442,7 +451,7 @@ export function finishFast(out, plan, q, drawn, started, diag, hw, closeHidden =
 }
 
 // ---- 再生しながら録り直す(WebCodecs が使えない端末向け) ----
-async function composeByReplay(store, take, cams, q, audioCam, { onProgress, shouldCancel }) {
+async function composeByReplay(store, take, cams, q, audioCam, { onProgress, shouldCancel, isPaused }) {
   const started = performance.now();
   const holder = document.createElement('div');
   holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${q.boxW}px;height:${q.boxH}px;pointer-events:none;`;
@@ -474,6 +483,12 @@ async function composeByReplay(store, take, cams, q, audioCam, { onProgress, sho
     const total = viewer.tMax - viewer.tMin;
     while (viewer.playing) {
       if (shouldCancel()) throw cancelled();
+      if (isPaused()) { // 再生と録り直しを両方止めて待ち、続きから
+        viewer.pause(); if (rec.state === 'recording') rec.pause();
+        await holdWhilePaused(isPaused, shouldCancel);
+        if (rec.state === 'paused') rec.resume();
+        viewer.play();
+      }
       const done = Math.min(1, (viewer.t - viewer.tMin) / total);
       onProgress({ fraction: Math.min(0.97, done), remainMs: Math.max(0, viewer.tMax - viewer.t), replay: true });
       await new Promise((r) => setTimeout(r, 250));

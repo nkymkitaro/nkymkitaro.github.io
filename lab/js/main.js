@@ -332,6 +332,7 @@ async function initParent(app) {
   const isCollecting = () => !!(take() && take().stoppedAt && !take().collectedAt && !take().gaveUp);
   let saving = null; // { text } 保存中の表示(小さい帯)
   let making = null; // { pct, remainMs, replay, cancel } まとめ中
+  let makeQueue = Promise.resolve(); // まとめは1本ずつ。作っている間に次の録画を保存したら、順番を待つ
   // 映像受信中の残り時間: 受け取った量の増え方から計算する
   const recvSamples = [];
   function recvEtaMs() {
@@ -366,6 +367,8 @@ async function initParent(app) {
     return want ? Math.round((got / want) * 100) : null;
   }
   let lastEta = null;
+  // まとめは、新しい録画を始めてから映像がそろうまで止める(録画が優先)。starting は、録画の開始を頼んでいる間
+  function makePaused() { return starting || isRecording() || isCollecting(); }
   function bandWant() {
     if (isRecording()) return { state: 'rec', text: `REC ${fmtMS(Date.now() - take().startedAt)}` };
     if (isCollecting()) return { state: 'collect', text: lastEta != null && lastEta >= 10000 ? `映像受信中　${fmtEta(lastEta)}` : '映像受信中' };
@@ -374,7 +377,7 @@ async function initParent(app) {
   }
   function refreshProgress() {
     let f = null;
-    if (isCollecting()) { const p = collectPercent(); f = p == null ? 0 : p / 100; } else if (making) f = making.pct / 100;
+    if (isCollecting()) { const p = collectPercent(); f = p == null ? 0 : p / 100; } else if (making && !makePaused()) f = making.pct / 100;
     progress.hidden = f == null;
     if (f != null) progress.firstChild.style.width = `${Math.round(f * 100)}%`;
   }
@@ -503,7 +506,7 @@ async function initParent(app) {
     takesSig = ''; render();
   }
   cancelBtn.addEventListener('click', () => {
-    if (making) { making.cancel = true; return; }
+    if (making && !isCollecting()) { making.cancel = true; return; }
     cancelReceive();
   });
 
@@ -574,7 +577,13 @@ async function initParent(app) {
   function hideMake() { clearTimeout(makeTimer); makeEl.classList.remove('show'); makeAct = null; }
   el('#labMakeBtn').addEventListener('click', () => { if (makeAct) makeAct(); });
 
-  async function makeCombined(t) {
+  function makeCombined(t) {
+    saving = null; refreshSub(); // 順番を待つ間、「保存中」を残さない
+    const run = makeQueue.then(() => buildCombined(t));
+    makeQueue = run.catch(() => {});
+    return run;
+  }
+  async function buildCombined(t) {
     const started = performance.now();
     const stamp = fileStamp(t.startedAt);
     // まとめ中: 帯「まとめ中 40%」、映像の下の端にバー、下の操作は「中止」だけ(画面の絵の7)
@@ -588,6 +597,7 @@ async function initParent(app) {
         audioCam: el('#optAudioCam').value,
         prebuilder,
         shouldCancel: () => !!(making && making.cancel),
+        isPaused: makePaused,
         onProgress: ({ fraction, remainMs, replay }) => {
           making.pct = Math.round(fraction * 100); making.remainMs = remainMs; making.replay = !!replay;
           overlayBand.refresh(); refreshProgress(); refreshSub();
@@ -923,7 +933,7 @@ async function initParent(app) {
   function render() {
     const recording = isRecording();
     const collecting = isCollecting();
-    const busy = collecting || !!making;
+    const busy = collecting || (!!making && !recording); // 録画中は、止めてあるまとめより録画の操作を出す
     // 下の操作: 録画前「VAR」「録画」、録画中「録画停止」「VAR」、映像受信中・まとめ中は「中止」だけ(今使える操作だけ)
     if (recBtn.dataset.rec !== String(recording)) {
       recBtn.dataset.rec = String(recording);
