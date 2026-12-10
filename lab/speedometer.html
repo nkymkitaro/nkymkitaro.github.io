@@ -200,7 +200,7 @@
     <h4>測り方</h4>
     <label>出す速さ <select id="which"><option value="tip">剣先</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
     <label>道具 <select id="tool">
-      <option value="101.5">木刀(形の大刀)</option><option value="120">竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option>
+      <option value="101.5">木刀(形の大刀)</option><option value="120" selected>竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option>
     </select></label>
     <label>竹刀の色 <select id="col"><option value="wood">木・竹</option><option value="white">白</option><option value="black">黒</option></select></label>
     <label>カメラ <select id="facing"><option value="user">インカメ(自撮り)</option><option value="environment">外カメ</option></select></label>
@@ -272,6 +272,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); resize();
 });
 $('tool').onchange = () => eng.setLength(parseFloat($('tool').value));
+eng.setLength(parseFloat($('tool').value)); // 初期値は竹刀 一般 120(2026-12-10 中山さん「おけ」。以前は木刀が初期値だった)
 $('col').onchange = () => eng.setColor($('col').value);
 // カメラの切り替え(2026-11-24 中山さん「外カメラも簡単に使えるように」): はじめるの隣のボタンで、インカメ⇄外カメ。選んだカメラは覚える
 try { const f = localStorage.getItem('mitori.speedo.facing'); if (f === 'user' || f === 'environment') $('facing').value = f; } catch (e) { /* そのまま */ }
