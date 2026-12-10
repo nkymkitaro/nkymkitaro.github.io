@@ -132,8 +132,8 @@ function render() {
   // 記録の一覧(新しい5日)。詳しくは記録の画面へ
   const rows = list.slice(0, 5).map((s) => { const dd = new Date(`${s.d}T12:00:00`); return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${'日月火水木金土'[dd.getDay()]})</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td>${s.best.toFixed(1)}</td></tr>`; }).join('');
   sl.hidden = false;
-  sl.innerHTML = `<h2><span class="lb">記録</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="more"><a class="btn" href="kensoku-record.html${DEMO ? location.search : ''}">記録を見る ›</a></div>`;
+  sl.innerHTML = `<h2><span class="lb">すぶろぐ</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="more"><a class="btn" href="kensoku-record.html${DEMO ? location.search : ''}">すぶろぐを見る ›</a></div>`;
   // 目標(今日の進み)。決めるのは記録の画面
   const t = list.find((s) => s.d === today); const nToday = K.countOn(days, today);
   let g = '';

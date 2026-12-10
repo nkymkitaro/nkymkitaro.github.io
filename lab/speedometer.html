@@ -211,7 +211,7 @@
     <label class="devonly">再生 <select id="rate"><option value="1">そのまま</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
-    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">記録を見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
+    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
@@ -432,7 +432,7 @@ setInterval(() => {
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const a = trimMean(D.map(val)), b = D.reduce((m, x) => Math.max(m, pkOf(x)), 0), n = D.length;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p><a class="sumlink" href="kensoku-record.html">記録を見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p><a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
