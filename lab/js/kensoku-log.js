@@ -104,3 +104,39 @@ export function mergeBackup(cur, b) {
   const goal = cur.goal && (cur.goal.count || cur.goal.avg) ? cur.goal : (b.goal || cur.goal);
   return { log, days, goal, added: add.length };
 }
+
+// ---- 見本の記録(?demo=…。画面の確かめ用。端末の記録は読まず、書きもしない) ----
+// kind: 'none'(0本)、'one'(今日1本)、それ以外(40日ぶん。竹刀が主で木刀が少し。少しずつ速くなる。ところどころ休み。いちばん古い5日は「古い測り方」)
+export function demoLog(kind) {
+  const now = Date.now(); const MS = 86400000;
+  if (kind === 'none') return [];
+  if (kind === 'one') return [{ at: new Date(now - 60000).toISOString(), tool: '竹刀 一般 120', tip: 12.6, mono: 9.07, hand: 3.1, m: 'hit60' }];
+  const log = []; let r = 7; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  for (let d = 40; d >= 0; d--) {
+    if (d % 6 === 3 || d === 1) continue;
+    const n = d === 0 ? 64 : 60 + Math.round(rnd() * 60);
+    for (let i = 0; i < n; i++) {
+      const t = new Date(now - d * MS - (n - i) * 20000);
+      const bokuto = i % 5 === 0;
+      const v = (bokuto ? 12.2 : 11.4) + rnd() * 4.2 - d * 0.045 + (d === 0 ? 0.8 : 0) + (d >= 36 ? 2.5 : 0);
+      log.push({ at: t.toISOString(), tool: bokuto ? '木刀(形の大刀)' : '竹刀 一般 120', tip: +v.toFixed(2), mono: +(v * 0.72).toFixed(2), hand: 3.1, ...(d >= 36 ? {} : { m: 'hit60' }) });
+    }
+  }
+  return log;
+}
+
+// ---- 戻り方(素振りのハブ・記録の画面。2026-12-10 依頼 2026-12-10-to-coder-suburi-hub.md の3) ----
+// 画面の「←」と、ブラウザの戻る(Android の◀・スワイプ、iPhone のスワイプ)を、同じ行き先にする。
+// target: 戻る先の URL。prevRe: 直前のページが戻る先かを、referrer のパスで見分ける正規表現。
+// 直前のページが戻る先なら、そのまま1つ戻る(履歴を増やさない)。違うときは、履歴に1つ足しておき、戻る操作で戻る先へ置き換えて移る
+export function wireBack(btn, target, prevRe) {
+  const url = new URL(target, location.href).href;
+  let fromTarget = false;
+  try { const u = new URL(document.referrer); fromTarget = u.origin === location.origin && prevRe.test(u.pathname); } catch (e) { fromTarget = false; }
+  if (btn) btn.addEventListener('click', (e) => { e.preventDefault(); if (fromTarget && history.length > 1) history.back(); else location.replace(url); });
+  if (fromTarget) return;
+  try {
+    if (!(history.state && history.state.sbTop)) { history.replaceState({ sbBase: 1 }, ''); history.pushState({ sbTop: 1 }, ''); }
+    window.addEventListener('popstate', (e) => { if (e.state && e.state.sbBase) location.replace(url); });
+  } catch (e) { /* 履歴を扱えない端末は、画面の「←」だけ */ }
+}

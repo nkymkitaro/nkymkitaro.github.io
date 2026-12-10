@@ -102,7 +102,7 @@
 </head>
 <body>
 <div class="head"><header class="top">
-    <a class="ib" href="speedometer.html" aria-label="ケンソク！に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+    <a class="ib" id="btnBack" href="suburi.html" aria-label="素振りに戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
     <svg class="kslogo" viewBox="14 4 252 80" role="img" aria-label="ケンソク！"><g transform="skewX(-8)"><text x="22" y="70" font-family="Reggae One" font-size="54" letter-spacing="-5" fill="#fff">ケンソク</text><path d="M250 10 L260 10 L254 58 L248 58 Z" fill="#e0353b"/><circle cx="250" cy="72" r="6.5" fill="#e0353b"/></g></svg>
     <span class="ttl">記録</span>
   </header></div>
@@ -149,21 +149,7 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const mem = {};
 const read = (k, d) => { if (DEMO) return k in mem ? JSON.parse(mem[k]) : d; try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const write = (k, v) => { if (DEMO) { mem[k] = JSON.stringify(v); return true; } try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
-if (DEMO) { // 見本: 40日ぶん。竹刀が主で木刀が少し。少しずつ速くなる。ところどころ休み。いちばん古い5日は「古い測り方」
-  const log = []; let r = 7; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
-  const now = Date.now(); const MS = 86400000;
-  for (let d = 40; d >= 0; d--) {
-    if (d % 6 === 3 || d === 1) continue;
-    const n = d === 0 ? 64 : 60 + Math.round(rnd() * 60);
-    for (let i = 0; i < n; i++) {
-      const t = new Date(now - d * MS - (n - i) * 20000);
-      const bokuto = i % 5 === 0;
-      const v = (bokuto ? 12.2 : 11.4) + rnd() * 4.2 - d * 0.045 + (d === 0 ? 0.8 : 0) + (d >= 36 ? 2.5 : 0);
-      log.push({ at: t.toISOString(), tool: bokuto ? '木刀(形の大刀)' : '竹刀 一般 120', tip: +v.toFixed(2), mono: +(v * 0.72).toFixed(2), hand: 3.1, ...(d >= 36 ? {} : { m: 'hit60' }) });
-    }
-  }
-  mem[K.LOG_KEY] = JSON.stringify(log); mem[K.GOAL_KEY] = JSON.stringify({ count: 100, avg: 13 });
-}
+if (DEMO) { mem[K.LOG_KEY] = JSON.stringify(K.demoLog(new URLSearchParams(location.search).get('demo'))); mem[K.GOAL_KEY] = JSON.stringify({ count: 100, avg: 13 }); } // 見本(?demo=1 は40日ぶん、?demo=one は1本、?demo=none は0本)
 const f1 = (x) => (x == null ? '--' : x.toFixed(1));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -297,6 +283,9 @@ $('btnClear').onclick = () => { // 2回押しで消す(1回目は知らせるだ
 
 if (DEMO) $('demoNote').style.display = 'block';
 render();
+// 「←」とブラウザの戻るは、素振りのハブへ(2026-12-10)
+K.wireBack($('btnBack'), `suburi.html${DEMO ? location.search : ''}`, /\/lab\/suburi\.html$/);
+if (location.hash === '#goal' && Object.keys(days).length) openSheet(); // ハブの「目標を決める」から
 // ケンソク！から戻ったとき(別のタブで振ったときも)に、最新にする
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
 window.addEventListener('pageshow', () => { log = read(K.LOG_KEY, []); days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(log)); write(K.DAYS_KEY, days); render(); });
