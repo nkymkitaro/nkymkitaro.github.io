@@ -4,13 +4,15 @@
 // 新しい計測の出来事は足さない。映像は端末の中だけ。
 
 const $ = (s, r = document) => r.querySelector(s);
-const mod3 = (n) => ((n % 3) + 3) % 3;
 const NAVY = '#0c1636';
 const MODES = [
   { k: 'delay', lb: 'ディレイ' },
   { k: 'var', lb: 'VAR' },
   { k: 'rec', lb: '録画' },
 ];
+// すぶろぐ(素振りの記録 lab/suburi.html へ)。試しは lab/mitori-suburog.html(<html data-mw-log>)だけ。本番の index.html には出さない(2026-12-11 中山さん「本番の場所には置かないで。labの配下に」)
+if (document.documentElement.hasAttribute('data-mw-log')) MODES.push({ k: 'log', lb: 'すぶろぐ' });
+const mod3 = (n) => ((n % MODES.length) + MODES.length) % MODES.length; // 名前は前のまま(モードの数で回す)
 
 // ---- 真ん中のボタンの形 ----
 let uid = 0;
@@ -44,7 +46,10 @@ const SHAPE_ON = {
   rec: (t) => `<svg viewBox="0 0 88 88" width="88" height="88" aria-hidden="true"><circle cx="44" cy="44" r="40" fill="none" stroke="#fff" stroke-width="6"/><circle cx="44" cy="44" r="31" fill="#d6231b"/><rect x="33" y="24" width="22" height="22" rx="4" fill="#fff"/><text class="mw-t" x="44" y="69" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text></svg>`,
   delay: (sec) => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><rect x="38" y="20" width="24" height="24" rx="4" fill="${NAVY}"/><text x="50" y="74" text-anchor="middle" font-size="22" font-weight="800" fill="${NAVY}" font-family="system-ui,sans-serif">${sec}秒</text></svg>`,
 };
+// すぶろぐの絵: 白い角丸に、紺の棒が右上がり(記録がたまって伸びる)。いちばん右の棒だけ赤
+const LOG_BARS = (c, hi) => `<rect x="5" y="13" width="3.4" height="6" rx="1" fill="${c}"/><rect x="10.3" y="9.5" width="3.4" height="9.5" rx="1" fill="${c}"/><rect x="15.6" y="5" width="3.4" height="14" rx="1" fill="${hi}"/>`;
 const SHAPE = {
+  log: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><g transform="translate(14 12) scale(3)">${LOG_BARS(NAVY, '#d6231b')}</g></svg>`,
   rec: () => '<svg viewBox="0 0 88 88" width="88" height="88" aria-hidden="true"><circle cx="44" cy="44" r="40" fill="none" stroke="#fff" stroke-width="6"/><circle cx="44" cy="44" r="31" fill="#d6231b"/></svg>',
   delay: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/>${person(40, 0.3)}${person(60, 1)}</svg>`,
 };
@@ -53,6 +58,7 @@ const ICON_MODE = {
   rec: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="rgba(201,210,238,.75)" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="#d6231b"/></svg>',
   delay: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="8" y="4" width="12" height="12" rx="3" stroke="rgba(201,210,238,.4)"/><rect x="4" y="8" width="12" height="12" rx="3" stroke="rgba(201,210,238,.85)"/></svg>',
   var: 'VAR',
+  log: `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">${LOG_BARS('rgba(201,210,238,.85)', 'rgba(201,210,238,.85)')}</svg>`,
 };
 // 横向きで選んでいるとき(白い札の上)の絵。紺で描く
 const ICON_MODE_SEL = {
@@ -63,6 +69,7 @@ const ICON_MODE_SEL = {
 const ICON_MODE_ON = {
   rec: ICON_MODE.rec.replace('rgba(201,210,238,.75)', '#fff').replace('stroke-width="2"', 'stroke-width="2.4"'),
   delay: ICON_MODE.delay.replace('rgba(201,210,238,.4)', 'rgba(255,255,255,.55)').replace('rgba(201,210,238,.85)', '#fff').replace('stroke-width="2"', 'stroke-width="2.4"'),
+  log: `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">${LOG_BARS('#fff', '#fff')}</svg>`,
 };
 const stopIcon = (c) => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="3" fill="${c}"/></svg>`;
 const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/><path d="M8.5 10.5l4 2.5-4 2.5z" fill="#fff"/></svg>';
@@ -185,7 +192,7 @@ function init() {
   }
   function renderSecs() {
     const k = MODES[cur].k;
-    if (k === 'rec' || (k === 'var' && st.delay)) { secs.innerHTML = ''; return; } // ディレイ中はVARの秒数は出さない(左上の帯とも重ならない)。ディレイの秒数は、ディレイ中も出して、押せば止めずに切り替える(2026-11-22)
+    if (k === 'rec' || k === 'log' || (k === 'var' && st.delay)) { secs.innerHTML = ''; return; } // ディレイ中はVARの秒数は出さない(左上の帯とも重ならない)。ディレイの秒数は、ディレイ中も出して、押せば止めずに切り替える(2026-11-22)
     const opts = k === 'var' ? rewindBtns().map(secOf) : delayOpts();
     if (!opts.length) { secs.innerHTML = ''; return; }
     const curV = k === 'var' ? rewindSec() : delaySec();
@@ -250,7 +257,7 @@ function init() {
     st.open = false; wasFull = false;
     if (prev >= 0) {
       const dir = mod3(cur - prev) === 1 ? 1 : -1;
-      main.style.setProperty('--r', `${dir * 120}deg`);
+      main.style.setProperty('--r', `${dir * (360 / MODES.length)}deg`);
       const o = document.createElement('div'); o.className = 'out'; o.innerHTML = shape.innerHTML; main.appendChild(o);
       setTimeout(() => o.remove(), 220);
       try { navigator.vibrate && navigator.vibrate(10); } catch (err) { /* 振動が使えない端末は、見た目だけ */ }
@@ -269,7 +276,7 @@ function init() {
       if (t < 1) anim = requestAnimationFrame(f); else { st.pos = target; drawWheel(); }
     })(t0);
   }
-  const nearestPos = (idx) => { const base = Math.round(st.pos); for (const c of [base - 1, base, base + 1]) if (mod3(c) === idx) return c; return base; };
+  const nearestPos = (idx) => { const base = Math.round(st.pos); for (const c of [base, base - 1, base + 1, base - 2, base + 2]) if (mod3(c) === idx) return c; return base; };
 
   // 回す(縦向き=左右、横向き=上下)。タップは、その名前へ回す
   let drag = null;
@@ -310,6 +317,12 @@ function init() {
     const k = MODES[cur].k;
     if (k === 'var') {
       const b = $('#btnRewind'); if (b) b.click();
+      return;
+    }
+    if (k === 'log') {
+      // ページが変わると録画・ディレイの映像が消えるので、動いている間は開かない
+      if (st.rec || st.delay) { showNote(st.rec ? '録画を止めてから開けます' : 'ディレイを止めてから開けます'); return; }
+      location.href = new URL('lab/suburi.html', document.baseURI).href;
       return;
     }
     if (k === 'rec') {
@@ -563,7 +576,7 @@ function init() {
     const zoomOpen = zs && getComputedStyle(zs).display !== 'none' && zs.getBoundingClientRect().width > 0;
     const toast = document.getElementById('toast'); const toastOn = toast && toast.classList.contains('show'); // 指示は一度に1つ(ほかの知らせが出ている間は出さない)
     // 文はモードごと(録画は押せば分かるので出さない)。ディレイの文は秒数を書かない(10・15・30秒の選択式のため)
-    const GUIDE = { var: '動いてから押すと、直前が見返せます', delay: '押すと、少し前の自分が映ります' };
+    const GUIDE = { var: '動いてから押すと、直前が見返せます', delay: '押すと、少し前の自分が映ります', log: '押すと、素振りの記録が開きます' };
     const k = cur >= 0 ? MODES[cur].k : '';
     if (GUIDE[k] && guide.textContent !== GUIDE[k]) guide.textContent = GUIDE[k];
     const on = !operated && !!GUIDE[k] && !st.rec && !st.delay && !zoomOpen && !toastOn;

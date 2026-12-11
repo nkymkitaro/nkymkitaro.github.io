@@ -166,7 +166,10 @@ function drawSpark(pts) {
 if (DEMO) { $('btnGo').href = `speedometer.html?demo=12.3`; }
 render();
 // 「←」とブラウザの戻るは、撮影画面へ(2026-12-10)
-K.wireBack($('btnBack'), '../', /^\/(index\.html)?$/);
+// 試作の MITORI(lab/mitori-suburog.html)から来たときは、← もそこへ戻す(このタブの間だけ覚える)
+let home = '../';
+try { if (/\/lab\/mitori-suburog\.html$/.test(new URL(document.referrer).pathname)) sessionStorage.setItem('mitori.home', 'mitori-suburog.html'); home = sessionStorage.getItem('mitori.home') || home; } catch (e) { /* 覚えられないときは本番へ */ }
+K.wireBack($('btnBack'), home, /^\/(index\.html|lab\/mitori-suburog\.html)?$/);
 // 測る画面・記録の画面から戻ったとき(履歴の戻るでも)に、最新にする
 window.addEventListener('pageshow', (e) => { if (e.persisted) render(); });
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
