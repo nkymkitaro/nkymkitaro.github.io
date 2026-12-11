@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="ja" data-lab>
+<html lang="ja" data-lab data-lab-send>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <!-- 試作: 素振りのスピードメーター(リアルタイム)。道具は毎コマ、骨格は1秒10回ほど(別の処理)。表示は3案(メーター・数字・映像)を切り替えて見比べる。
      見た目は MITORI の撮影画面にそろえる(紺・白・赤、斜めの帯、白い細い縁の丸ボタン、Murecho。中山さん 2026-11-22)。速さは読み上げもできる(遠くからでも分かるように。奥さまの案)
-     映像は端末の中だけで扱い、保存も送信もしない。計測の出来事(GA4)は送らない。通常のページからリンクしない -->
+     映像は端末の中だけで扱い、保存も送信もしない。計測の出来事(GA4)は、測り始めの speedo_start(回数だけ)だけを送る(data-lab-send。2026-12-09 中山さん承認)。通常のページからリンクしない -->
 <title>ケンソク！(MITORI 試作)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -240,7 +240,9 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js';
 import { wireBack } from './js/kensoku-log.js';
+import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
+const SEND_OFF = new URLSearchParams(location.search).has('demo'); if (!SEND_OFF) initAnalytics(); // 見本(?demo)では送らない
 const DEV = new URLSearchParams(location.search).has('dev'); document.documentElement.classList.toggle('dev', DEV); // 開発用の数字の行は ?dev=1 のときだけ出す
 const HELP_HTML = '<div class="pgw"><div class="pgs"><div class="pg"><i class="pgk">1</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="6" width="18" height="30" rx="3"/><path d="M29 31h6"/><path d="M32 36v8M32 44 18 58M32 44l14 14M32 44v14"/></g></svg><b>固定</b></div><div class="pg"><i class="pgk">2</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="24" width="9" height="16" rx="2"/><path d="M14 28 30 20M14 36l16 8" stroke-dasharray="3 4" stroke-width="2.4"/><circle cx="46" cy="14" r="5"/><path d="M46 19v21M46 40l-6 16M46 40l6 16M46 26l9 4"/><path d="M55 30 61 8" stroke="#e0353b" stroke-width="4"/></g></svg><b>真横</b></div><div class="pg"><i class="pgk">3</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15V6h9M49 6h9v9M58 49v9h-9M15 58H6v-9"/><circle cx="24" cy="24" r="5"/><path d="M24 29v29M24 36l11 4"/><path d="M35 40 50 13" stroke="#e0353b" stroke-width="4"/></g></svg><b>剣先まで</b></div></div><div class="pgn">目安 <b>10</b>本</div></div>';
 $('help').innerHTML = HELP_HTML;
@@ -540,6 +542,7 @@ function startPrep() {
 function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
+  if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
   if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);

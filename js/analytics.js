@@ -35,6 +35,7 @@ const ALLOWED_EVENTS = {
   help_open: [], // 「?」を押して、ヘルプが開いた
   delay_start: ['delay_sec'], // ディレイ表示が実際に始まった(準備中のまま終わったときは送らない)。delay_sec: 選んだ秒数(10・20・30)。2026-11-14 依頼、中山さん承認 11-13
   line_open: [],
+  speedo_start: [], // ケンソク！(lab/speedometer.html)で計測が実際に始まった(準備が終わったとき。準備中に止めたときは送らない)。付ける値なし(回数だけ)。2026-12-09 中山さん承認
 };
 const MAX_STRING_LENGTH = 40; // 万一、長い文字が混ざっても送らない
 
@@ -42,7 +43,8 @@ let enabled = false;
 
 function isProductionHost() {
   // 試作ページ(lab/)は <html data-lab> を付けてあり、本番のドメインでも何も送らない
-  try { if (document.documentElement.hasAttribute('data-lab')) return false; } catch (err) { return false; }
+  // ただし <html data-lab data-lab-send> の付いたページだけは送る(今は lab/speedometer.html の speedo_start のみ。2026-12-10 技術マネージャー)
+  try { const el = document.documentElement; if (el.hasAttribute('data-lab') && !el.hasAttribute('data-lab-send')) return false; } catch (err) { return false; }
   // try { return ALLOWED_HOSTNAMES.includes(window.location.hostname); } catch (err) { return false; }
   // try { return ALLOWED_HOSTNAMES.includes(window.location.hostname); } catch (err) { return false; }
   return true;
