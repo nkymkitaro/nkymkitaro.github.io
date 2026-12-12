@@ -32,7 +32,7 @@ export class SwingEngine {
     this.signStats = { 1: [], '-1': [] };
     this.faceVotes = []; this.torsoHist = []; this.rejects = 0; this.pending = [];
     this.debug = null; // { mask, comp, a, p0, p1 }
-    this.toolMinRatio = 1.4; this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; 
+    this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; 
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
@@ -379,7 +379,7 @@ export class SwingEngine {
       if (dts.length >= 3 && med > 0.07) { this._rej('lowfps'); return; } } // 中央の間隔が0.07秒超(約14コマ未満)のときだけ、その1本を数えない
     // 腕だけを振っても1本と数えていた(中山さん 2026-11-27)。見えている「道具」の長さが胴の1.4倍に満たないときは、腕・手を道具と取り違えているので数えない
     // (答え合わせの動画では 道具/胴 = 1.9〜3.5。腕・手だけだと0.9前後。長さは、道具のかたまりを覚えたもの(lenPx)。覚える前(道具が15コマ見えるまで)は、道具かどうか分からないので数えない)
-    { const T0 = this.torso, L0 = this.lenPx; if (T0 && (!L0 || this.lenHist.length <= 15 || L0 < T0 * this.toolMinRatio)) { const W3 = this.why || (this.why = {}); W3.noTool = (W3.noTool || 0) + 1; this._rej('noTool'); return; } }
+    { const T0 = this.torso, L0 = this.lenPx; if (!this.trustTool && T0 && (!L0 || this.lenHist.length <= 15 || L0 < T0 * this.toolMinRatio)) { const W3 = this.why || (this.why = {}); W3.noTool = (W3.noTool || 0) + 1; this._rej('noTool'); return; } }
     if (this.blockCount) { this._rej('block'); return; } // 60コマが出ていない間は数えない(中山さん 2026-11-23「60fps強制。それ以外許さない」)
     // 1本の振り下ろしが、近い2つの山に割れたら、速いほうの1つだけ残す(2026-11-24 30コマの動画の答え合わせ)。
     // 以前は0.15秒以内だけ。0.2〜0.3秒前の小さい山が先に1本と数えられ(速さも小さく出る)、本物の山は「振りかぶりなし」で捨てられるか、もう1本と数えられていた
