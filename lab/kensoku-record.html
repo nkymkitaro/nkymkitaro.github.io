@@ -60,6 +60,10 @@
   .hero .next { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 800; font-size: 1rem; }
   .hero .next .lb { flex: none; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 900; padding: 3px 14px 3px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
   .more { margin-top: 10px; }
+  /* ベータ版の札(中山さん 2026-12-12「ベータ版であることを明確に打ち出したうえで、のちのちアカウント制に」) */
+  .beta { display: flex; gap: 8px; align-items: baseline; margin-top: 12px; font-size: .85rem; color: var(--soft); line-height: 1.6; }
+  .beta b { flex: none; background: var(--ink); color: #fff; font-size: .82rem; font-weight: 900; padding: 1px 12px 1px 7px; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+  .beta a { color: var(--ink); font-weight: 800; white-space: nowrap; margin-left: 4px; }
   /* 目標 */
   .goal { display: grid; gap: 6px; margin-top: 12px; }
   .goal .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 800; font-size: .95rem; }
@@ -117,10 +121,11 @@
   </header></div>
 <div class="wrap">
 
+  <p class="beta" id="beta"><b>ベータ版</b><span>記録はこの端末の中だけに残ります。<span id="betaHome">ホーム画面に置くと、消えにくくなります。</span><a href="#backup">バックアップ ›</a></span></p>
   <div id="demoNote" class="note" style="display:none;margin-top:12px">見本の記録です。ボタンは試せますが、この端末には残りません。</div>
   <div id="main"></div>
 
-  <section class="sec">
+  <section class="sec" id="backup">
     <h2><span class="lb">記録の持ち運び</span></h2>
     <p class="note" style="margin:0 0 10px">記録はこの端末の中だけにあります。機種変更やブラウザのデータを消す前に、書き出しておくと戻せます。</p>
     <div class="btns">
@@ -295,6 +300,8 @@ $('btnClear').onclick = () => { // 2回押しで消す(1回目は知らせるだ
 };
 
 if (DEMO) $('demoNote').style.display = 'block';
+// ホーム画面から開いているときは、「ホーム画面に置くと」の一文を出さない(iPhone の Safari は、しばらく開かないサイトの端末内の記録を消すことがある。ホーム画面のアプリは対象外)
+try { if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('betaHome').remove(); } catch (e) { /* そのまま */ }
 render();
 // 「←」とブラウザの戻るは、素振りのハブへ(2026-12-10)
 K.wireBack($('btnBack'), `suburi.html${DEMO ? location.search : ''}`, /\/lab\/suburi\.html$/);
