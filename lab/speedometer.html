@@ -542,24 +542,36 @@ let bgDarkUntil = 0, lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot =
 const DET_KEY = 'mitori.kensoku.det';
 try { const m = localStorage.getItem(DET_KEY); if (m) $('detMode').value = m; } catch (e) { /* そのまま */ }
 $('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } };
-const BG_PREP = { say: 'いったん、画面の外に出てください', msg: '画面の外へ', sayDone: '覚えました。入って、構えてください' };
+const BG_PREP = { say: 'いったん、画面の外に出てください', msg: '画面の外へ', sayReady: '入って、構えてください' };
 function bgTick() { // 1コマごと(背景の段のときだけ)
-  const now = performance.now(), alive = now - lastPoseMsgAt < 600, empty = alive && now - lastKpAt > 1000 && now - prepPhaseAt > 1500 && !eng.shaky;
-  if (!empty) { bgEmptySince = 0; bgShots = []; prepRender([], BG_PREP.msg, false); $('prep').classList.remove('good'); return; }
-  if (!bgEmptySince) bgEmptySince = now;
-  if (now < bgDarkUntil) { prepRender([], '暗いです。明かりをつけてください', false); $('prep').classList.remove('good'); } else { prepRender([], '✓ そのまま…', false); $('prep').classList.add('good'); }
-  if (now - bgLastShot < 110 || !v.videoWidth) return;
-  bgLastShot = now; const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth), c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h); const shot = x.getImageData(0, 0, w, h);
-  { let sum = 0, k = 0; for (let i = 0; i < shot.data.length; i += 64) { sum += shot.data[i] * 0.299 + shot.data[i + 1] * 0.587 + shot.data[i + 2] * 0.114; k++; } // 暗いときは背景を覚えない
-    if (sum / k < PREP_LUMA) { bgShots = []; bgDarkUntil = now + 600; prepRender([], '暗いです。明かりをつけてください', false); $('prep').classList.remove('good'); if (!prepSpoken.has('bgdark')) { prepSpoken.add('bgdark'); say('暗いです。明かりをつけてください'); } return; } }
-  bgShots.push(shot);
-  if (bgShots.length < 9) return;
-  const out = new ImageData(w, h), K = bgShots.length, buf = new Uint8Array(K); // 画素ごとの中央値(通りがかった人・影に強い)
-  for (let i = 0; i < out.data.length; i++) { if ((i & 3) === 3) { out.data[i] = 255; continue; } for (let k = 0; k < K; k++) buf[k] = bgShots[k].data[i]; buf.sort(); out.data[i] = buf[K >> 1]; }
-  x.putImageData(out, 0, 0); eng.setBackground(c); bgShots = []; bgLearnedAt = now;
+  // 入る直前の背景を使う(2026-12-12 中山さん「セッティングが終わっていないのに背景を覚え始める」): 人がいない・ぶれていない間の映像を新しい順に9枚ためておき、
+  // 人が画面に入った瞬間に、その直前(入ってくる途中が写らないよう、見つける0.5秒前まで)の分の中央値で背景を作る。置き直し・向きの直しは何回してもよい
+  const now = performance.now(), alive = now - lastPoseMsgAt < 600, person = now - lastKpAt < 400;
+  if (eng.shaky) bgShots = []; // スマホが動いた: ためた分は捨てる
+  if (person && alive) {
+    const use = bgShots.filter((b) => b.at < lastKpAt - 500);
+    if (use.length >= 5) { learnBg(use); return; }
+    bgShots = []; prepRender([], BG_PREP.msg, false); $('prep').classList.remove('good'); return; // ためた分が足りない: いったん外へ
+  }
+  if (!alive || now - prepPhaseAt < 1500 || eng.shaky) { prepRender([], BG_PREP.msg, false); $('prep').classList.remove('good'); return; }
+  if (now - bgLastShot >= 110 && v.videoWidth) {
+    bgLastShot = now; const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h); const shot = x.getImageData(0, 0, w, h);
+    let sum = 0, k = 0; for (let i = 0; i < shot.data.length; i += 64) { sum += shot.data[i] * 0.299 + shot.data[i + 1] * 0.587 + shot.data[i + 2] * 0.114; k++; }
+    if (sum / k < PREP_LUMA) { bgShots = []; bgDarkUntil = now + 600; if (!prepSpoken.has('bgdark')) { prepSpoken.add('bgdark'); say('暗いです。明かりをつけてください'); } } // 暗いときは背景をためない
+    else { bgShots.push({ at: now, img: shot, w, h }); if (bgShots.length > 12) bgShots.shift(); }
+  }
+  if (now < bgDarkUntil) { prepRender([], '暗いです。明かりをつけてください', false); $('prep').classList.remove('good'); return; }
+  const ready = bgShots.length >= 6;
+  prepRender([], ready ? '✓ 入って構える' : '✓ そのまま…', false); $('prep').classList.toggle('good', ready);
+  if (ready && !prepSpoken.has('bgready')) { prepSpoken.add('bgready'); say(BG_PREP.sayReady); }
+}
+function learnBg(use) {
+  const now = performance.now(), L = use.slice(-9), K = L.length, w = L[0].w, h = L[0].h, out = new ImageData(w, h), buf = new Uint8Array(K); // 画素ごとの中央値
+  for (let i = 0; i < out.data.length; i++) { if ((i & 3) === 3) { out.data[i] = 255; continue; } for (let k = 0; k < K; k++) buf[k] = L[k].img.data[i]; buf.sort(); out.data[i] = buf[K >> 1]; }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(out, 0, 0); eng.setBackground(c); bgShots = []; bgLearnedAt = now;
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = now; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: now };
-  chime(); say(BG_PREP.sayDone); applyBody(); prepRender([], PREP[0].msg, false); $('prep').classList.remove('good');
+  chime(); applyBody(); prepRender([], PREP[0].msg, false); $('prep').classList.remove('good');
 }
 let bgLearnedAt = 0;
 function startPrep() {
