@@ -402,7 +402,11 @@ export class SwingEngine {
     if (this.menOnly) {
       const f = this.front(), ds = this.downSign();
       if (f && pk.sign === ds) {
-        if (!(this.raisedAt != null && pk.t - this.raisedAt < this.raiseWin)) { const W2 = this.why || (this.why = {}); W2.noRaise = (W2.noRaise || 0) + 1; this._rej('noRaise'); return; }
+        // 振りかぶりの確かめ方(2026-12-12 中山さんの実機: 速く続けて振ると数えない): 振りかぶりの一番上は竹刀が頭の上・後ろに回り、速いと見えないコマが多い。
+        // 55度を見られなくても、前の振り下ろしのあとに「振り上げ」(逆向きの速い動き)があれば、振りかぶったとみなす
+        const allQ = this.pending.concat(this.swings), lastDn = allQ.filter((q) => q.sign === pk.sign && q.t < pk.t - 0.05).reduce((m, q) => Math.max(m, q.t), -1e9);
+        const upSeen = allQ.some((u) => u.sign !== pk.sign && u.t < pk.t && u.t > lastDn && pk.t - u.t < this.raiseWin);
+        if (!upSeen && !(this.raisedAt != null && pk.t - this.raisedAt < this.raiseWin)) { const W2 = this.why || (this.why = {}); W2.noRaise = (W2.noRaise || 0) + 1; this._rej('noRaise'); return; }
         this.raisedAt = null;
       }
     }
