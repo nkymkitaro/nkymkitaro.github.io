@@ -316,7 +316,7 @@ async function maybePose(t) {
   pcx.drawImage(v, 0, 0, pcv.width, pcv.height); poseScale = ps;
   let crop = null;
   if (prevBox) { const VW = pcv.width, VH = pcv.height, bw = prevBox[2] - prevBox[0], bh = prevBox[3] - prevBox[1], cx = (prevBox[0] + prevBox[2]) / 2, w2 = Math.max(bw * 2, bh * 1.2), y0 = Math.max(0, prevBox[1] - bh * 0.6), y1 = Math.min(VH, prevBox[3] + bh * 0.15), x0 = Math.max(0, cx - w2 / 2); crop = [x0, y0, Math.min(VW, cx + w2 / 2) - x0, y1 - y0]; }
-  try { const bm = await createImageBitmap(pcv); poseSentAt = performance.now(); worker.postMessage({ bitmap: bm, t, crop }, [bm]); } catch (e) { poseBusy = false; }
+  try { const bm = await createImageBitmap(pcv); poseSentAt = performance.now(); worker.postMessage({ bitmap: bm, t, crop, prefer: prevBox }, [bm]); } catch (e) { poseBusy = false; }
 }
 
 // ---- 入力 ----
@@ -590,7 +590,7 @@ function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
-  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
+  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }

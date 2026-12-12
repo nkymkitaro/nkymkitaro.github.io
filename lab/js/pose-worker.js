@@ -10,7 +10,7 @@ const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_l
   .catch((e) => postMessage({ error: String(e) }));
 let cv = null, cx = null;
 onmessage = async (ev) => {
-  const { bitmap, t, crop } = ev.data;
+  const { bitmap, t, crop, prefer } = ev.data; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
   await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
   const VW = bitmap.width, VH = bitmap.height, r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: VW, h: VH };
   let W = 256, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
@@ -25,7 +25,9 @@ onmessage = async (ev) => {
   for (let p = 0; p < 6; p++) {
     const q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
     const b = [q[52] * W / sc + r.x, q[51] * H / sc + r.y, q[54] * W / sc + r.x, q[53] * H / sc + r.y]; boxes.push(b);
-    const a = (q[54] - q[52]) * (q[53] - q[51]); if (a <= area) continue; area = a; bbox = b;
+    let a = (q[54] - q[52]) * (q[53] - q[51]);
+    if (prefer) { const pw = prefer[2] - prefer[0], ph = prefer[3] - prefer[1], dc = Math.hypot((b[0] + b[2] - prefer[0] - prefer[2]) / 2, (b[1] + b[3] - prefer[1] - prefer[3]) / 2) / Math.max(1, ph), hr = (b[3] - b[1]) / Math.max(1, ph); a = 1 / (1 + dc * 3 + Math.abs(Math.log(Math.max(0.05, hr))) * 2); void pw; } // 近くて大きさが同じほど高い
+    if (a <= area) continue; area = a; bbox = b;
     best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
   }
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox) });

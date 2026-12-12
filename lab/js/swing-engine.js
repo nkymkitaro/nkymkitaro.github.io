@@ -96,6 +96,13 @@ export class SwingEngine {
   addPose(t, kp, videoW, box, others) {
     if (!kp || !this.vw) return;
     const videoH = videoW * this.vh / this.vw;
+    // 入り直した(骨格が2秒以上途切れた)・測る人の大きさが急に変わった(横切った人など)ときは、胴と竹刀の長さの記録を作り直す
+    // (横切った人の大きさが混ざったまま残り、竹刀を「短い」として捨て続けていた。2026-12-12 中山さんの実機)
+    if (box) { const bh = box[3] - box[1], gap = this.lastPoseAt != null ? t - this.lastPoseAt : 0, jump = this.lastBoxH ? bh / this.lastBoxH : 1;
+      if (gap > 2 || jump > 1.6 || jump < 0.62) { this.sizeJumps = (gap > 2 ? 99 : (this.sizeJumps || 0) + 1); } else this.sizeJumps = 0;
+      if (this.sizeJumps >= 3) { this.torsoHist = []; this.lenHist = []; this.sizeJumps = 0; this.lastBoxH = bh; }
+      else if (!this.sizeJumps) this.lastBoxH = this.lastBoxH ? this.lastBoxH * 0.8 + bh * 0.2 : bh;
+      this.lastPoseAt = t; }
     if (box && this.roiOn) this._updateRoi(box, videoW, videoH, t);
     const R = this.roi || { x: 0, y: 0, w: 1, h: 1 }, W = this.W, H = this.H || Math.round(W * (R.h * this.vh) / (R.w * this.vw));
     const k = W / (R.w * videoW); // 骨格の画素 → 処理の画素(長さ)
