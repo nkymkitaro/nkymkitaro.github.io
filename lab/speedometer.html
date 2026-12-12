@@ -538,7 +538,7 @@ function chime() { if (!voiceOn) return; try { actx = actx || new (window.AudioC
 // ---- 検出のしかた(2026-12-12 中山さん「2つのモードを両方ともテストしたい。検出モードを選べるように」) ----
 // いつもの: 背景を測りながら少しずつ覚える(今まで)。先に覚える: はじめに人のいない画面を約1秒覚え、測る間は背景を固定する
 // 先に覚えるときの順: ①画面の外へ(人がいない・スマホが止まっているのを確かめて、9コマの中央値で背景を覚える)→ ②構える(今までの準備: 顔・腕・竹刀が見えるか)→ ③開始
-let lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot = 0, bgEmptySince = 0;
+let bgDarkUntil = 0, lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot = 0, bgEmptySince = 0;
 const DET_KEY = 'mitori.kensoku.det';
 try { const m = localStorage.getItem(DET_KEY); if (m) $('detMode').value = m; } catch (e) { /* そのまま */ }
 $('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } };
@@ -547,10 +547,13 @@ function bgTick() { // 1コマごと(背景の段のときだけ)
   const now = performance.now(), alive = now - lastPoseMsgAt < 600, empty = alive && now - lastKpAt > 1000 && now - prepPhaseAt > 1500 && !eng.shaky;
   if (!empty) { bgEmptySince = 0; bgShots = []; prepRender([], BG_PREP.msg, false); $('prep').classList.remove('good'); return; }
   if (!bgEmptySince) bgEmptySince = now;
-  prepRender([], '✓ そのまま…', false); $('prep').classList.add('good');
+  if (now < bgDarkUntil) { prepRender([], '暗いです。明かりをつけてください', false); $('prep').classList.remove('good'); } else { prepRender([], '✓ そのまま…', false); $('prep').classList.add('good'); }
   if (now - bgLastShot < 110 || !v.videoWidth) return;
   bgLastShot = now; const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth), c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h); bgShots.push(x.getImageData(0, 0, w, h));
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h); const shot = x.getImageData(0, 0, w, h);
+  { let sum = 0, k = 0; for (let i = 0; i < shot.data.length; i += 64) { sum += shot.data[i] * 0.299 + shot.data[i + 1] * 0.587 + shot.data[i + 2] * 0.114; k++; } // 暗いときは背景を覚えない
+    if (sum / k < PREP_LUMA) { bgShots = []; bgDarkUntil = now + 600; prepRender([], '暗いです。明かりをつけてください', false); $('prep').classList.remove('good'); if (!prepSpoken.has('bgdark')) { prepSpoken.add('bgdark'); say('暗いです。明かりをつけてください'); } return; } }
+  bgShots.push(shot);
   if (bgShots.length < 9) return;
   const out = new ImageData(w, h), K = bgShots.length, buf = new Uint8Array(K); // 画素ごとの中央値(通りがかった人・影に強い)
   for (let i = 0; i < out.data.length; i++) { if ((i & 3) === 3) { out.data[i] = 255; continue; } for (let k = 0; k < K; k++) buf[k] = bgShots[k].data[i]; buf.sort(); out.data[i] = buf[K >> 1]; }
@@ -562,7 +565,7 @@ let bgLearnedAt = 0;
 function startPrep() {
   eng.setBackground(null); bgLearnedAt = 0; // 毎回、背景は覚え直す
   if (!isFile && $('detMode').value === 'learn' && $('pose').value === 'on') {
-    prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
+    prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); slowHist = []; prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
     applyBody(); prepRender([], BG_PREP.msg, false); say(BG_PREP.say); return;
   }
   /* 以下、いつもの準備 */
@@ -589,10 +592,15 @@ function prepTick(st, vis) {
   const r = (k) => (st[k] || 0) / st.n, luma = st.lumaN ? st.luma / st.lumaN : 128, cut = !!(st.seen && st.edge / st.seen > 0.4);
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
   faceHist.push(!!(eng.bodyInfo && eng.bodyInfo.face)); if (faceHist.length > 3) faceHist.shift();
-  const c = { still: r('shaky') < 0.3, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: vis >= 35 && !cut };
+  // 2026-12-12 中山さん「スタンバイOKになっていないのにOKと言う」: 竹刀は色が見えるだけでなく、長さが測れていること(手元から伸びる細長いもの)を条件にする。明るさも見る
+  const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
+  // 重いスマホ(骨格が1秒5回未満・カメラが25コマ未満)は、止めずに1回だけ正直に伝える
+  slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
+  if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); toast('このスマホでは、数え落としが出ることがあります'); }
   let iss = null, key = '';
   const dark = ['もう少し明るい場所へお願いします', '少し暗いようです。明るい場所へお願いします'];
   if (!c.still) { iss = ['スマホを置いて、固定してください', 'スマホを置いて、固定してください']; key = 'still'; }
+  else if (!c.bright) { iss = ['暗いです。明かりをつけてください', '少し暗いです。明かりをつけてください']; key = 'dark'; }
   else if (!c.arm || !c.face) { iss = luma < 45 ? dark : ['顔と腕が映るようにしてください', '顔と腕が映るようにしてください']; key = 'arm'; }
   else if (!c.sword) { iss = luma < 45 ? dark : cut ? ['竹刀が切れています。少し離れてください', '竹刀が切れています。少し離れてください'] : ['竹刀を構えてください', '竹刀を、構えてください']; key = 'sword'; }
   const ok = !iss;
@@ -603,10 +611,12 @@ function prepTick(st, vis) {
   if (prepOk >= 2) { prepNext(false); return; }
   prepRender([], ok ? '✓ OK。そのままで' : iss && prepRun.n >= 2 ? iss[0] : PREP[0].msg, false); $('prep').classList.toggle('good', ok);
 }
-let faceHist = [];
+let faceHist = [], slowHist = []; const PREP_LUMA = 70; // 明るさの基準(0〜255の平均)。暗いと竹刀の色が出ず、ぶれる。中山さんの部屋の診断で調整する
 
 // ---- 表示 ----
 const downs = () => eng.swings.filter((s) => eng.isDown(s));
+// 打った直後の本数(2026-12-12 中山さん「振り下ろした後に読み上げて」): 骨格を待って決まる前の振り下ろし(pending)も含める。決まる前に外れたら、次のコマで減る
+const countNow = () => { const ds = eng.downSign(); return downs().length + eng.pending.filter((q) => q.sign === ds).length; };
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
 // 振り下ろし中の最大(打突の瞬間より少し前に来る)。打突の瞬間より小さくならないようにする
 const pkOf = (s) => { if (!s) return 0; const m = { tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
@@ -653,7 +663,7 @@ function draw() {
   drawOverlay();
   const hint = coachMsg;
   const cb = $('coach'); if (hint) { cb.style.display = 'flex'; if (cb.textContent !== hint) cb.textContent = hint; } else cb.style.display = 'none';
-  speakNew(); drawCount(D.length);
+  speakNew(); drawCount(countNow());
   $('bigTag').textContent = WHICH[which()];
   if (ui === 'a') drawGauge(last, avg, best, D.length);
   else if (ui === 'b') drawBars(last, avg, best, D);
@@ -802,10 +812,10 @@ function showPop(vv, pb, pkv) { clearTimeout(popT); document.body.classList.add(
 let saidN = 0, sumDue = 0, pbDue = '';
 function speakNew() {
   if (prepPhase < 2) return;
-  const D = downs(), now = performance.now();
+  const D = downs(), now = performance.now(), nNow = countNow();
   // 1本ごとの本数は、数えたらすぐ短く読む(2026-12-12 中山さん: 長い読み上げの間に振った分が、数えていないように聞こえた)
-  if (D.length > saidN) { saidN = D.length; lastSwingAt = now; if (D.length % 5 === 0) sumDue = D.length; say(`${D.length}`, true); }
-  else if (D.length < saidN) saidN = D.length;
+  if (nNow > saidN) { saidN = nNow; lastSwingAt = now; if (nNow % 5 === 0) sumDue = nNow; say(`${nNow}`, true); }
+  else if (nNow < saidN) saidN = nNow;
   // 平均・自己ベストの長い読み上げは、振るのが1.5秒止まってから(振っている最中に話さない)
   if ((sumDue || pbDue) && now - lastSwingAt > 1500 && D.length) {
     let txt = sumDue ? `${D.length}本、平均${fmtAvg(trimMean(D.map(val)), D.length)}、最高${fmtSw(D.reduce((m, x) => Math.max(m, pkOf(x)), 0))}` : '';
