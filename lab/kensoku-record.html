@@ -52,10 +52,11 @@
   .week7 .today i { outline: 2px solid var(--red); outline-offset: 1px; }
   /* 今日のひと言(ページの主役): 昔の自分と比べた答えを1文、伸びを1行、次の一つを1つだけ */
   .hero { margin-top: 18px; padding-bottom: 16px; border-bottom: 2px solid var(--ink); }
-  .hero .say { margin: 0; font-size: 1.4rem; font-weight: 900; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; }
+  .hero .say { margin: 0; font-size: 1.25rem; font-weight: 900; line-height: 1.4; letter-spacing: -.01em; }
   .hero.is-pb .say { color: var(--red); }
   .hero .say span { display: inline-block; } /* 「。」で区切った文のまとまりの中では改行しない */
-  .hero .sub { margin: 6px 0 0; font-size: .95rem; font-weight: 800; color: var(--soft); }
+  .hero .who { display: inline-block; margin-bottom: 8px; font-size: .85rem; font-weight: 900; color: var(--ink); background: var(--tint); padding: 3px 14px 3px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+  .hero .sub { margin: 8px 0 0; font-size: .95rem; font-weight: 800; color: var(--soft); }
   .hero .next { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 800; font-size: 1rem; }
   .hero .next .lb { flex: none; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 900; padding: 3px 14px 3px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
   .more { margin-top: 10px; }
@@ -190,7 +191,7 @@ function render() {
   if (ts.length > 1) h += `<div class="tabs tools" role="tablist" aria-label="道具">${ts.map((x) => `<button type="button" role="tab" data-tool="${esc(x)}" class="${x === tool ? 'on' : ''}" aria-selected="${x === tool}">${esc(x)}</button>`).join('')}</div>`;
   // 今日のひと言(主役)
   const ins = K.insight(days, tool, today, goal);
-  h += `<section class="hero${ins.tone === 'pb' ? ' is-pb' : ''}" aria-live="polite"><p class="say">${esc(ins.head).split(/(?<=。)/).map((x) => `<span>${x}</span>`).join('')}</p>${ins.sub ? `<p class="sub">${esc(ins.sub)}</p>` : ''}${ins.next ? `<div class="next"><span class="lb">次</span><span>${esc(ins.next)}</span></div>` : ''}</section>`;
+  h += `<section class="hero${ins.tone === 'pb' ? ' is-pb' : ''}" aria-live="polite"><span class="who">凛先生</span><p class="say">${esc(ins.head).split(/(?<=。)/).map((x) => `<span>${x}</span>`).join('')}</p>${ins.sub ? `<p class="sub">${esc(ins.sub)}</p>` : ''}${ins.next ? `<div class="next"><span class="lb">次</span><span>${esc(ins.next)}</span></div>` : ''}</section>`;
   // 今日
   // 直近7日の稽古の印(振った日=紺。今日は赤の枠)
   const w7 = []; for (let i = 6; i >= 0; i--) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); const d = K.dayOf(x); w7.push(`<span class="${K.countOn(days, d) > 0 ? 'on' : ''}${i === 0 ? ' today' : ''}"><i></i>${'日月火水木金土'[x.getDay()]}</span>`); }
