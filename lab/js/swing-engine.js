@@ -39,6 +39,20 @@ export class SwingEngine {
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
+  // ---- 覚えた背景(2026-12-12 中山さん「案2でゴー」): 始める前に人のいない映像を覚え、測る間は背景を固定する ----
+  // src: 画像・canvas・video(元の映像の全体)。覚えた背景がないとき・スマホが動いて背景がずれたときは、今までどおり「ゆっくり直す背景」で測る
+  setBackground(src) {
+    if (!src) { this.bgRef = null; this.bgFixed = false; this.bg = null; return; }
+    const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height; if (!w || !h) return;
+    const c = document.createElement('canvas'); c.width = Math.min(640, w); c.height = Math.round(h * c.width / w); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    this.bgRef = c; this.bgRefAR = w / h; this.bgFixed = true; this.bgLost = false; this.bgShakyRun = 0; this.bg = null;
+  }
+  _bgFromRef(W, H) { // 覚えた背景から、いまの測る範囲(roi)・大きさの背景を作る。映像の縦横比が違えば使わない(カメラの向きが変わった)
+    const c = this.bgRef; if (!c || !this.vw || Math.abs(this.vw / this.vh - this.bgRefAR) > 0.02) return null;
+    const R = this.roi || { x: 0, y: 0, w: 1, h: 1 }, t = this._bgCv || (this._bgCv = document.createElement('canvas')); t.width = W; t.height = H;
+    const tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(c, R.x * c.width, R.y * c.height, R.w * c.width, R.h * c.height, 0, 0, W, H);
+    const d = tx.getImageData(0, 0, W, H).data, bg = new Float32Array(W * H * 3); for (let i = 0, o = 0; i < d.length; i += 4) { bg[o++] = d[i]; bg[o++] = d[i + 1]; bg[o++] = d[i + 2]; } return bg;
+  }
   setColor(c) { this.color = c; }
   // 1秒ごとの見え方の数(画面の「どうすれば測れるか」の案内に使う。ページが takeStats() で読んで0に戻す)
   takeStats() { const s = this.st || {}; this.st = { n: 0, shaky: 0, noPerson: 0, measured: 0, seen: 0, edge: 0, short: 0, colorNear: 0, luma: 0, lumaN: 0 }; return s; }
@@ -133,8 +147,9 @@ export class SwingEngine {
     if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
     this.cx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H);
     const px = this.cx.getImageData(0, 0, W, H).data, N = W * H;
+    const fixed = this.bgFixed && !this.bgLost; if (!this.bg && fixed) { this.bg = this._bgFromRef(W, H); if (!this.bg) this.bgLost = true; }
     if (!this.bg) { this.bg = new Float32Array(N * 3); for (let i = 0, o = 0; i < N * 4; i += 4) { this.bg[o++] = px[i]; this.bg[o++] = px[i + 1]; this.bg[o++] = px[i + 2]; } }
-    const alpha = this.frames < 20 ? 0.15 : 0.04, upd = this.frames < 20 || (this.frames & 1) === 0; this.frames++; // 背景は2コマに1回だけ直す(軽くする)
+    const alpha = this.frames < 20 ? 0.15 : 0.04, upd = !(this.bgFixed && !this.bgLost) && (this.frames < 20 || (this.frames & 1) === 0); this.frames++; // 背景は2コマに1回だけ直す(軽くする)
     const pz = this.pose.length ? this.pose[this.pose.length - 1] : null;
     const hand = this.handAt(t) || (pz && pz.hand); this.lastHand = hand;
     const ylim = pz ? Math.min(pz.hipY != null ? pz.hipY : 1e9, (hand ? hand[1] : 1e9) + H * 0.11) : H;
@@ -154,7 +169,9 @@ export class SwingEngine {
       }
     }
     // 画面の3割以上が背景と違う = スマホが動いた・明るさが変わった。このコマは使わず、背景を早めに作り直す
-    if (changed > N * 0.3) { ST.shaky++; this.frames = Math.min(this.frames, 10); this.lastAng = null; this.samples.push({ t, ang: null }); if (this.samples.length > 240) this.samples.shift(); this.shaky = true; this._update(); return null; }
+    // 覚えた背景で、画面の3割以上が違う状態が0.5秒続いたら、スマホが動いた・明るさが変わったとみなし、ゆっくり直す背景に戻す
+    if (this.bgFixed && !this.bgLost) { this.bgShakyRun = changed > N * 0.5 ? (this.bgShakyRun || 0) + 1 : 0; if (this.bgShakyRun > 15) { this.bgLost = true; this.bg = null; this.frames = 0; this.bgLostAt = t; } }
+    if (changed > N * (this.bgFixed && !this.bgLost ? 0.5 : 0.3)) { ST.shaky++; /* 覚えた背景では人の分も違って見えるので、5割で判断 */ this.frames = Math.min(this.frames, 10); this.lastAng = null; this.samples.push({ t, ang: null }); if (this.samples.length > 240) this.samples.shift(); this.shaky = true; this._update(); return null; }
     this.shaky = false;
     // 骨格を使う設定で人が見えていないときは、測らない
     if (this.needPerson && !this.personSeen(t)) { ST.noPerson++; this.lastAng = null; this.samples.push({ t, ang: null }); if (this.samples.length > 240) this.samples.shift(); this._update(); return null; }

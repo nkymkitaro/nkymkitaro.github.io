@@ -212,6 +212,7 @@
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
     <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
+    <h4>検出のしかた</h4><label>背景 <select id="detMode"><option value="slow">いつもの(少しずつ覚える)</option><option value="learn">先に覚える(はじめに画面の外へ)</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
@@ -256,12 +257,12 @@ function diagFrame(t) {
   if (!DEV || isFile || diag.rows.length >= DIAG_MAX) return;
   const S = eng.samples, s = S.length ? S[S.length - 1] : null, mine = s && s.t === t;
   diag.rows.push([+t.toFixed(3), mine ? (s.ang == null ? null : +s.ang.toFixed(3)) : 'x', mine && s.len != null ? Math.round(s.len) : null, mine && s.edge ? 1 : 0,
-    eng.personSeen(t) ? 1 : 0, +(eng.speed || 0).toFixed(2), Math.round(eng.omega || 0), eng.swings.length, cntLast, eng.blockCount ? 1 : 0, eng.shaky ? 1 : 0, prepPhase, camFps, Math.round(procMs)]);
+    eng.personSeen(t) ? 1 : 0, +(eng.speed || 0).toFixed(2), Math.round(eng.omega || 0), eng.swings.length, cntLast, eng.blockCount ? 1 : 0, eng.shaky ? 1 : 0, prepPhase, camFps, Math.round(procMs), eng.bgFixed ? (eng.bgLost ? 2 : 1) : 0]);
 }
 function diagSave() {
   const out = { ver: 1, at: new Date().toISOString(), ua: navigator.userAgent, video: [v.videoWidth, v.videoHeight], facing: $('facing').value, color: $('col').value,
     cam: camTrack && camTrack.getSettings ? camTrack.getSettings() : null, poseFps, why: eng.why || null, torso: eng.torso || null, lenPx: eng.lenPx || null, toolMinRatio: eng.toolMinRatio,
-    cols: ['t', 'ang', 'len', 'edge', 'person', 'speed', 'omega', 'swings', 'shown', 'block', 'shaky', 'prep', 'camFps', 'procMs'], rows: diag.rows, rej: diag.rej, pose: diag.pose };
+    cols: ['t', 'ang', 'len', 'edge', 'person', 'speed', 'omega', 'swings', 'shown', 'block', 'shaky', 'prep', 'camFps', 'procMs', 'bg'], detMode: $('detMode').value, bgLearnedAt, bgLostAt: eng.bgLostAt || null, rows: diag.rows, rej: diag.rej, pose: diag.pose };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
   a.download = `kensoku-diag-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`; document.body.appendChild(a); a.click(); a.remove();
   toast(`保存しました(${diag.rows.length}コマ)`);
@@ -301,6 +302,7 @@ function startWorker() {
     const d = ev.data; if (d.ready || d.error) { if (d.error) stat.textContent = '骨格の読み込みに失敗(道具だけで測ります)'; return; }
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); }
     if (DEV && !isFile && diag.pose.length < 8000) diag.pose.push([d.t == null ? null : +d.t.toFixed(3), d.kp ? 1 : 0]);
+    lastPoseMsgAt = performance.now(); if (d.kp) lastKpAt = performance.now();
     if (d.kp) { eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; } else prevBox = null; // 座標は縮めた画像のもの
   };
 }
@@ -379,7 +381,7 @@ function begin() {
 // ---- 1コマごと ----
 function onFrame(now, md) {
   const t = md.mediaTime, t0 = performance.now();
-  if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); }
+  if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
   procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
   if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
@@ -431,9 +433,9 @@ setInterval(() => {
   const st = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
   const vis = eng.allN ? Math.round(eng.seenN / eng.allN * 100) : 0; eng.seenN = 0; eng.allN = 0; visPct = vis;
   const stt = eng.takeStats();
-  if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
+  if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
-  if (DEV) stat.textContent = `道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
+  if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
   frames = 0;
 }, 1000);
 
@@ -526,14 +528,44 @@ function prepRender(items, msg, warn) {
   const P = $('prep'), L = prepLast;
   if (prepPhase >= 2 && (!prepDoneAt || performance.now() - prepDoneAt > 1400)) { P.style.display = 'none'; P.classList.remove('ok'); document.body.classList.remove('ready'); return; }
   P.style.display = 'block'; P.classList.toggle('ok', prepPhase >= 2 && !!prepDoneAt && prepOkShow); document.body.classList.toggle('ready', prepPhase >= 2 && prepOkShow); if (prepPhase >= 2) P.classList.remove('good');
-  layoutGuide();
+  layoutGuide(); $('pGhost').style.display = prepPhase === -1 ? 'none' : ''; // 画面の外へ出てもらう間は、人の影を出さない
   const m = prepPhase >= 2 ? (prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').style.display = m ? '' : 'none';
 }
 let prepOkShow = false;
 /* 準備ができた合図: 「ポン」と鳴らす(声がオンのときだけ) */
 let actx = null;
 function chime() { if (!voiceOn) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime; [[880, 0], [1320, 0.12]].forEach(([f, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.35, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.45); o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + 0.5); }); } catch (e) { /* 音が出ない端末 */ } }
+// ---- 検出のしかた(2026-12-12 中山さん「2つのモードを両方ともテストしたい。検出モードを選べるように」) ----
+// いつもの: 背景を測りながら少しずつ覚える(今まで)。先に覚える: はじめに人のいない画面を約1秒覚え、測る間は背景を固定する
+// 先に覚えるときの順: ①画面の外へ(人がいない・スマホが止まっているのを確かめて、9コマの中央値で背景を覚える)→ ②構える(今までの準備: 顔・腕・竹刀が見えるか)→ ③開始
+let lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot = 0, bgEmptySince = 0;
+const DET_KEY = 'mitori.kensoku.det';
+try { const m = localStorage.getItem(DET_KEY); if (m) $('detMode').value = m; } catch (e) { /* そのまま */ }
+$('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } };
+const BG_PREP = { say: 'いったん、画面の外に出てください', msg: '画面の外へ', sayDone: '覚えました。入って、構えてください' };
+function bgTick() { // 1コマごと(背景の段のときだけ)
+  const now = performance.now(), alive = now - lastPoseMsgAt < 600, empty = alive && now - lastKpAt > 1000 && now - prepPhaseAt > 1500 && !eng.shaky;
+  if (!empty) { bgEmptySince = 0; bgShots = []; prepRender([], BG_PREP.msg, false); $('prep').classList.remove('good'); return; }
+  if (!bgEmptySince) bgEmptySince = now;
+  prepRender([], '✓ そのまま…', false); $('prep').classList.add('good');
+  if (now - bgLastShot < 110 || !v.videoWidth) return;
+  bgLastShot = now; const w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h); bgShots.push(x.getImageData(0, 0, w, h));
+  if (bgShots.length < 9) return;
+  const out = new ImageData(w, h), K = bgShots.length, buf = new Uint8Array(K); // 画素ごとの中央値(通りがかった人・影に強い)
+  for (let i = 0; i < out.data.length; i++) { if ((i & 3) === 3) { out.data[i] = 255; continue; } for (let k = 0; k < K; k++) buf[k] = bgShots[k].data[i]; buf.sort(); out.data[i] = buf[K >> 1]; }
+  x.putImageData(out, 0, 0); eng.setBackground(c); bgShots = []; bgLearnedAt = now;
+  prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = now; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: now };
+  chime(); say(BG_PREP.sayDone); applyBody(); prepRender([], PREP[0].msg, false); $('prep').classList.remove('good');
+}
+let bgLearnedAt = 0;
 function startPrep() {
+  eng.setBackground(null); bgLearnedAt = 0; // 毎回、背景は覚え直す
+  if (!isFile && $('detMode').value === 'learn' && $('pose').value === 'on') {
+    prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
+    applyBody(); prepRender([], BG_PREP.msg, false); say(BG_PREP.say); return;
+  }
+  /* 以下、いつもの準備 */
   prepOkShow = false;
   if (isFile) { prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; applyBody(); return; }
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() };
