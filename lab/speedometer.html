@@ -809,6 +809,7 @@ function speakNew() {
   if (pbBase >= 10 && vv > pbBest) { pbBest = vv; pbUntil = now + 3000; sessionPB = true; isPB = true; txt = (txt ? txt + '。' : '') + `${fmtSw(vv)}、自己ベストです`; }
   showPop(vv, isPB, pkOf(s)); // 記録が10本以上あるときだけ(最初の数本で毎回ベストにならないように)
   if (D.length === SET_N) setSaid = true; // 30本目は5本ごとの声に含まれる
+  if (D.length % 5 !== 0) txt = txt ? `${D.length}。${txt}` : `${D.length}`; // 1本ごとに何本目かを読み上げる(2026-12-12 中山さん)。5本ごとは「〇本、平均…」に本数が入っている
   if (txt) say(txt, true);
 }
 
