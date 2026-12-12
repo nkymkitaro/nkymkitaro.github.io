@@ -42,6 +42,8 @@
   /* 主役: 測る */
   .go { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 84px; margin-top: 24px; border-radius: 18px; background: var(--ink); color: #fff; font-size: 1.7rem; font-weight: 900; letter-spacing: .08em; text-decoration: none; box-shadow: 0 5px 0 var(--shade); }
   .go svg { width: 36px; height: 36px; flex: none; }
+  /* 撮らずに振った日は、本数だけ手で(中山さん 2026-12-12) */
+  .hand { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin-top: 14px; border-radius: 14px; border: 2px solid var(--ink); color: var(--ink); background: #fff; font-size: 1rem; font-weight: 900; text-decoration: none; }
   .go:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
   /* 記録の一覧 */
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -81,6 +83,7 @@
     <span class="wip">ただいま開発中！ときどきズレます</span>
     <section class="sec" id="recent"></section>
     <a class="go" id="btnGo" href="speedometer.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5"/><circle cx="12" cy="17" r="1.4" fill="currentColor"/></svg>測る</a>
+    <a class="hand" id="btnHand" href="kensoku-record.html#hand">撮らずに振った日は、本数を手で記録</a>
   </div>
   <div class="colB">
     <section class="sec" id="list" hidden></section>
@@ -100,10 +103,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 function load() {
   if (DEMO) { const log = K.demoLog(qs.get('demo')); return { days: K.summarize(log), goal: { count: 100, avg: 13 } }; }
+  const hand = read(K.HAND_KEY, []); // 手で入れた本数(本数・目標にだけ効く)
   // 記録の画面と同じく、日ごとのまとめを残しながら読む(1本ごとの記録は5,000本で古いものから消えるため)
   const days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(read(K.LOG_KEY, [])));
   try { localStorage.setItem(K.DAYS_KEY, JSON.stringify(days)); } catch (e) { /* 残せなくても表示はする */ }
-  return { days, goal: read(K.GOAL_KEY, { count: null, avg: null }) };
+  return { days: K.withHand(days, hand), goal: read(K.GOAL_KEY, { count: null, avg: null }) };
 }
 
 function render() {
@@ -114,23 +118,25 @@ function render() {
   if (!ts.includes(tool)) tool = ts[0] || null;
   const list = tool ? K.daysFor(days, tool) : [];
   const recent = document.getElementById('recent'); const sl = $('list'); const sg = $('goal');
-  if (!list.length) {
+  if (!Object.keys(days).length) {
     recent.innerHTML = '<h2><span class="lb">最近</span></h2><p class="empty">まだ記録がありません</p>';
     sl.hidden = true; sg.hidden = true; return;
   }
   // 最近 = 今日を含む7日(振った日だけ数える)
-  const d7 = K.lastDays(days, tool, today, 7).filter((p) => p.avg != null);
-  const n7 = d7.reduce((m, p) => m + p.n, 0);
-  const avg7 = n7 ? d7.reduce((m, p) => m + p.avg * p.n, 0) / n7 : null;
+  const d7 = tool ? K.lastDays(days, tool, today, 7).filter((p) => p.avg != null) : [];
+  const m7 = d7.reduce((m, p) => m + p.n, 0);
+  const avg7 = m7 ? d7.reduce((m, p) => m + p.avg * p.n, 0) / m7 : null;
+  let n7 = 0; for (let i = 0; i < 7; i++) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); n7 += K.countOn(days, K.dayOf(x)); } // 本数は手で入れた分も
   const best7 = d7.length ? Math.max(...d7.map((p) => p.best)) : null;
-  recent.innerHTML = `<h2><span class="lb">最近7日</span><span class="sub">${esc(tool)}</span></h2>
+  recent.innerHTML = `<h2><span class="lb">最近7日</span>${tool ? `<span class="sub">${esc(tool)}</span>` : ''}</h2>
     <div class="stats"><div><div class="k">平均</div><div class="v">${f1(avg7)}</div><span class="u">m/秒</span></div>
     <div><div class="k">最高</div><div class="v">${f1(best7)}</div><span class="u">m/秒</span></div>
     <div><div class="k">本数</div><div class="v">${n7}</div><span class="u">本</span></div></div>
     <svg id="spark" role="img" aria-label="14日の平均の推移"></svg>`;
-  drawSpark(K.lastDays(days, tool, today, 14));
+  if (tool) drawSpark(K.lastDays(days, tool, today, 14)); else $('spark').remove();
   // 記録の一覧(新しい5日)。詳しくは記録の画面へ
-  const rows = list.slice(0, 5).map((s) => { const dd = new Date(`${s.d}T12:00:00`); return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${'日月火水木金土'[dd.getDay()]})</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td>${s.best.toFixed(1)}</td></tr>`; }).join('');
+  const dates = [...new Set(Object.values(days).filter((s) => !s.old).map((s) => s.d))].sort().reverse().slice(0, 5);
+  const rows = dates.map((d) => { const dd = new Date(`${d}T12:00:00`); const s = list.find((x) => x.d === d); return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${'日月火水木金土'[dd.getDay()]})</td><td>${K.countOn(days, d)}</td><td>${s ? (s.sum / s.n).toFixed(1) : '—'}</td><td>${s ? s.best.toFixed(1) : '—'}</td></tr>`; }).join('');
   sl.hidden = false;
   sl.innerHTML = `<h2><span class="lb">すぶろぐ</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="more"><a class="btn" href="kensoku-record.html${DEMO ? location.search : ''}">すぶろぐを見る ›</a></div>`;
@@ -163,7 +169,7 @@ function drawSpark(pts) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
 }
 
-if (DEMO) { $('btnGo').href = `speedometer.html?demo=12.3`; }
+if (DEMO) { $('btnGo').href = `speedometer.html?demo=12.3`; $('btnHand').href = `kensoku-record.html${location.search}#hand`; }
 render();
 // 「←」とブラウザの戻るは、撮影画面へ(2026-12-10)
 // 試作の MITORI(lab/mitori-suburog.html)から来たときは、← もそこへ戻す(このタブの間だけ覚える)

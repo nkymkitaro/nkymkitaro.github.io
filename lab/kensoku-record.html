@@ -102,7 +102,15 @@
   /* 目標を決める板(下から) */
   .ov { position: fixed; inset: 0; background: rgba(12,22,54,.45); display: none; z-index: 10; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 560px; margin: 0 auto; background: #fff; border-top: 4px solid var(--ink); padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); transform: translateY(105%); visibility: hidden; transition: transform .25s, visibility 0s .25s; box-shadow: 0 -8px 30px rgba(12,22,54,.2); }
-  body.sheet-on .ov { display: block; } body.sheet-on .sheet { transform: none; visibility: visible; transition: transform .25s; }
+  body.sheet-on .ov, body.hsheet-on .ov { display: block; } body.sheet-on #sheet, body.hsheet-on #hsheet { transform: none; visibility: visible; transition: transform .25s; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--rule); }
+  .chips button { min-height: 44px; min-width: 64px; border-radius: 22px; border: 2px solid var(--ink); background: #fff; font-weight: 900; font-size: .95rem; cursor: pointer; }
+  .chips button.on { background: var(--ink); color: #fff; }
+  .toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; display: none; align-items: center; gap: 12px; background: var(--ink); color: #fff; font-weight: 800; padding: 6px 8px 6px 16px; border-radius: 14px; max-width: calc(100% - 32px); }
+  .toast.on { display: flex; }
+  .toast span { white-space: nowrap; } .toast { width: max-content; }
+  .toast button { white-space: nowrap; }
+  .toast button { min-height: 44px; border: 0; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 900; padding: 0 14px; cursor: pointer; }
   .sheet h3 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 900; }
   .stp { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
   .stp .lb { font-weight: 800; }
@@ -153,6 +161,22 @@
     <button class="btn main" id="gOk" type="button">決める</button>
   </div>
 </div>
+<!-- 手で記録する(撮らずに振った日の本数。速さは入れない) -->
+<div class="sheet" id="hsheet" role="dialog" aria-modal="true" aria-labelledby="hTtl">
+  <h3 id="hTtl">手で記録する</h3>
+  <div class="tabs" role="tablist" aria-label="日付"><button type="button" role="tab" data-hd="0" class="on" aria-selected="true">今日</button><button type="button" role="tab" data-hd="1" aria-selected="false">昨日</button></div>
+  <div class="stp" style="margin-top:8px">
+    <span class="lb">振った本数</span>
+    <span class="ctl"><button class="ib" type="button" data-hn="-10" aria-label="10本へらす">−</button><span class="val" id="hN"></span><button class="ib" type="button" data-hn="10" aria-label="10本ふやす">＋</button></span>
+  </div>
+  <div class="chips" aria-label="よく使う本数"><button type="button" data-hp="50">50</button><button type="button" data-hp="100">100</button><button type="button" data-hp="200">200</button><button type="button" data-hp="300">300</button></div>
+  <p class="note" style="margin:4px 0 0">速さは記録されません。速さも残すときは、ケンソク！で撮ってください。</p>
+  <div class="btns" style="margin-top:12px; justify-content:flex-end">
+    <button class="btn sm" id="hCancel" type="button">やめる</button>
+    <button class="btn main" id="hOk" type="button">記録する</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button type="button" id="toastUndo">取り消す</button></div>
 
 <script type="module">
 import * as K from './js/kensoku-log.js';
@@ -169,39 +193,42 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 let log = read(K.LOG_KEY, []);
 let days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(log));
+let hand = read(K.HAND_KEY, []); // 手で入れた本数
 write(K.DAYS_KEY, days); // 開くたびに日ごとのまとめを残す(1本ごとの記録は5,000本で古いものから消えるため)
 let goal = read(K.GOAL_KEY, { count: null, avg: null });
 let tool = null; let span = 'day'; let showAll = false;
 try { tool = localStorage.getItem('mitori.kensoku.tool'); span = localStorage.getItem('mitori.kensoku.span') || 'day'; } catch (e) { /* そのまま */ }
 
 function render() {
+  const allDays = K.withHand(days, hand); // 手で入れた本数も合わせる(本数・続けた日・目標だけに効く)
   const today = K.dayOf(Date.now());
-  const ts = K.tools(days);
+  const ts = K.tools(allDays);
   if (!ts.includes(tool)) tool = ts[0] || null;
-  const hasAny = Object.keys(days).length > 0;
+  const hasAny = Object.keys(allDays).length > 0;
   if (!hasAny) {
-    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div style="margin-top:14px"><a class="btn main" href="speedometer.html">ケンソク！で振る</a></div></section>`;
+    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div class="btns" style="margin-top:14px;justify-content:center"><a class="btn main" href="speedometer.html">ケンソク！で振る</a><button class="btn" id="btnHand" type="button">手で記録する</button></div></section>`;
+    $('btnHand').onclick = openHand;
     return;
   }
-  const list = tool ? K.daysFor(days, tool) : [];
+  const list = tool ? K.daysFor(allDays, tool) : [];
   const t = list.find((s) => s.d === today);
   const tAvg = t ? t.sum / t.n : null; const tBest = t ? t.best : null;
-  const before = tool ? K.bestBefore(days, tool, today) : 0;
+  const before = tool ? K.bestBefore(allDays, tool, today) : 0;
   const pb = t && before > 0 && tBest > before;
-  const nToday = K.countOn(days, today);
-  const st = K.streak(days, today);
+  const nToday = K.countOn(allDays, today);
+  const st = K.streak(allDays, today);
 
   let h = '';
   // 道具の切り替え(2つ以上あるときだけ)
   if (ts.length > 1) h += `<div class="tabs tools" role="tablist" aria-label="道具">${ts.map((x) => `<button type="button" role="tab" data-tool="${esc(x)}" class="${x === tool ? 'on' : ''}" aria-selected="${x === tool}">${esc(x)}</button>`).join('')}</div>`;
   // 今日のひと言(主役)
-  const ins = K.insight(days, tool, today, goal);
+  const ins = K.insight(allDays, tool, today, goal);
   h += `<section class="hero${ins.tone === 'pb' ? ' is-pb' : ''}" aria-live="polite"><span class="who">凛先生</span><p class="say">${esc(ins.head).split(/(?<=。)/).map((x) => `<span>${x}</span>`).join('')}</p>${ins.sub ? `<p class="sub">${esc(ins.sub)}</p>` : ''}${ins.next ? `<div class="next"><span class="lb">次</span><span>${esc(ins.next)}</span></div>` : ''}</section>`;
   // 今日
   // 直近7日の稽古の印(振った日=紺。今日は赤の枠)
-  const w7 = []; for (let i = 6; i >= 0; i--) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); const d = K.dayOf(x); w7.push(`<span class="${K.countOn(days, d) > 0 ? 'on' : ''}${i === 0 ? ' today' : ''}"><i></i>${'日月火水木金土'[x.getDay()]}</span>`); }
-  h += `<section class="sec"><h2><span class="lb">今日の数字</span></h2><div class="stats">
-    <div><div class="k">本数</div><div class="v">${t ? t.n : 0}</div><span class="u">本</span></div>
+  const w7 = []; for (let i = 6; i >= 0; i--) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); const d = K.dayOf(x); w7.push(`<span class="${K.countOn(allDays, d) > 0 ? 'on' : ''}${i === 0 ? ' today' : ''}"><i></i>${'日月火水木金土'[x.getDay()]}</span>`); }
+  h += `<section class="sec"><h2><span class="lb">今日の数字</span><span class="sp"></span><button class="btn sm" id="btnHand" type="button">＋ 手で記録</button></h2><div class="stats">
+    <div><div class="k">本数</div><div class="v">${nToday}</div><span class="u">本</span></div>
     <div><div class="k">平均</div><div class="v">${f1(tAvg)}</div><span class="u">m/秒</span></div>
     <div class="${pb ? 'best' : ''}"><div class="k">最高</div><div class="v">${f1(tBest)}</div>${pb ? '<span class="pb">自己ベスト</span>' : '<span class="u">m/秒</span>'}</div></div>
     <div class="streak"><span>${st > 0 ? `<b>${st}</b>日 続けています` : '今日はまだ振っていません'}</span><span class="week7" aria-label="直近7日に振った日">${w7.join('')}</span></div></section>`;
@@ -219,19 +246,21 @@ function render() {
     <svg id="chart" role="img" aria-label="平均と最高の推移"></svg>
     <div class="legend"><span><i style="background:none;border-top:3px solid var(--ink);height:0;width:16px;vertical-align:3px"></i>平均</span><span><i style="background:var(--red);border-radius:50%"></i>最高</span>${goal.avg ? '<span><i style="background:none;border-top:2px dashed var(--ink);height:0;vertical-align:3px"></i>目標の平均</span>' : ''}</div></section>`;
   // 日ごとの一覧
-  const all = Object.values(days).filter((s) => (tool ? s.tool === tool : true)).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.old - b.old));
-  const oldOnly = Object.values(days).some((s) => s.old);
+  const all = Object.values(allDays).filter((s) => (tool ? s.tool === tool || s.hand : true)).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (a.old - b.old) || (a.hand ? 1 : 0) - (b.hand ? 1 : 0)));
+  const oldOnly = Object.values(allDays).some((s) => s.old);
   h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${(showAll ? all : all.slice(0, 7)).map((s) => {
     const dd = new Date(`${s.d}T12:00:00`); const wk = '日月火水木金土'[dd.getDay()];
     const isPb = !s.old && s.best > 0 && s.best >= Math.max(...list.map((x) => x.best));
+    if (s.hand) return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})<span class="old">手で記録</span></td><td>${s.n}</td><td>—</td><td>—</td></tr>`;
     return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${s.old ? '<span class="old">古い測り方</span>' : ''}</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td class="${isPb ? 'pbv' : ''}">${s.best.toFixed(1)}</td></tr>`;
   }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}</section>`;
 
   $('main').innerHTML = h;
-  drawChart(span === 'day' ? K.lastDays(days, tool, today, 14) : K.lastWeeks(days, tool, today, 12));
+  drawChart(span === 'day' ? K.lastDays(allDays, tool, today, 14) : K.lastWeeks(allDays, tool, today, 12));
   $('main').querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => { tool = b.dataset.tool; try { localStorage.setItem('mitori.kensoku.tool', tool); } catch (e) { /* そのまま */ } render(); }; });
   $('main').querySelectorAll('[data-span]').forEach((b) => { b.onclick = () => { span = b.dataset.span; try { localStorage.setItem('mitori.kensoku.span', span); } catch (e) { /* そのまま */ } render(); }; });
   $('btnGoal').onclick = openSheet;
+  $('btnHand').onclick = openHand;
   if ($('btnAll')) $('btnAll').onclick = () => { showAll = !showAll; render(); };
 }
 
@@ -266,7 +295,7 @@ function openSheet() {
   document.body.classList.add('sheet-on'); showDraft();
 }
 const closeSheet = () => document.body.classList.remove('sheet-on');
-$('ov').onclick = closeSheet;
+$('ov').onclick = () => { closeSheet(); closeHand(); };
 document.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => {
   const g = b.dataset.g; const d = Number(b.dataset.d);
   if (g === 'count') { const v = (draft.count || (d > 0 ? 90 : 0)) + d; draft.count = v >= 10 ? Math.min(2000, v) : null; }
@@ -276,10 +305,28 @@ document.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => {
 $('gNone').onclick = () => { goal = { count: null, avg: null }; write(K.GOAL_KEY, goal); closeSheet(); render(); };
 $('gOk').onclick = () => { goal = { ...draft }; write(K.GOAL_KEY, goal); closeSheet(); render(); };
 
+// ---- 手で記録する ----
+let hDraft = { n: 100, back: 0 }; let lastHand = null; let toastT = 0;
+const showHand = () => { $('hN').textContent = `${hDraft.n}本`; document.querySelectorAll('[data-hp]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hp) === hDraft.n)); document.querySelectorAll('[data-hd]').forEach((b) => { const on = Number(b.dataset.hd) === hDraft.back; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); };
+function openHand() { hDraft = { n: goal.count && goal.count <= 2000 ? goal.count : 100, back: 0 }; document.body.classList.add('hsheet-on'); showHand(); }
+const closeHand = () => document.body.classList.remove('hsheet-on');
+document.querySelectorAll('[data-hn]').forEach((b) => { b.onclick = () => { hDraft.n = Math.max(10, Math.min(2000, hDraft.n + Number(b.dataset.hn))); showHand(); }; });
+document.querySelectorAll('[data-hp]').forEach((b) => { b.onclick = () => { hDraft.n = Number(b.dataset.hp); showHand(); }; });
+document.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { hDraft.back = Number(b.dataset.hd); showHand(); }; });
+$('hCancel').onclick = closeHand;
+$('hOk').onclick = () => {
+  const x = new Date(); x.setDate(x.getDate() - hDraft.back);
+  lastHand = { id: `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), d: K.dayOf(x), n: hDraft.n };
+  hand = hand.concat([lastHand]); write(K.HAND_KEY, hand); closeHand(); render();
+  $('toastT').textContent = `${hDraft.back ? '昨日' : '今日'}の${hDraft.n}本を記録しました`; $('toast').classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 6000);
+};
+$('toastUndo').onclick = () => { if (lastHand) { hand = hand.filter((h) => h.id !== lastHand.id); write(K.HAND_KEY, hand); lastHand = null; render(); } $('toast').classList.remove('on'); };
+
 // ---- バックアップ ----
 const msg = (t) => { $('msg').textContent = t; };
 $('btnBackup').onclick = () => {
-  const b = K.makeBackup(log, days, goal);
+  const b = K.makeBackup(log, days, goal, hand);
   const url = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: 'application/json' })); const a = document.createElement('a');
   a.href = url; a.download = `kensoku-backup-${K.dayOf(Date.now())}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   msg(`書き出しました(${log.length}本・${new Set(Object.values(days).map((s) => s.d)).size}日ぶん)。`);
@@ -287,8 +334,8 @@ $('btnBackup').onclick = () => {
 $('fileIn').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const r = K.mergeBackup({ log, days, goal }, JSON.parse(await f.text()));
-    log = r.log.slice(-5000); days = r.days; goal = r.goal;
+    const r = K.mergeBackup({ log, days, goal, hand }, JSON.parse(await f.text()));
+    log = r.log.slice(-5000); days = r.days; goal = r.goal; hand = r.hand; write(K.HAND_KEY, hand);
     write(K.LOG_KEY, log); write(K.DAYS_KEY, days); write(K.GOAL_KEY, goal);
     msg(r.added ? `読み込みました(${r.added}本を足しました)。` : '読み込みました(新しい記録はありませんでした)。'); render();
   } catch (err) { msg(err && err.message === 'ケンソク！のバックアップではありません' ? err.message : '読み込めませんでした。ケンソク！で書き出したファイルを選んでください。'); }
@@ -296,7 +343,7 @@ $('fileIn').onchange = async (e) => {
 let clearArm = 0;
 $('btnClear').onclick = () => { // 2回押しで消す(1回目は知らせるだけ)
   if (Date.now() - clearArm > 3000) { clearArm = Date.now(); msg('もう一度押すと、この端末の記録をすべて消します(目標は残します)。'); return; }
-  clearArm = 0; log = []; days = {}; write(K.LOG_KEY, log); write(K.DAYS_KEY, days); msg('記録を消しました。'); render();
+  clearArm = 0; log = []; days = {}; hand = []; write(K.LOG_KEY, log); write(K.DAYS_KEY, days); write(K.HAND_KEY, hand); msg('記録を消しました。'); render();
 };
 
 if (DEMO) $('demoNote').style.display = 'block';
@@ -306,9 +353,10 @@ render();
 // 「←」とブラウザの戻るは、素振りのハブへ(2026-12-10)
 K.wireBack($('btnBack'), `suburi.html${DEMO ? location.search : ''}`, /\/lab\/suburi\.html$/);
 if (location.hash === '#goal' && Object.keys(days).length) openSheet(); // ハブの「目標を決める」から
+if (location.hash === '#hand') openHand(); // ハブの「手で記録」から
 // ケンソク！から戻ったとき(別のタブで振ったときも)に、最新にする
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
-window.addEventListener('pageshow', () => { log = read(K.LOG_KEY, []); days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(log)); write(K.DAYS_KEY, days); render(); });
+window.addEventListener('pageshow', () => { hand = read(K.HAND_KEY, []); log = read(K.LOG_KEY, []); days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(log)); write(K.DAYS_KEY, days); render(); });
 window.__kensoku = { K, get days() { return days; } }; // 試験用
 </script>
 </body>

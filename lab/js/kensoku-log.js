@@ -5,6 +5,9 @@
 export const LOG_KEY = 'mitori.speedo.log';
 export const DAYS_KEY = 'mitori.kensoku.days';
 export const GOAL_KEY = 'mitori.kensoku.goal';
+// 手で入れた本数(撮らずに振った日の分。速さはない)。[{ id, at, d, n }](中山さん 2026-12-12「手でポチポチいれることもできるし、撮って検出することもできる」)
+export const HAND_KEY = 'mitori.kensoku.hand';
+export const HAND_TOOL = '手で記録';
 // 速さを「打つ瞬間(前60度)」で測るようにした時刻(8b764aa)。これより前で、測り方の印 m がない記録は「最速」で測った古い記録
 export const HIT60_SINCE = Date.parse('2026-11-23T15:07:05+09:00');
 
@@ -37,15 +40,21 @@ export function mergeDays(stored, fresh) {
 
 // 道具ごとの日の並び(古い測り方は除く)。新しい順
 export function daysFor(days, tool) {
-  return Object.values(days).filter((s) => !s.old && s.tool === tool).sort((a, b) => (a.d < b.d ? 1 : -1));
+  return Object.values(days).filter((s) => !s.old && !s.hand && s.tool === tool).sort((a, b) => (a.d < b.d ? 1 : -1));
 }
 // 記録にある道具(古い測り方を除く)。多く振った順
 export function tools(days) {
   const c = {};
-  for (const s of Object.values(days)) if (!s.old) c[s.tool] = (c[s.tool] || 0) + s.n;
+  for (const s of Object.values(days)) if (!s.old && !s.hand) c[s.tool] = (c[s.tool] || 0) + s.n;
   return Object.keys(c).sort((a, b) => c[b] - c[a]);
 }
-// その日の、すべての道具・測り方を合わせた本数
+// 手で入れた本数を、日ごとのまとめに足す(本数だけ。平均・最高・自己ベストには入れない)。保存はしない(元は HAND_KEY)
+export function withHand(days, hand) {
+  const out = { ...days };
+  for (const h of hand || []) { if (!(h && h.n > 0 && h.d)) continue; const k = `${h.d}|${HAND_TOOL}|hand`; const s = out[k] || (out[k] = { d: h.d, tool: HAND_TOOL, hand: true, old: false, n: 0, sum: 0, best: 0 }); s.n += h.n; }
+  return out;
+}
+// その日の、すべての道具・測り方を合わせた本数(手で入れた分も)
 export function countOn(days, d) { return Object.values(days).reduce((n, s) => n + (s.d === d ? s.n : 0), 0); }
 
 // 続けた日数: 今日(まだ振っていなければ昨日)から、1本以上振った日が続いた数
@@ -91,8 +100,8 @@ export function lastWeeks(days, tool, today, n = 12) {
 export const AVG_MIN_N = 10; // 平均の目標は10本から(少ない本数の平均はぶれるため)
 
 // ---- バックアップ(本人が書き出す JSON。機種変更・ブラウザのデータ消去への備え) ----
-export function makeBackup(log, days, goal) {
-  return { app: 'kensoku', v: 1, at: new Date().toISOString(), log, days, goal };
+export function makeBackup(log, days, goal, hand = []) {
+  return { app: 'kensoku', v: 1, at: new Date().toISOString(), log, days, goal, hand };
 }
 // 読み込み: 同じ時刻・同じ速さの1本は重ねない。日ごとのまとめは本数の多いほう
 export function mergeBackup(cur, b) {
@@ -102,7 +111,10 @@ export function mergeBackup(cur, b) {
   const log = cur.log.concat(add).sort((x, y) => (x.at < y.at ? -1 : 1));
   const days = mergeDays(mergeDays(cur.days, b.days || {}), summarize(log));
   const goal = cur.goal && (cur.goal.count || cur.goal.avg) ? cur.goal : (b.goal || cur.goal);
-  return { log, days, goal, added: add.length };
+  const ids = new Set((cur.hand || []).map((h) => h.id));
+  const addH = (Array.isArray(b.hand) ? b.hand : []).filter((h) => h && h.id && !ids.has(h.id));
+  const hand = (cur.hand || []).concat(addH);
+  return { log, days, goal, hand, added: add.length + addH.length };
 }
 
 // ---- 見本の記録(?demo=…。画面の確かめ用。端末の記録は読まず、書きもしない) ----
@@ -123,7 +135,12 @@ export function insight(days, tool, today, goal = {}) {
   const bestDayAvg = past.filter((s) => s.n >= AVG_MIN_N).reduce((m, s) => Math.max(m, s.sum / s.n), 0);
   const nToday = countOn(days, today); const st = streak(days, today);
   const r = { head: '', sub: '', next: '', tone: 'none' };
-  if (!t) {
+  if (!t && nToday > 0) {
+    r.tone = 'flat'; r.head = `今日は${nToday}本、よく振りましたね。`;
+    if (goal.count && nToday < goal.count) r.next = `目標まで、あと${goal.count - nToday}本です。`;
+    else if (goal.count) r.next = '今日の目標、達成です。おつかれさまでした。';
+    else r.next = 'ケンソク！で撮ると、速さも残せます。';
+  } else if (!t) {
     const last = past[0];
     r.head = last ? `今日もよろしくお願いします。前回(${md(last.d)})は平均 ${(last.sum / last.n).toFixed(1)} でした。` : '振ったら、ここで結果をお伝えしますね。';
     r.next = st > 0 ? `今日振ると、${st + 1}日連続です。` : (goal.count ? `今日の目標は ${goal.count}本です。` : '');
@@ -151,7 +168,7 @@ export function insight(days, tool, today, goal = {}) {
   const from = new Date(`${today}T12:00:00`); from.setDate(from.getDate() - 13); const fromD = dayOf(from);
   const n14 = Object.values(days).filter((s) => s.d >= fromD && s.d <= today).reduce((m, s) => m + s.n, 0);
   if (a1 != null && a0 != null && withN.length >= 10 && a1 - a0 >= 0.1) r.sub = `この2週間で平均が ${(a1 - a0).toFixed(1)} 上がっています。積み重ねが出ていますね。`;
-  else if (n14 >= 50) r.sub = `この2週間で ${n14}本振りました。続けていることが、一番の力です。`;
+  else if (n14 >= 50 && n14 > nToday) r.sub = `この2週間で ${n14}本振りました。続けていることが、一番の力です。`;
   return r;
 }
 
