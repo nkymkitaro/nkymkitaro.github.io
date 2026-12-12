@@ -107,6 +107,48 @@ export function mergeBackup(cur, b) {
 
 // ---- 見本の記録(?demo=…。画面の確かめ用。端末の記録は読まず、書きもしない) ----
 // kind: 'none'(0本)、'one'(今日1本)、それ以外(40日ぶん。竹刀が主で木刀が少し。少しずつ速くなる。ところどころ休み。いちばん古い5日は「古い測り方」)
+// ---- 今日のひと言(決まりで作る。中山さん 2026-11-23「アドバイスは決まりで始め、あとでAI」) ----
+// すぶろぐの価値: 一人稽古の「直す(A)」と「次の目標(P)」を、昔の自分との比較で言葉にする(claude/value-proposition-solo.md)。
+// 返すもの: head=今日の答え(1文) / sub=伸び(この2週間) / next=次の一つ(1つだけ) / tone='pb'|'up'|'flat'|'down'|'wait'|'none'
+const avgOf = (arr) => { const n = arr.reduce((m, s) => m + s.n, 0); return n ? arr.reduce((m, s) => m + s.sum, 0) / n : null; };
+const sgn = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)}`;
+export function insight(days, tool, today, goal = {}) {
+  const list = tool ? daysFor(days, tool) : []; // 新しい順
+  const t = list.find((s) => s.d === today) || null;
+  const past = list.filter((s) => s.d < today);
+  const recent = past.slice(0, 7); const avg7 = avgOf(recent.filter((s) => s.n >= AVG_MIN_N));
+  const bestBeforeV = past.reduce((m, s) => Math.max(m, s.best), 0);
+  const bestDayAvg = past.filter((s) => s.n >= AVG_MIN_N).reduce((m, s) => Math.max(m, s.sum / s.n), 0);
+  const nToday = countOn(days, today); const st = streak(days, today);
+  const r = { head: '', sub: '', next: '', tone: 'none' };
+  if (!t) {
+    const last = past[0];
+    r.head = last ? `今日はまだです。前回(${Number(last.d.slice(5, 7))}/${Number(last.d.slice(8))})は平均 ${(last.sum / last.n).toFixed(1)}` : 'ケンソク！で振ると、ここに今日の結果が出ます';
+    r.next = st > 0 ? `今日振ると ${st + 1}日続きます` : (goal.count ? `今日の目標は ${goal.count}本` : '');
+  } else {
+    const a = t.sum / t.n;
+    if (bestBeforeV > 0 && t.best > bestBeforeV) { r.tone = 'pb'; r.head = `自己ベスト更新。最高 ${t.best.toFixed(1)}(これまで ${bestBeforeV.toFixed(1)})`; }
+    else if (t.n < AVG_MIN_N) { r.tone = 'wait'; r.head = `あと ${AVG_MIN_N - t.n}本で、今日の平均が出ます`; }
+    else if (avg7 == null) { r.tone = 'flat'; r.head = `今日の平均は ${a.toFixed(1)}。次からは前回と比べます`; }
+    else {
+      const d = a - avg7;
+      if (d >= 0.3) { r.tone = 'up'; r.head = `平均 ${a.toFixed(1)}。いつもより ${sgn(d)} 速い`; }
+      else if (d <= -0.3) { r.tone = 'down'; r.head = `平均 ${a.toFixed(1)}。いつもより ${Math.abs(d).toFixed(1)} ゆっくり`; }
+      else { r.tone = 'flat'; r.head = `平均 ${a.toFixed(1)}。いつもどおり`; }
+    }
+    // 次の一つ: 本数の目標 → 日の平均の自己ベスト → 目標を決める、の順に1つだけ
+    if (goal.count && nToday < goal.count) r.next = `あと ${goal.count - nToday}本で、今日の目標(${goal.count}本)`;
+    else if (goal.count && nToday >= goal.count && !(t.n >= AVG_MIN_N && bestDayAvg > 0 && a < bestDayAvg)) r.next = `今日の目標(${goal.count}本)達成`;
+    else if (bestDayAvg > 0 && t.n >= AVG_MIN_N && a < bestDayAvg) r.next = `平均 ${bestDayAvg.toFixed(1)} を超えると、1日の平均の自己ベスト`;
+    else if (!goal.count) r.next = '1日の本数を決めると、毎日「あと何本」が出ます';
+  }
+  // 伸び: 記録のある直近7日と、その前の7日の平均を比べる(両方に記録があるときだけ)
+  const withN = list.filter((s) => s.n >= AVG_MIN_N);
+  const a1 = avgOf(withN.slice(0, 7)); const a0 = avgOf(withN.slice(7, 14));
+  if (a1 != null && a0 != null && withN.length >= 10) { const d = a1 - a0; r.sub = Math.abs(d) < 0.1 ? '平均はこの2週間ほぼ同じ' : `平均はこの2週間で ${sgn(d)}`; }
+  return r;
+}
+
 export function demoLog(kind) {
   const now = Date.now(); const MS = 86400000;
   if (kind === 'none') return [];

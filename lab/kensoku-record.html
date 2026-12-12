@@ -37,7 +37,7 @@
   .stats > div { padding: 2px 10px 4px; border-left: 2px solid var(--rule); min-width: 0; }
   .stats > div:first-child { border-left: 0; padding-left: 0; }
   .stats .k { font-size: .85rem; font-weight: 800; color: var(--soft); }
-  .stats .v { font-size: 2.6rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stats .v { font-size: 2.4rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
   .stats .u { font-size: .85rem; font-weight: 800; color: var(--soft); }
   .stats .best .v { color: var(--red); }
   .pb { display: inline-block; white-space: nowrap; margin-top: 2px; font-size: .82rem; font-weight: 900; color: #fff; padding: 3px 14px 3px 8px; background: var(--red); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
@@ -50,6 +50,15 @@
   .week7 i { display: block; width: 26px; height: 26px; margin-bottom: 2px; background: var(--tint); transform: skewX(var(--skew)); }
   .week7 .on i { background: var(--ink); }
   .week7 .today i { outline: 2px solid var(--red); outline-offset: 1px; }
+  /* 今日のひと言(ページの主役): 昔の自分と比べた答えを1文、伸びを1行、次の一つを1つだけ */
+  .hero { margin-top: 18px; padding-bottom: 16px; border-bottom: 2px solid var(--ink); }
+  .hero .say { margin: 0; font-size: 1.4rem; font-weight: 900; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; }
+  .hero.is-pb .say { color: var(--red); }
+  .hero .say span { display: inline-block; } /* 「。」で区切った文のまとまりの中では改行しない */
+  .hero .sub { margin: 6px 0 0; font-size: .95rem; font-weight: 800; color: var(--soft); }
+  .hero .next { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 800; font-size: 1rem; }
+  .hero .next .lb { flex: none; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 900; padding: 3px 14px 3px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+  .more { margin-top: 10px; }
   /* 目標 */
   .goal { display: grid; gap: 6px; margin-top: 12px; }
   .goal .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 800; font-size: .95rem; }
@@ -57,7 +66,6 @@
   .goal .row .done { display: inline-block; color: #fff; background: var(--red); font-size: .82rem; padding: 2px 12px 2px 7px; margin-left: 6px; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
   .bar { height: 14px; background: var(--tint); overflow: hidden; }
   .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .4s; }
-  .bar.ok i { background: var(--red); }
   .note { font-size: .85rem; color: var(--soft); line-height: 1.7; }
   .btn { min-height: 48px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-size: .95rem; font-weight: 800; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .btn:active { transform: translateY(2px); }
@@ -157,7 +165,7 @@ let log = read(K.LOG_KEY, []);
 let days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(log));
 write(K.DAYS_KEY, days); // 開くたびに日ごとのまとめを残す(1本ごとの記録は5,000本で古いものから消えるため)
 let goal = read(K.GOAL_KEY, { count: null, avg: null });
-let tool = null; let span = 'day';
+let tool = null; let span = 'day'; let showAll = false;
 try { tool = localStorage.getItem('mitori.kensoku.tool'); span = localStorage.getItem('mitori.kensoku.span') || 'day'; } catch (e) { /* そのまま */ }
 
 function render() {
@@ -166,7 +174,7 @@ function render() {
   if (!ts.includes(tool)) tool = ts[0] || null;
   const hasAny = Object.keys(days).length > 0;
   if (!hasAny) {
-    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>ここに日ごとに残ります。<div style="margin-top:14px"><a class="btn main" href="speedometer.html">ケンソク！へ</a></div></section>`;
+    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div style="margin-top:14px"><a class="btn main" href="speedometer.html">ケンソク！で振る</a></div></section>`;
     return;
   }
   const list = tool ? K.daysFor(days, tool) : [];
@@ -180,63 +188,67 @@ function render() {
   let h = '';
   // 道具の切り替え(2つ以上あるときだけ)
   if (ts.length > 1) h += `<div class="tabs tools" role="tablist" aria-label="道具">${ts.map((x) => `<button type="button" role="tab" data-tool="${esc(x)}" class="${x === tool ? 'on' : ''}" aria-selected="${x === tool}">${esc(x)}</button>`).join('')}</div>`;
+  // 今日のひと言(主役)
+  const ins = K.insight(days, tool, today, goal);
+  h += `<section class="hero${ins.tone === 'pb' ? ' is-pb' : ''}" aria-live="polite"><p class="say">${esc(ins.head).split(/(?<=。)/).map((x) => `<span>${x}</span>`).join('')}</p>${ins.sub ? `<p class="sub">${esc(ins.sub)}</p>` : ''}${ins.next ? `<div class="next"><span class="lb">次</span><span>${esc(ins.next)}</span></div>` : ''}</section>`;
   // 今日
   // 直近7日の稽古の印(振った日=紺。今日は赤の枠)
   const w7 = []; for (let i = 6; i >= 0; i--) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); const d = K.dayOf(x); w7.push(`<span class="${K.countOn(days, d) > 0 ? 'on' : ''}${i === 0 ? ' today' : ''}"><i></i>${'日月火水木金土'[x.getDay()]}</span>`); }
-  h += `<section class="sec"><h2><span class="lb">今日</span>${tool ? `<span class="sub">${esc(tool)}</span>` : ''}</h2><div class="stats">
+  h += `<section class="sec"><h2><span class="lb">今日の数字</span></h2><div class="stats">
     <div><div class="k">本数</div><div class="v">${t ? t.n : 0}</div><span class="u">本</span></div>
     <div><div class="k">平均</div><div class="v">${f1(tAvg)}</div><span class="u">m/秒</span></div>
     <div class="${pb ? 'best' : ''}"><div class="k">最高</div><div class="v">${f1(tBest)}</div>${pb ? '<span class="pb">自己ベスト</span>' : '<span class="u">m/秒</span>'}</div></div>
     <div class="streak"><span>${st > 0 ? `<b>${st}</b>日 続けています` : '今日はまだ振っていません'}</span><span class="week7" aria-label="直近7日に振った日">${w7.join('')}</span></div></section>`;
   // 目標
-  h += '<section class="sec"><h2><span class="lb">目標</span><span class="sp"></span><button class="btn sm" id="btnGoal" type="button">目標を決める</button></h2>';
+  h += `<section class="sec"><h2><span class="lb">目標</span><span class="sp"></span><button class="btn sm" id="btnGoal" type="button">${goal.count || goal.avg ? '目標を変える' : '目標を決める'}</button></h2>`;
   if (!goal.count && !goal.avg) h += '<p class="note" style="margin:0">「1日の本数」と「平均の速さ」を決められます。</p>';
-  if (goal.count) { const r = Math.min(1, nToday / goal.count); const ok = nToday >= goal.count; h += `<div class="goal"><div class="row"><span>1日の本数</span><span class="n">${nToday} / ${goal.count}本${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar${ok ? ' ok' : ''}"><i style="width:${(r * 100).toFixed(0)}%"></i></div></div>`; }
+  if (goal.count) { const r = Math.min(1, nToday / goal.count); const ok = nToday >= goal.count; h += `<div class="goal"><div class="row"><span>1日の本数</span><span class="n">${nToday} / ${goal.count}本${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar"><i style="width:${(r * 100).toFixed(0)}%"></i></div></div>`; }
   if (goal.avg) {
     const enough = t && t.n >= K.AVG_MIN_N; const ok = enough && tAvg >= goal.avg; const r = enough ? Math.min(1, tAvg / goal.avg) : 0;
-    h += `<div class="goal"><div class="row"><span>平均の速さ</span><span class="n">${enough ? f1(tAvg) : `${t ? t.n : 0}本 / ${K.AVG_MIN_N}本から`} / ${goal.avg.toFixed(1)} m/秒${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar${ok ? ' ok' : ''}"><i style="width:${(r * 100).toFixed(0)}%"></i></div></div>`;
+    h += `<div class="goal"><div class="row"><span>平均の速さ</span><span class="n">${enough ? `${f1(tAvg)} / ${goal.avg.toFixed(1)} m/秒` : `${goal.avg.toFixed(1)} m/秒(${K.AVG_MIN_N}本から出ます)`}${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar"><i style="width:${(r * 100).toFixed(0)}%"></i></div></div>`;
   }
   h += '</section>';
   // 伸びのグラフ
   h += `<section class="sec"><h2><span class="lb">伸び</span></h2><div class="tabs" role="tablist" aria-label="グラフの区切り"><button type="button" role="tab" data-span="day" class="${span === 'day' ? 'on' : ''}" aria-selected="${span === 'day'}">日ごと(14日)</button><button type="button" role="tab" data-span="week" class="${span === 'week' ? 'on' : ''}" aria-selected="${span === 'week'}">週ごと(12週)</button></div>
     <svg id="chart" role="img" aria-label="平均と最高の推移"></svg>
-    <div class="legend"><span><i style="background:var(--n700)"></i>平均</span><span><i style="background:var(--red);border-radius:50%"></i>最高</span>${goal.avg ? '<span><i style="background:none;border-top:2px dashed var(--ink);height:0;vertical-align:3px"></i>目標の平均</span>' : ''}</div></section>`;
+    <div class="legend"><span><i style="background:none;border-top:3px solid var(--ink);height:0;width:16px;vertical-align:3px"></i>平均</span><span><i style="background:var(--red);border-radius:50%"></i>最高</span>${goal.avg ? '<span><i style="background:none;border-top:2px dashed var(--ink);height:0;vertical-align:3px"></i>目標の平均</span>' : ''}</div></section>`;
   // 日ごとの一覧
   const all = Object.values(days).filter((s) => (tool ? s.tool === tool : true)).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.old - b.old));
   const oldOnly = Object.values(days).some((s) => s.old);
-  h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${all.map((s) => {
+  h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${(showAll ? all : all.slice(0, 7)).map((s) => {
     const dd = new Date(`${s.d}T12:00:00`); const wk = '日月火水木金土'[dd.getDay()];
     const isPb = !s.old && s.best > 0 && s.best >= Math.max(...list.map((x) => x.best));
     return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${s.old ? '<span class="old">古い測り方</span>' : ''}</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td class="${isPb ? 'pbv' : ''}">${s.best.toFixed(1)}</td></tr>`;
-  }).join('')}</tbody></table>${oldOnly ? '<p class="note" style="margin:10px 0 0">「古い測り方」は、11/23 15時より前の記録です(いちばん速い瞬間で測っていたので、数字が高めに出ます)。グラフ・自己ベスト・目標には入れていません。</p>' : ''}</section>`;
+  }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}</section>`;
 
   $('main').innerHTML = h;
   drawChart(span === 'day' ? K.lastDays(days, tool, today, 14) : K.lastWeeks(days, tool, today, 12));
   $('main').querySelectorAll('[data-tool]').forEach((b) => { b.onclick = () => { tool = b.dataset.tool; try { localStorage.setItem('mitori.kensoku.tool', tool); } catch (e) { /* そのまま */ } render(); }; });
   $('main').querySelectorAll('[data-span]').forEach((b) => { b.onclick = () => { span = b.dataset.span; try { localStorage.setItem('mitori.kensoku.span', span); } catch (e) { /* そのまま */ } render(); }; });
   $('btnGoal').onclick = openSheet;
+  if ($('btnAll')) $('btnAll').onclick = () => { showAll = !showAll; render(); };
 }
 
-// 棒=平均、点=最高、点線=目標の平均。振らなかった日は空ける
+// 線=平均、点=最高、点線=目標の平均。目盛りは記録のある範囲だけ(伸びが見えるように。0からにすると差が見えない)。振らなかった日は点を打たない
 function drawChart(pts) {
-  const svg = $('chart'); const W = Math.round(svg.getBoundingClientRect().width) || 520; const H = 240; const L = 30; const R = 6; const T = 22; const B = 30; // 画面の幅そのままで描く(文字を13px以上に保つため)
+  const svg = $('chart'); const W = Math.round(svg.getBoundingClientRect().width) || 520; const H = 240; const L = 36; const R = 12; const T = 24; const B = 30; // 画面の幅そのままで描く(文字を13px以上に保つため)
   const vals = pts.flatMap((p) => [p.avg, p.best]).filter((x) => x != null).concat(goal.avg ? [goal.avg] : []);
-  const top = Math.max(10, Math.ceil((Math.max(0, ...vals) * 1.12) / 2) * 2);
-  const y = (v) => T + (H - T - B) * (1 - v / top); const bw = (W - L - R) / pts.length;
+  const step = (vals.length && Math.max(...vals) - Math.min(...vals) > 6) ? 2 : 1;
+  const lo = vals.length ? Math.floor((Math.min(...vals) - 0.5) / step) * step : 10; const hi = vals.length ? Math.ceil((Math.max(...vals) + 0.5) / step) * step : 16;
+  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo)); const bw = (W - L - R) / pts.length; const x = (i) => L + bw * (i + 0.5);
   let s = '';
-  for (let v = 0; v <= top; v += top > 20 ? 5 : 2) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#dfe3ee"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" font-size="13" fill="#4a5478">${v}</text>`;
-  const every = Math.max(1, Math.ceil(pts.length * 46 / (W - L - R))); // 日付の文字が重ならない間隔
-  pts.forEach((p, i) => {
-    const cx = L + bw * (i + 0.5);
-    if (p.avg != null) {
-      s += `<rect x="${cx - bw * 0.32}" y="${y(p.avg)}" width="${bw * 0.64}" height="${y(0) - y(p.avg)}" fill="#1d3170"/>`;
-      if (i === pts.length - 1 || (W - L - R) / pts.length >= 34) s += `<text x="${cx}" y="${y(Math.max(p.avg, p.best || 0)) - 7}" text-anchor="middle" font-size="13" font-weight="800" fill="#0c1636">${p.avg.toFixed(1)}</text>`;
-    }
-    if (p.best != null) s += `<circle cx="${cx}" cy="${y(p.best)}" r="4.5" fill="#d6231b" stroke="#fff" stroke-width="2"/>`;
-    if ((pts.length - 1 - i) % every === 0) s += `<text x="${cx}" y="${H - 10}" text-anchor="middle" font-size="13" fill="#4a5478">${p.label.replace('〜', '')}</text>`;
-  });
+  for (let v = lo; v <= hi + 1e-9; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#dfe3ee"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="13" fill="#4a5478">${v}</text>`;
   if (goal.avg) s += `<line x1="${L}" x2="${W - R}" y1="${y(goal.avg)}" y2="${y(goal.avg)}" stroke="#0c1636" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  if (!pts.some((p) => p.avg != null)) s += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="14" font-weight="800" fill="#4a5478">この期間の記録はありません</text>`;
+  const every = Math.max(1, Math.ceil(pts.length * 46 / (W - L - R))); // 日付の文字が重ならない間隔
+  pts.forEach((p, i) => { if ((pts.length - 1 - i) % every === 0) s += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="13" fill="#4a5478">${p.label.replace('〜', '')}</text>`; });
+  const on = pts.map((p, i) => [p, i]).filter(([p]) => p.avg != null);
+  pts.forEach((p, i) => { if (p.best != null) s += `<circle cx="${x(i)}" cy="${y(p.best)}" r="4" fill="#d6231b" stroke="#fff" stroke-width="1.5"/>`; });
+  if (on.length > 1) s += `<polyline points="${on.map(([p, i]) => `${x(i)},${y(p.avg)}`).join(' ')}" fill="none" stroke="#0c1636" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  on.forEach(([p, i]) => { s += `<circle cx="${x(i)}" cy="${y(p.avg)}" r="${i === pts.length - 1 ? 5.5 : 3.5}" fill="#0c1636" stroke="#fff" stroke-width="1.5"/>`; });
+  // 数字は最初と最後だけ(伸びの幅が読める)
+  const lab = (p, i, anchor) => `<text x="${x(i)}" y="${y(p.avg) + (p.best != null && y(p.best) < y(p.avg) - 14 ? 20 : -10)}" text-anchor="${anchor}" font-size="13" font-weight="900" fill="#0c1636" paint-order="stroke" stroke="#fff" stroke-width="4">${p.avg.toFixed(1)}</text>`;
+  if (on.length) { const [pl, il] = on[on.length - 1]; s += lab(pl, il, 'end'); if (on.length > 1) { const [pf, iff] = on[0]; s += lab(pf, iff, 'start'); } }
+  if (!on.length) s += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="14" font-weight="800" fill="#4a5478">この期間の記録はありません</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
 }
 
