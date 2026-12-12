@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja" data-lab>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<!-- 試作: 竹刀のモデル(SwordNet)がスマホで1回何ミリ秒かかるかを測る(2026-12-13 中山さん「よろ」)。
+     速さだけを測るので、重みは乱数(学習した中身は入れていない。形と計算の量は本物と同じ)。骨格のモデル(MoveNet)とも比べる。何も送らない -->
+<title>竹刀モデルの速さ(MITORI 試作)</title>
+<style>
+  body { margin: 0; padding: 20px 16px 40px; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background: #0c1636; color: #fff; }
+  h1 { font-size: 1.2rem; margin: 0 0 12px; }
+  button { width: 100%; min-height: 56px; border-radius: 14px; border: 0; background: #d6231b; color: #fff; font-size: 1.15rem; font-weight: 900; }
+  button:disabled { opacity: .5; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 6px; border-bottom: 1px solid rgba(255,255,255,.2); text-align: right; font-size: .95rem; }
+  th:first-child, td:first-child { text-align: left; }
+  .big { font-size: 1.6rem; font-weight: 900; margin-top: 18px; line-height: 1.4; }
+  .note { font-size: .82rem; opacity: .75; line-height: 1.7; margin-top: 16px; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>竹刀モデルの速さを測る</h1>
+<button id="go">はかる(約20秒)</button>
+<div id="out"></div>
+<p class="note" id="ua"></p>
+<script src="../js/vendor/ort/ort.wasm.min.js"></script>
+<script>
+/* global ort */
+ort.env.wasm.wasmPaths = new URL('../js/vendor/ort/', location.href).href;
+ort.env.wasm.numThreads = 1; // 本番の骨格と同じ(1スレッド)
+document.getElementById('ua').textContent = navigator.userAgent;
+const $ = (id) => document.getElementById(id);
+async function time(sess, feeds, n) {
+  for (let i = 0; i < 5; i++) await sess.run(feeds); // 慣らし
+  const t = [];
+  for (let i = 0; i < n; i++) { const a = performance.now(); await sess.run(feeds); t.push(performance.now() - a); }
+  t.sort((a, b) => a - b); return { med: t[t.length >> 1], p90: t[Math.floor(t.length * 0.9)] };
+}
+$('go').onclick = async () => {
+  $('go').disabled = true; $('out').innerHTML = '<p>はかっています…</p>';
+  try {
+    const sw = await ort.InferenceSession.create('models/swordnet_speedtest_random.onnx', { executionProviders: ['wasm'] });
+    const mv = await ort.InferenceSession.create('models/movenet_multipose_lightning_1.onnx', { executionProviders: ['wasm'] });
+    const a = await time(sw, { image: new ort.Tensor('float32', new Float32Array(192 * 192 * 3).fill(128), [1, 192, 192, 3]) }, 60);
+    const b = await time(mv, { input: new ort.Tensor('int32', new Int32Array(256 * 160 * 3).fill(128), [1, 160, 256, 3]) }, 30);
+    const fps = (ms) => Math.floor(1000 / ms);
+    const verdict = a.p90 <= 16 ? '60コマ毎回に間に合う' : a.p90 <= 33 ? '30コマなら毎回に間に合う' : a.p90 <= 66 ? '30コマの1コマおきなら間に合う' : '毎コマは無理(場所を教える使い方にする)';
+    $('out').innerHTML = `<table><tr><th>モデル</th><th>中央</th><th>遅いほう(9割)</th><th>1秒に</th></tr>
+      <tr><td>竹刀(SwordNet)</td><td>${a.med.toFixed(1)}ms</td><td>${a.p90.toFixed(1)}ms</td><td>${fps(a.p90)}回</td></tr>
+      <tr><td>骨格(今のMoveNet)</td><td>${b.med.toFixed(1)}ms</td><td>${b.p90.toFixed(1)}ms</td><td>${fps(b.p90)}回</td></tr></table>
+      <div class="big">竹刀のモデル: ${verdict}</div>
+      <p class="note">骨格も同時に動かすので、実際はこの数字より少し遅くなります。この画面のスクショを送ってください。</p>`;
+  } catch (e) { $('out').innerHTML = '<p>うまく測れませんでした: ' + e.message + '</p>'; }
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>
