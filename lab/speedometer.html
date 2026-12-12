@@ -239,7 +239,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js';
+import { SwingEngine } from './js/swing-engine.js?v=20261212c'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -297,7 +297,7 @@ const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let po
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
 function startWorker() {
   if (worker) return;
-  try { worker = new Worker('./js/pose-worker.js'); } catch (e) { worker = null; return; }
+  try { worker = new Worker('./js/pose-worker.js?v=20261212c'); } catch (e) { worker = null; return; }
   worker.onmessage = (ev) => {
     const d = ev.data; if (d.ready || d.error) { if (d.error) stat.textContent = '骨格の読み込みに失敗(道具だけで測ります)'; return; }
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); }
