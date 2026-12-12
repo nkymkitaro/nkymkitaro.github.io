@@ -180,6 +180,14 @@ export class SwingEngine {
       const rr = W * 0.25, x0 = Math.max(0, Math.floor(hand[0] - rr)), x1 = Math.min(W, Math.ceil(hand[0] + rr)), y0 = Math.max(0, Math.floor(hand[1] - rr)), y1 = Math.min(H, Math.ceil(hand[1] + rr));
       let cnt = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) cnt += mask[y * W + x]; if (cnt > 20) ST.colorNear++;
     }
+    // 細いすき間をつなぐ(2026-12-12 中山さんの実機「竹刀が見えません」がずっと出る): 竹刀に巻いたテープ・ひも・握った手で、色が途切れて
+    // 竹刀が短い切れ端に分かれると、「短い」として捨てていた。縦・横・斜めの4方向で、両側に道具の色があるすき間(合わせて6画素まで)を埋める
+    { const src = mask.slice(), D = [1, W, W + 1, W - 1], G = 6;
+      for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) { const p = y * W + x; if (src[p]) continue;
+        for (let di = 0; di < 4 && !mask[p]; di++) { const d = D[di]; let a = 0, b = 0;
+          for (let k = 1; k <= G - 1; k++) { const q = p - k * d; if (q < 0) break; if (src[q]) { a = k; break; } }
+          if (!a) continue; for (let k = 1; k <= G - a; k++) { const q = p + k * d; if (q >= N) break; if (src[q]) { b = k; break; } }
+          if (b) mask[p] = 1; } } }
     // かたまりに分け、いちばん「細長く大きい」もの(手元に近ければ加点)を道具とする
     // ほかの人の場所を消す: 箱を上(振りかぶった竹刀)に半分、左右に1/4広げた範囲。ただし測る人の箱の中は消さない
     if (this.others && this.others.length && this.othersT != null && t - this.othersT < 0.6) {
