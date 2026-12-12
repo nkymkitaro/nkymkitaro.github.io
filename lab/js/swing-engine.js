@@ -32,7 +32,7 @@ export class SwingEngine {
     this.signStats = { 1: [], '-1': [] };
     this.faceVotes = []; this.torsoHist = []; this.rejects = 0; this.pending = [];
     this.debug = null; // { mask, comp, a, p0, p1 }
-    this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; 
+    this.splitNear = 0.25; this.splitMax = 0.3; /* 同じ1本の割れとみなす間隔(2026-12-12: 0.33/0.45 から短く。速く続けて振ると、間の振りかぶりの山が取れず2本目を割れとして捨てていた) */ this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; /* 振り下ろしは、55度以上の振りかぶりのあとだけ数える(2026-12-12 中山さん「55度はそのままでOK」) */ 
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
@@ -386,7 +386,7 @@ export class SwingEngine {
     if (pk.sign === this.downSign()) {
       const all = this.pending.concat(this.swings);
       // 近い(0.33秒未満)か、0.45秒未満で間に振りかぶり(逆向きの山)がないときだけ、同じ1本の割れとみなす(早い連続素振りは0.43秒おき。間に必ず振りかぶりがある)
-      const prev = all.filter((q) => q.sign === pk.sign && pk.t - q.t >= 0 && pk.t - q.t < 0.45 && (pk.t - q.t < 0.33 || !all.some((u) => u.sign !== pk.sign && u.t > q.t && u.t < pk.t))).pop();
+      const prev = all.filter((q) => q.sign === pk.sign && pk.t - q.t >= 0 && pk.t - q.t < this.splitMax && (pk.t - q.t < this.splitNear || !all.some((u) => u.sign !== pk.sign && u.t > q.t && u.t < pk.t))).pop();
       if (prev) {
         if (pk.v > prev.v) {
           if (this.recalcOn) this._recalc(pk);
