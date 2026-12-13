@@ -168,6 +168,7 @@
   .go { flex: 1; max-width: 460px; }
   .help div div { text-wrap: balance; }
   /* 今回の結果(とめたあと) */
+  .sumcopy { display: inline-flex; align-items: center; min-height: 40px; margin: 6px 12px 0 0; padding: 0 14px; border-radius: 999px; border: 1.5px solid #8a93b0; background: transparent; color: #c9d0e6; font: inherit; font-weight: 800; font-size: .85rem; }
   .sumfps { font-size: .78rem !important; color: #8a93b0 !important; margin-top: 4px !important; }
   .sum { width: min(100%, 360px); text-align: left; }
   .sumh { display: flex; align-items: baseline; justify-content: space-between; font-size: 1.1rem; font-weight: 900; border-bottom: 2px solid #fff; padding-bottom: 6px; }
@@ -253,7 +254,7 @@ const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 });
 // ---- 診断の記録(?dev=1 のときだけ。2026-12-10 中山さん「実機で数えない」の切り分け用) ----
 // 1コマ1行の数字と、数えなかった理由を手元にためて、⚙の「診断を保存」でJSONに書き出す。映像・画像は残さない
 const diag = { rows: [], rej: [], pose: [], t0: Date.now() }, DIAG_MAX = 30000;
-{ const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); if (DEV && diag.rej.length < 5000) diag.rej.push([lastT == null ? null : +lastT.toFixed(3), why]); }; }
+{ const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); if (prepPhase >= 2) sessRej[why] = (sessRej[why] || 0) + 1; if (DEV && diag.rej.length < 5000) diag.rej.push([lastT == null ? null : +lastT.toFixed(3), why]); }; }
 function diagFrame(t) {
   if (!DEV || isFile || diag.rows.length >= DIAG_MAX) return;
   const S = eng.samples, s = S.length ? S[S.length - 1] : null, mine = s && s.t === t;
@@ -269,7 +270,11 @@ function diagSave() {
   toast(`保存しました(${diag.rows.length}コマ)`);
 }
 let holdUntil = 0;
-let sessFps = [];
+let sessFps = [], sessRows = [], sessRej = {}, camInfo = {};
+// 1秒ごとの重さ(2026-12-14 中山さん「結果をコピーするボタン」): どの処理に何msかかったかを足しておき、結果画面の「数字をコピー」で渡す。映像は含めない
+const perf = { eng: 0, engN: 0, rec: 0, recN: 0, draw: 0, drawN: 0, pose: 0, poseN: 0 };
+const timed = (k, fn) => function (...a) { const s0 = performance.now(); try { return fn.apply(this, a); } finally { perf[k] += performance.now() - s0; perf[k + 'N']++; } };
+eng.process = timed('eng', eng.process.bind(eng));
 let needle = 0, tempo = 0, tempoN = 0, ui = 'a', running = false, isFile = false, frames = 0, procMs = 0, display = 0, lastT = null, poseFps = 0;
 
 // ---- 設定 ----
@@ -489,7 +494,11 @@ setInterval(() => {
   if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
-  if (running && !isFile && prepPhase >= 2) sessFps.push(frames); // 今回の処理の速さ(結果画面に出す)
+  if (running && !isFile && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す)
+    if (st.width) camInfo = st; sessFps.push(frames); const ms = (k) => perf[k + 'N'] ? +(perf[k] / perf[k + 'N']).toFixed(1) : 0;
+    sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
+  }
+  for (const k in perf) perf[k] = 0;
   frames = 0;
 }, 1000);
 
@@ -504,7 +513,7 @@ function fpsLine() {
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const a = trimMean(D.map(val)), b = D.reduce((m, x) => Math.max(m, pkOf(x)), 0), n = D.length;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -545,7 +554,9 @@ function recStream() {
 }
 function recBox(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function recDraw() {
-  if (!recCv || !recCx) return;
+  if (!recCv || !recCx) return; const r0 = performance.now(); try { recDraw0(); } finally { perf.rec += performance.now() - r0; perf.recN++; }
+}
+function recDraw0() {
   const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
   try { c.drawImage(v, 0, 0, W, H); } catch (e) { return; }
   const D = downs(), n = countNow(), now = performance.now();
@@ -686,7 +697,7 @@ function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
-  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; sessFps = []; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
+  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; sessFps = []; sessRows = []; sessRej = {}; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
@@ -990,6 +1001,20 @@ function saveDowns() {
   writeLog(a); showLogInfo();
 }
 setInterval(saveDowns, 1000);
+draw = timed('draw', draw); maybePose = timed('pose', maybePose);
+function diagText() {
+  const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
+  const D = downs();
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 ${$('detMode').value} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+    `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
+    `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
+    `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
+}
+document.addEventListener('click', async (e) => {
+  if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();
+  try { await navigator.clipboard.writeText(txt); toast('コピーしました。チャットに貼ってください'); return; } catch (x) { /* 下へ */ }
+  try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('コピーしました。チャットに貼ってください'); } catch (x) { toast('コピーできませんでした'); }
+});
 applyBody(); // 起動直後(まだ測っていない)も、映像の場所を大きくとる
 // 見た目の確認用: ?demo=12.3 で、測らずに表示だけ出す
 const DEMO = new URLSearchParams(location.search).get('demo');
