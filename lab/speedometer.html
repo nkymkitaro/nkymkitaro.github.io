@@ -239,7 +239,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261214a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261214b'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -529,7 +529,7 @@ let recCv = null, recCx = null, recLast = null, recLastAt = 0;
 function recStream() {
   try {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh || !HTMLCanvasElement.prototype.captureStream) return null;
-    const sc = Math.min(1, 1280 / Math.max(vw, vh)), cv = document.createElement('canvas');
+    const sc = Math.min(1, 960 / Math.max(vw, vh)), cv = document.createElement('canvas'); // 960まで(1280の約半分の画素。描き直しを軽く)
     cv.width = Math.round(vw * sc / 2) * 2; cv.height = Math.round(vh * sc / 2) * 2;
     recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw(); cv.__st = cv.captureStream(30); return cv.__st;
   } catch (e) { recCv = null; return null; }
