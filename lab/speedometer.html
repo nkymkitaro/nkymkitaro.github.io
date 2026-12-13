@@ -168,6 +168,7 @@
   .go { flex: 1; max-width: 460px; }
   .help div div { text-wrap: balance; }
   /* 今回の結果(とめたあと) */
+  .sumfps { font-size: .78rem !important; color: #8a93b0 !important; margin-top: 4px !important; }
   .sum { width: min(100%, 360px); text-align: left; }
   .sumh { display: flex; align-items: baseline; justify-content: space-between; font-size: 1.1rem; font-weight: 900; border-bottom: 2px solid #fff; padding-bottom: 6px; }
   .sumh span { font-size: .85rem; color: var(--soft); }
@@ -239,7 +240,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261214b'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261214c'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -268,6 +269,7 @@ function diagSave() {
   toast(`保存しました(${diag.rows.length}コマ)`);
 }
 let holdUntil = 0;
+let sessFps = [];
 let needle = 0, tempo = 0, tempoN = 0, ui = 'a', running = false, isFile = false, frames = 0, procMs = 0, display = 0, lastT = null, poseFps = 0;
 
 // ---- 設定 ----
@@ -487,15 +489,22 @@ setInterval(() => {
   if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
+  if (running && !isFile && prepPhase >= 2) sessFps.push(frames); // 今回の処理の速さ(結果画面に出す)
   frames = 0;
 }, 1000);
 
 
+// 今回の処理の速さ(2026-12-14 中山さん: 振っている最中は画面を見られない。止めたあとにスクショで送れるように)
+function fpsLine() {
+  const a = sessFps.slice(1, -1); if (a.length < 3) return ''; // 始めと終わりの1秒は半端なので除く
+  const avg = Math.round(a.reduce((x, y) => x + y, 0) / a.length), lo = Math.min(...a), n = eng.lowFpsN || 0;
+  return `<p class="sumfps">処理 平均${avg}コマ/秒・最低${lo}コマ/秒${n ? `・遅かった振り${n}本(速さは低めの目安)` : ''}</p>`;
+}
 // ---- とめたあとの「今回の結果」(本数・平均・最高。自己ベストなら赤い帯)。0本なら最初の絵に戻す ----
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const a = trimMean(D.map(val)), b = D.reduce((m, x) => Math.max(m, pkOf(x)), 0), n = D.length;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p><a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -677,7 +686,7 @@ function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
-  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
+  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; sessFps = []; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
