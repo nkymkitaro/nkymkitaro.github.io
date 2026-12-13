@@ -466,7 +466,7 @@ export class SwingEngine {
       return;
     }
     if (pk.v < 4 && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
-    if (pk.v >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 200) this.swings.shift(); if (this.onSwing) this.onSwing(pk); }
+    if (pk.v >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }
   }
   // 動く画素(x,y の並び)から、手元を中心にした輪の中の向きの山を出す。山がはっきりしなければ null
   _fanAngle(fp, hand, Lp) {

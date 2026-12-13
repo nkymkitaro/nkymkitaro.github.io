@@ -239,7 +239,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261213a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261214a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -430,7 +430,7 @@ function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経�
 }
 // ---- 1コマごと ----
 function onFrame(now, md) {
-  const t = md.mediaTime, t0 = performance.now();
+  const t = md.mediaTime, t0 = performance.now(); recDraw();
   if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
@@ -516,11 +516,46 @@ function startRec() {
   if (rec || isFile || $('recSel').value !== 'on' || !v.srcObject) return;
   const m = pickMime(); if (m === null) return;
   discardRec();
-  try { recMime = m; rec = new MediaRecorder(v.srcObject, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; return; }
+  const st = recStream() || v.srcObject; // 本数と速さを焼き込んだ映像。作れない端末は、カメラの映像そのまま
+  try { recMime = m; rec = new MediaRecorder(st, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; recCv = null; return; }
   const r = rec;
   r.ondataavailable = (e) => { if (e.data && e.data.size) { recChunks.push(e.data); recBytes += e.data.size; if (recBytes > REC_MAX && r.state === 'recording') { try { r.stop(); } catch (x) { /* そのまま */ } } } };
-  r.onstop = () => { if (rec === r) rec = null; recDur = Math.round((performance.now() - recT0) / 1000); showSave(); };
+  r.onstop = () => { if (rec === r) { rec = null; if (recCv && recCv.__st) recCv.__st.getTracks().forEach((k) => k.stop()); recCv = null; } recDur = Math.round((performance.now() - recT0) / 1000); showSave(); };
   recT0 = performance.now(); try { r.start(2000); } catch (e) { rec = null; }
+}
+// ---- 録画に本数と速さを焼き込む(2026-12-14 中山さん「出力される動画にも本数と速度を表示して、FBできるように」) ----
+// 映像を画面外のキャンバスに1コマずつ描き、左上に本数・平均・最高、振ったら右に その1本の速さを1.2秒出す。キャンバスの映像を録画する
+let recCv = null, recCx = null, recLast = null, recLastAt = 0;
+function recStream() {
+  try {
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh || !HTMLCanvasElement.prototype.captureStream) return null;
+    const sc = Math.min(1, 1280 / Math.max(vw, vh)), cv = document.createElement('canvas');
+    cv.width = Math.round(vw * sc / 2) * 2; cv.height = Math.round(vh * sc / 2) * 2;
+    recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw(); cv.__st = cv.captureStream(30); return cv.__st;
+  } catch (e) { recCv = null; return null; }
+}
+function recBox(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function recDraw() {
+  if (!recCv || !recCx) return;
+  const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
+  try { c.drawImage(v, 0, 0, W, H); } catch (e) { return; }
+  const D = downs(), n = countNow(), now = performance.now();
+  // 左上: 本数(大)と、平均・最高
+  const avg = D.length ? fmtAvg(trimMean(D.map(val)), D.length) : '-', best = D.length ? fmtSw(D.reduce((m, x) => Math.max(m, pkOf(x)), 0)) : '-';
+  const x0 = 24 * u, y0 = 24 * u, bw = 300 * u, bh = 176 * u;
+  c.fillStyle = 'rgba(6,10,26,.72)'; recBox(c, x0, y0, bw, bh, 18 * u); c.fill();
+  c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; c.font = `900 ${96 * u}px ${F}`; c.fillText(String(n), x0 + 22 * u, y0 + 104 * u);
+  const nw = c.measureText(String(n)).width; c.font = `800 ${34 * u}px ${F}`; c.fillText('本', x0 + 30 * u + nw, y0 + 104 * u);
+  c.font = `800 ${28 * u}px ${F}`; c.fillStyle = '#c9d0e6'; c.fillText(`平均 ${avg}　最高 ${best}`, x0 + 22 * u, y0 + 150 * u);
+  // 振ったら: その1本の速さを右に大きく(1.2秒)
+  const s = D[D.length - 1]; if (s && s !== recLast) { if (!recLast || recLast.t !== s.t) recLastAt = now; recLast = s; }
+  if (recLast && now - recLastAt < 1200) {
+    const vv = val(recLast), txt = fmtSw(vv), k = Math.min(1, (now - recLastAt) / 120), a = now - recLastAt > 900 ? (1200 - (now - recLastAt)) / 300 : 1;
+    c.save(); c.globalAlpha = Math.max(0, a); c.textAlign = 'right';
+    const bx = W - 24 * u, by = y0; c.fillStyle = 'rgba(6,10,26,.72)'; recBox(c, bx - 260 * u, by, 260 * u, 176 * u, 18 * u); c.fill();
+    c.fillStyle = colorOf(vv); c.font = `900 ${(84 + 24 * (1 - k)) * u}px ${F}`; c.fillText(txt, bx - 22 * u, by + 108 * u);
+    c.fillStyle = '#c9d0e6'; c.font = `800 ${28 * u}px ${F}`; c.fillText(`${WHICH[which()]}・m/秒`, bx - 22 * u, by + 150 * u); c.restore();
+  }
 }
 function stopRec() { if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) { /* そのまま */ } } }
 function showSave() {
@@ -678,7 +713,7 @@ function prepTick(st, vis) {
 let faceHist = [], slowHist = []; const PREP_LUMA = 70; // 明るさの基準(0〜255の平均)。暗いと竹刀の色が出ず、ぶれる。中山さんの部屋の診断で調整する
 
 // ---- 表示 ----
-const downs = () => eng.swings.filter((s) => eng.isDown(s));
+const downs = () => { const ds = eng.downSign(); return eng.swings.filter((s) => s.sign === ds); }; // 向きは1回だけ決める(本数が多いと、1本ごとに決め直すのが重い)
 // 打った直後の本数(2026-12-12 中山さん「振り下ろした後に読み上げて」): 骨格を待って決まる前の振り下ろし(pending)も含める。決まる前に外れたら、次のコマで減る
 const countNow = () => { const ds = eng.downSign(); return downs().length + eng.pending.filter((q) => q.sign === ds).length; };
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
