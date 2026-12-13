@@ -212,7 +212,7 @@
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
     <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
-    <h4>検出のしかた</h4><label>背景 <select id="detMode"><option value="slow">いつもの(少しずつ覚える)</option><option value="learn">先に覚える(はじめに画面の外へ)</option></select></label>
+    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="slow">いつもの(少しずつ覚える)</option><option value="learn">先に覚える(はじめに画面の外へ)</option><option value="ai">AI(試作)</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
@@ -239,7 +239,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261212c'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261213a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -257,12 +257,12 @@ function diagFrame(t) {
   if (!DEV || isFile || diag.rows.length >= DIAG_MAX) return;
   const S = eng.samples, s = S.length ? S[S.length - 1] : null, mine = s && s.t === t;
   diag.rows.push([+t.toFixed(3), mine ? (s.ang == null ? null : +s.ang.toFixed(3)) : 'x', mine && s.len != null ? Math.round(s.len) : null, mine && s.edge ? 1 : 0,
-    eng.personSeen(t) ? 1 : 0, +(eng.speed || 0).toFixed(2), Math.round(eng.omega || 0), eng.swings.length, cntLast, eng.blockCount ? 1 : 0, eng.shaky ? 1 : 0, prepPhase, camFps, Math.round(procMs), eng.bgFixed ? (eng.bgLost ? 2 : 1) : 0]);
+    eng.personSeen(t) ? 1 : 0, +(eng.speed || 0).toFixed(2), Math.round(eng.omega || 0), eng.swings.length, cntLast, eng.blockCount ? 1 : 0, eng.shaky ? 1 : 0, prepPhase, camFps, Math.round(procMs), eng.bgFixed ? (eng.bgLost ? 2 : 1) : 0, lastAi ? +(lastAi.conf[1] || 0).toFixed(2) : -1, eng.aiAng != null ? 1 : 0]);
 }
 function diagSave() {
   const out = { ver: 1, at: new Date().toISOString(), ua: navigator.userAgent, video: [v.videoWidth, v.videoHeight], facing: $('facing').value, color: $('col').value,
     cam: camTrack && camTrack.getSettings ? camTrack.getSettings() : null, poseFps, why: eng.why || null, torso: eng.torso || null, lenPx: eng.lenPx || null, toolMinRatio: eng.toolMinRatio,
-    cols: ['t', 'ang', 'len', 'edge', 'person', 'speed', 'omega', 'swings', 'shown', 'block', 'shaky', 'prep', 'camFps', 'procMs', 'bg'], detMode: $('detMode').value, bgLearnedAt, bgLostAt: eng.bgLostAt || null, rows: diag.rows, rej: diag.rej, pose: diag.pose };
+    cols: ['t', 'ang', 'len', 'edge', 'person', 'speed', 'omega', 'swings', 'shown', 'block', 'shaky', 'prep', 'camFps', 'procMs', 'bg', 'aiConf', 'aiUsed'], detMode: $('detMode').value, bgLearnedAt, bgLostAt: eng.bgLostAt || null, rows: diag.rows, rej: diag.rej, pose: diag.pose };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
   a.download = `kensoku-diag-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`; document.body.appendChild(a); a.click(); a.remove();
   toast(`保存しました(${diag.rows.length}コマ)`);
@@ -378,9 +378,60 @@ function begin() {
   applyBody();
 }
 
+// ---- 竹刀のモデル(AI 試作。2026-12-13 中山さん。⚙「竹刀の見つけ方」で「AI(試作)」) ----
+// 1コマごとに、人のまわりを切り出して竹刀の2点(手元側の端・剣先)を出し、その向きを速さの計算に使う(eng.aiAng)。色で探すのは、モデルが自信のないコマだけ。
+// 切り出す場所: モデルが前のコマで竹刀を見つけていれば、その手元を中心に追いかける。見失ったら骨格から決め直す(骨格は1秒数回しか来ないので、追いかけが主)
+// モデルの計算は別の処理(sword-worker)で。計算中に来たコマは飛ばす(Pixel 9a で1回約18ミリ秒なので、30コマなら毎コマ間に合う)
+let swW = null, swReady = false, aiBusy = false, lastAi = null, aiSide = 0, aiOkHist = [];
+const AI_CONF = 0.3;
+const aiOn = () => $('detMode').value === 'ai' && swReady && !!swW;
+function startSword() {
+  if (swW) return; try { swW = new Worker('./js/sword-worker.js?v=20261213a'); } catch (e) { swW = null; return; }
+  swW.onmessage = (ev) => { const d = ev.data; if (d.ready) { swReady = true; return; } if (d.error) { swW = null; toast('AIの読み込みに失敗しました'); return; } aiDone(d); };
+}
+function aiCropFromPose() { // 骨格から切り出し: 手首の中点を中心に、一辺 = 胴の長さ×6(学習と同じ決め方)
+  if (!annoKp || performance.now() - annoKp.at > 1500) return null;
+  const A = annoKp, sx = v.videoWidth / A.W, sy = v.videoHeight / A.H, k = (j) => A.kp[j], ok = (j) => k(j) && k(j)[2] > 0.2, P = (j) => [k(j)[0] * sx, k(j)[1] * sy];
+  const sh = [5, 6].filter(ok).map(P), hp = [11, 12].filter(ok).map(P), wr = [9, 10].filter(ok).map(P); if (!sh.length) return null;
+  const mean = (a) => [a.reduce((m, q) => m + q[0], 0) / a.length, a.reduce((m, q) => m + q[1], 0) / a.length], S = mean(sh);
+  let T = hp.length ? Math.hypot(S[0] - mean(hp)[0], S[1] - mean(hp)[1]) : 0; if (sh.length === 2) T = Math.max(T, 2 * Math.hypot(sh[0][0] - sh[1][0], sh[0][1] - sh[1][1]));
+  if (T < 5) return null; const c = wr.length ? mean(wr) : S, side = 6 * T; return [c[0] - side / 2, c[1] - side / 2, side];
+}
+function aiCrop() {
+  const fromPose = aiCropFromPose(); if (fromPose) aiSide = aiSide ? aiSide * 0.8 + fromPose[2] * 0.2 : fromPose[2];
+  if (lastAi && lastAi.ok && performance.now() - lastAi.at < 400 && aiSide) { const g = lastAi.grip; return [g[0] - aiSide / 2, g[1] - aiSide / 2, aiSide]; }
+  return fromPose;
+}
+function aiFrame(t, t0, md) {
+  if (aiBusy) return; // 計算中: このコマは飛ばす
+  const crop = aiCrop();
+  if (!crop) { eng.aiAng = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり
+  aiBusy = true;
+  createImageBitmap(v).then((bm) => { aiPend = { t, t0, md, bm }; return createImageBitmap(bm); })
+    .then((bm2) => swW.postMessage({ bm: bm2, crop, t }, [bm2]))
+    .catch(() => { aiBusy = false; if (aiPend && aiPend.bm) aiPend.bm.close(); aiPend = null; });
+}
+let aiPend = null;
+function aiDone(d) {
+  const P = aiPend; aiPend = null; aiBusy = false; if (!P || d.busy) { if (P && P.bm) P.bm.close(); return; }
+  const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
+  lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight };
+  aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift();
+  eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
+  const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
+  if (lastT == null || P.t > lastT) { eng.process(bm, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; }
+  bm.close(); afterProcess(P.t, P.t0, P.md);
+}
+function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経路と同じ)
+  diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick();
+  procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
+  if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
+  draw();
+}
 // ---- 1コマごと ----
 function onFrame(now, md) {
   const t = md.mediaTime, t0 = performance.now();
+  if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
   procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
@@ -541,7 +592,8 @@ function chime() { if (!voiceOn) return; try { actx = actx || new (window.AudioC
 let bgDarkUntil = 0, lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot = 0, bgEmptySince = 0;
 const DET_KEY = 'mitori.kensoku.det';
 try { const m = localStorage.getItem(DET_KEY); if (m) $('detMode').value = m; } catch (e) { /* そのまま */ }
-$('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } };
+$('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } if ($('detMode').value === 'ai') startSword(); else eng.aiAng = null; };
+if ($('detMode').value === 'ai') setTimeout(startSword, 0);
 const BG_PREP = { say: 'いったん、画面の外に出てください', msg: '画面の外へ', sayReady: '入って、構えてください' };
 function bgTick() { // 1コマごと(背景の段のときだけ)
   // 入る直前の背景を使う(2026-12-12 中山さん「セッティングが終わっていないのに背景を覚え始める」): 人がいない・ぶれていない間の映像を新しい順に9枚ためておき、
@@ -605,7 +657,7 @@ function prepTick(st, vis) {
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
   faceHist.push(!!(eng.bodyInfo && eng.bodyInfo.face)); if (faceHist.length > 3) faceHist.shift();
   // 2026-12-12 中山さん「スタンバイOKになっていないのにOKと言う」: 竹刀は色が見えるだけでなく、長さが測れていること(手元から伸びる細長いもの)を条件にする。明るさも見る
-  const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
+  const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: $('detMode').value === 'ai' && swReady ? aiOkHist.length >= 10 && aiOkHist.filter(Boolean).length >= aiOkHist.length * 0.5 : vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
   // 重いスマホ(骨格が1秒5回未満・カメラが25コマ未満)は、止めずに1回だけ正直に伝える
   slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
   if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); toast('このスマホでは、数え落としが出ることがあります'); }
@@ -694,6 +746,13 @@ function drawAnno(r0, P) {
     for (const [a, b] of BONES) if (ok(a) && ok(b)) { const p = Q(A.kp[a]), q = Q(A.kp[b]); oc.moveTo(p[0], p[1]); oc.lineTo(q[0], q[1]); }
     oc.stroke(); oc.fillStyle = '#4dc3ff';
     for (let j = 0; j < 17; j++) if (ok(j)) { const p = Q(A.kp[j]); oc.beginPath(); oc.arc(p[0], p[1], j === 9 || j === 10 ? dotR * 1.4 : dotR, 0, 7); oc.fill(); }
+  }
+  if ($('detMode').value === 'ai') { // AI(試作): モデルの2点(映像の座標)から5点を描く。自信のないコマは描かない
+    if (!lastAi || !lastAi.ok || performance.now() - lastAi.at > 300) return;
+    const Vp = (q) => [r0.x + q[0] / lastAi.vw * r0.w, r0.y + q[1] / lastAi.vh * r0.h], g = Vp(lastAi.grip), tp = Vp(lastAi.tip);
+    oc.strokeStyle = 'rgba(255,214,10,.9)'; oc.lineWidth = lw * 1.6; oc.beginPath(); oc.moveTo(g[0], g[1]); oc.lineTo(tp[0], tp[1]); oc.stroke();
+    for (let i = 0; i <= 4; i++) { const p = [g[0] + (tp[0] - g[0]) * i / 4, g[1] + (tp[1] - g[1]) * i / 4]; oc.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; oc.beginPath(); oc.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); oc.fill(); }
+    return;
   }
   const S = eng.samples, s = S.length ? S[S.length - 1] : null; if (!s || s.ang == null || !s.tip || !s.len) return; // 竹刀(今のコマで見つけたときだけ)
   const ux = Math.cos(s.ang), uy = Math.sin(s.ang), near = [s.tip[0] - ux * s.len, s.tip[1] - uy * s.len], L = Math.max(s.len, eng.lenPx || 0);

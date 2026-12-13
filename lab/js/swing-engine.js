@@ -306,7 +306,7 @@ export class SwingEngine {
     // 自前の剣先モデルの向き(外から1コマごとに this.aiAng に入れる。2026-11-25 試験)。あれば、色や扇の向きより優先する
     if (this.aiAng != null) { let a = this.aiAng; if (this.lastAng != null) a = this.lastAng + Math.atan2(Math.sin(a - this.lastAng), Math.cos(a - this.lastAng)); ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; }
     let tipPt = null;
-    if (ang != null) { const Lp = this.lenPx; tipPt = hand && Lp ? [hand[0] + Lp * Math.cos(ang), hand[1] + Lp * Math.sin(ang)] : (Math.cos(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - ang) > 0 ? p1 : p0); }
+    if (ang != null) { const Lp = this.lenPx; tipPt = hand && Lp ? [hand[0] + Lp * Math.cos(ang), hand[1] + Lp * Math.sin(ang)] : (p0 && p1 ? (Math.cos(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - ang) > 0 ? p1 : p0) : null); } // AI の向きだけで色の竹刀がないとき(p0/p1 なし)は剣先の点なし
     if (ang != null) ST.seen++; else if (shortNear) ST.short++;
     // 見えないコマをはさんだ2つの向きの差からも、回る速さを出す(いちばん速い瞬間はぶれて見えないことが多く、ならした速さでは届かない。2026-11-22 実機「速く振っても反映されない」)
     // 差÷時間は、その間の平均の速さなので、実際の最高より低めになる(多めには出ない)。ならした速さより大きいときだけ、1本の最高に使う
