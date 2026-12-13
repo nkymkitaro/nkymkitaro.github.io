@@ -113,9 +113,11 @@
   .toast button { min-height: 44px; border: 0; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 900; padding: 0 14px; cursor: pointer; }
   .sheet h3 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 900; }
   .stp { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
-  .stp .lb { font-weight: 800; }
+  .stp .lb { font-weight: 800; white-space: nowrap; }
   .stp .ctl { display: flex; align-items: center; gap: 8px; }
   .stp .val { min-width: 5.5em; text-align: center; font-weight: 900; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .stp .hin { min-width: 0; display: inline-flex; align-items: baseline; justify-content: center; gap: 2px; border-bottom: 2px solid var(--ink); padding: 2px 4px; cursor: text; }
+  .stp .hin input { width: 2.6em; border: 0; background: transparent; font: inherit; color: inherit; text-align: right; padding: 0; outline: none; }
   .stp .ib { border-color: var(--ink); color: var(--ink); font-size: 1.4rem; font-weight: 900; }
   @media (max-width: 370px) { .ttl { font-size: 1rem; padding: 6px 18px 6px 10px; } .stats .v { font-size: 2.15rem; } .week7 span, .week7 i { width: 22px; } .week7 i { height: 22px; } }
   @media (prefers-reduced-motion: reduce) { .bar i, .sheet { transition: none; } }
@@ -167,7 +169,7 @@
   <div class="tabs" role="tablist" aria-label="日付"><button type="button" role="tab" data-hd="0" class="on" aria-selected="true">今日</button><button type="button" role="tab" data-hd="1" aria-selected="false">昨日</button></div>
   <div class="stp" style="margin-top:8px">
     <span class="lb">振った本数</span>
-    <span class="ctl"><button class="ib" type="button" data-hn="-10" aria-label="10本へらす">−</button><span class="val" id="hN"></span><button class="ib" type="button" data-hn="10" aria-label="10本ふやす">＋</button></span>
+    <span class="ctl"><button class="ib" type="button" data-hn="-1" aria-label="1本へらす">−</button><label class="val hin"><input id="hN" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="振った本数(数字を打てます)">本</label><button class="ib" type="button" data-hn="1" aria-label="1本ふやす">＋</button></span>
   </div>
   <div class="chips" aria-label="よく使う本数"><button type="button" data-hp="50">50</button><button type="button" data-hp="100">100</button><button type="button" data-hp="200">200</button><button type="button" data-hp="300">300</button></div>
   <p class="note" style="margin:4px 0 0">速さは記録されません。速さも残すときは、ケンソク！で撮ってください。</p>
@@ -307,10 +309,15 @@ $('gOk').onclick = () => { goal = { ...draft }; write(K.GOAL_KEY, goal); closeSh
 
 // ---- 手で記録する ----
 let hDraft = { n: 100, back: 0 }; let lastHand = null; let toastT = 0;
-const showHand = () => { $('hN').textContent = `${hDraft.n}本`; document.querySelectorAll('[data-hp]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hp) === hDraft.n)); document.querySelectorAll('[data-hd]').forEach((b) => { const on = Number(b.dataset.hd) === hDraft.back; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); };
+const showHand = () => { if (document.activeElement !== $('hN')) $('hN').value = String(hDraft.n); document.querySelectorAll('[data-hp]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hp) === hDraft.n)); document.querySelectorAll('[data-hd]').forEach((b) => { const on = Number(b.dataset.hd) === hDraft.back; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); };
 function openHand() { hDraft = { n: goal.count && goal.count <= 2000 ? goal.count : 100, back: 0 }; document.body.classList.add('hsheet-on'); showHand(); }
 const closeHand = () => document.body.classList.remove('hsheet-on');
-document.querySelectorAll('[data-hn]').forEach((b) => { b.onclick = () => { hDraft.n = Math.max(10, Math.min(2000, hDraft.n + Number(b.dataset.hn))); showHand(); }; });
+document.querySelectorAll('[data-hn]').forEach((b) => { b.onclick = () => { hDraft.n = Math.max(1, Math.min(2000, hDraft.n + Number(b.dataset.hn))); showHand(); }; });
+// 本数は数字を打って入れる(2026-12-14 中山さん「10本単位はなぜ？」)。−＋は1本ずつの微調整、よく使う数はチップで
+$('hN').addEventListener('focus', () => $('hN').select());
+$('hN').addEventListener('input', () => { const d = $('hN').value.replace(/[^0-9０-９]/g, '').replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xFF10)).slice(0, 4); $('hN').value = d; const n = parseInt(d, 10); if (n > 0) { hDraft.n = Math.min(2000, n); showHand(); } });
+$('hN').addEventListener('blur', () => { $('hN').value = String(hDraft.n); });
+$('hN').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('hN').blur(); });
 document.querySelectorAll('[data-hp]').forEach((b) => { b.onclick = () => { hDraft.n = Number(b.dataset.hp); showHand(); }; });
 document.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { hDraft.back = Number(b.dataset.hd); showHand(); }; });
 $('hCancel').onclick = closeHand;
