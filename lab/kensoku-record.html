@@ -163,7 +163,7 @@
 </div>
 <!-- 手で記録する(撮らずに振った日の本数。速さは入れない) -->
 <div class="sheet" id="hsheet" role="dialog" aria-modal="true" aria-labelledby="hTtl">
-  <h3 id="hTtl">手で記録する</h3>
+  <h3 id="hTtl">記録する</h3>
   <div class="tabs" role="tablist" aria-label="日付"><button type="button" role="tab" data-hd="0" class="on" aria-selected="true">今日</button><button type="button" role="tab" data-hd="1" aria-selected="false">昨日</button></div>
   <div class="stp" style="margin-top:8px">
     <span class="lb">振った本数</span>
@@ -206,7 +206,7 @@ function render() {
   if (!ts.includes(tool)) tool = ts[0] || null;
   const hasAny = Object.keys(allDays).length > 0;
   if (!hasAny) {
-    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div class="btns" style="margin-top:14px;justify-content:center"><a class="btn main" href="speedometer.html">ケンソク！で振る</a><button class="btn" id="btnHand" type="button">手で記録する</button></div></section>`;
+    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div class="btns" style="margin-top:14px;justify-content:center"><a class="btn main" href="speedometer.html">ケンソク！で振る</a><button class="btn" id="btnHand" type="button">記録する</button></div></section>`;
     $('btnHand').onclick = openHand;
     return;
   }
@@ -227,7 +227,7 @@ function render() {
   // 今日
   // 直近7日の稽古の印(振った日=紺。今日は赤の枠)
   const w7 = []; for (let i = 6; i >= 0; i--) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); const d = K.dayOf(x); w7.push(`<span class="${K.countOn(allDays, d) > 0 ? 'on' : ''}${i === 0 ? ' today' : ''}"><i></i>${'日月火水木金土'[x.getDay()]}</span>`); }
-  h += `<section class="sec"><h2><span class="lb">今日の数字</span><span class="sp"></span><button class="btn sm" id="btnHand" type="button">＋ 手で記録</button></h2><div class="stats">
+  h += `<section class="sec"><h2><span class="lb">今日の数字</span><span class="sp"></span><button class="btn sm" id="btnHand" type="button">＋ 記録する</button></h2><div class="stats">
     <div><div class="k">本数</div><div class="v">${nToday}</div><span class="u">本</span></div>
     <div><div class="k">平均</div><div class="v">${f1(tAvg)}</div><span class="u">m/秒</span></div>
     <div class="${pb ? 'best' : ''}"><div class="k">最高</div><div class="v">${f1(tBest)}</div>${pb ? '<span class="pb">自己ベスト</span>' : '<span class="u">m/秒</span>'}</div></div>
@@ -251,7 +251,7 @@ function render() {
   h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${(showAll ? all : all.slice(0, 7)).map((s) => {
     const dd = new Date(`${s.d}T12:00:00`); const wk = '日月火水木金土'[dd.getDay()];
     const isPb = !s.old && s.best > 0 && s.best >= Math.max(...list.map((x) => x.best));
-    if (s.hand) return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})<span class="old">手で記録</span></td><td>${s.n}</td><td>—</td><td>—</td></tr>`;
+    if (s.hand) return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})<span class="old">入力</span></td><td>${s.n}</td><td>—</td><td>—</td></tr>`;
     return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${s.old ? '<span class="old">古い測り方</span>' : ''}</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td class="${isPb ? 'pbv' : ''}">${s.best.toFixed(1)}</td></tr>`;
   }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}</section>`;
 
