@@ -32,7 +32,7 @@ export class SwingEngine {
     this.signStats = { 1: [], '-1': [] };
     this.faceVotes = []; this.torsoHist = []; this.rejects = 0; this.pending = [];
     this.debug = null; // { mask, comp, a, p0, p1 }
-    this.lowFpsDt = 0.2; /* コマの間隔(中央)がこれを超える1本は数えない(2026-12-14: 0.07 だと、スマホの処理が追いつかないとき黙って捨てていた。72本/115本) */ this.raiseSeenDeg = 40; /* 振り上げがあり、見えた角度が40度以上なら、一番上(55度)が見えなくても振りかぶったとみなす(2026-12-12 案B) */ this.splitNear = 0.25; this.splitMax = 0.3; /* 同じ1本の割れとみなす間隔(2026-12-12: 0.33/0.45 から短く。速く続けて振ると、間の振りかぶりの山が取れず2本目を割れとして捨てていた) */ this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; /* 振り下ろしは、55度以上の振りかぶりのあとだけ数える(2026-12-12 中山さん「55度はそのままでOK」) */ 
+    this.gpuScale = true; this.tDraw = 0; this.tDrawN = 0; this.lowFpsDt = 0.2; /* コマの間隔(中央)がこれを超える1本は数えない(2026-12-14: 0.07 だと、スマホの処理が追いつかないとき黙って捨てていた。72本/115本) */ this.raiseSeenDeg = 40; /* 振り上げがあり、見えた角度が40度以上なら、一番上(55度)が見えなくても振りかぶったとみなす(2026-12-12 案B) */ this.splitNear = 0.25; this.splitMax = 0.3; /* 同じ1本の割れとみなす間隔(2026-12-12: 0.33/0.45 から短く。速く続けて振ると、間の振りかぶりの山が取れず2本目を割れとして捨てていた) */ this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; /* 振り下ろしは、55度以上の振りかぶりのあとだけ数える(2026-12-12 中山さん「55度はそのままでOK」) */ 
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
@@ -155,8 +155,16 @@ export class SwingEngine {
     if (!this.H) { this.W = Math.max(120, Math.round(Math.sqrt(this.targetPx * sw / sh))); this.H = Math.round(sh * this.W / sw); }
     const W = this.W, H = this.H;
     if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
-    this.cx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H);
+    // 2026-12-14: 実機(Pixel)で1コマ39msかかっていた。読み出し用(CPU)のキャンバスに大きな映像(1280×720)を直接描くと、縮める前の全画素を読み出すことがある。
+    // 先に画面描画用(GPU)のキャンバスで小さく縮めてから、小さい絵だけを読み出す。gpuScale=false で元の方法。tDraw に読み出しまでの時間をためる(診断用)
+    const d0 = performance.now();
+    if (this.gpuScale) {
+      if (!this.gv) { this.gv = document.createElement('canvas'); this.gx = this.gv.getContext('2d', { alpha: false }); }
+      if (this.gv.width !== W || this.gv.height !== H) { this.gv.width = W; this.gv.height = H; }
+      this.gx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H); this.cx.drawImage(this.gv, 0, 0);
+    } else this.cx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H);
     const px = this.cx.getImageData(0, 0, W, H).data, N = W * H;
+    this.tDraw += performance.now() - d0; this.tDrawN++;
     const fixed = this.bgFixed && !this.bgLost; if (!this.bg && fixed) { this.bg = this._bgFromRef(W, H); if (!this.bg) this.bgLost = true; }
     if (!this.bg) { this.bg = new Float32Array(N * 3); for (let i = 0, o = 0; i < N * 4; i += 4) { this.bg[o++] = px[i]; this.bg[o++] = px[i + 1]; this.bg[o++] = px[i + 2]; } }
     const alpha = this.frames < 20 ? 0.15 : 0.04, upd = !(this.bgFixed && !this.bgLost) && (this.frames < 20 || (this.frames & 1) === 0); this.frames++; // 背景は2コマに1回だけ直す(軽くする)
