@@ -42,22 +42,7 @@
     <span id="stat">準備中…</span>
   </div>
   <div class="row">
-    <label>道具
-      <select id="tool">
-        <option value="101.5" data-col="wood">木刀(形の大刀)</option>
-        <option value="120" data-col="wood">竹刀 大学・一般(120cm)</option>
-        <option value="117" data-col="wood">竹刀 高校(117cm)</option>
-        <option value="114" data-col="wood">竹刀 中学(114cm)</option>
-        <option value="" data-col="wood">面鳴り・ほか(長さを入れる)</option>
-      </select>
-    </label>
-    <label>全長 <input id="len" type="number" min="30" max="130" step="0.5" value="101.5"> cm</label>
-    <label>道具の色
-      <select id="col"><option value="wood">木・竹(茶〜黄)</option><option value="white">白</option><option value="black">黒</option></select>
-    </label>
-    <label>探し方
-      <select id="method"><option value="color">色で探す(おすすめ)</option><option value="line">線で探す(前の方法)</option></select>
-    </label>
+    <label>道具の長さ <input id="len" type="number" min="30" max="130" step="1" value="120"> cm</label>
     <label>撮ったときのコマ数
       <select id="cap"><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select>
     </label>
@@ -66,7 +51,6 @@
     </label>
     <span class="info" id="fileFps"></span>
   </div>
-  <p class="note">速さは、両手の真ん中から剣先までの長さ(全長−13cm)で計算します。竹刀は大会規則の上限の長さです。真横から、全身と剣先が入るように撮ってください。</p>
   <div class="stage" id="stage">
     <video id="v" playsinline muted controls></video>
     <canvas id="c"></canvas>
@@ -109,71 +93,6 @@
       sess = s; stat.textContent = '動画を選んでください';
     }).catch(function (e) { stat.textContent = 'モデルの読み込みに失敗'; $('log').textContent = String(e); });
 
-    // ---- 道具: 選ぶと全長と色が入る(全長は手で直せる) ----
-    var GRIP_CM = 13; // 両手の真ん中から柄頭までのおおよその長さ。速さは「両手の真ん中から剣先」で計算する
-    $('tool').addEventListener('change', function () {
-      var o = $('tool').selectedOptions[0]; if (o.value) $('len').value = o.value; else { $('len').focus(); $('len').select(); }
-      $('col').value = o.dataset.col;
-    });
-    // ---- 背景(動画全体の中央値)。色で探すとき、動かない物(壁・家具)を除くのに使う ----
-    var BGW = 480, bg = null, bgW = 0, bgH = 0;
-    async function buildBackground(t0, t1) {
-      var VW = v.videoWidth, VH = v.videoHeight, W = Math.min(BGW, VW), H = Math.round(VH * W / VW), n = 25, stack = [];
-      sm.width = W; sm.height = H;
-      for (var i = 0; i < n && !stopFlag; i++) {
-        await seek(t0 + (t1 - t0) * (i + 0.5) / n); sctx.drawImage(v, 0, 0, W, H);
-        stack.push(sctx.getImageData(0, 0, W, H).data);
-        stat.textContent = '背景を作っています ' + (i + 1) + ' / ' + n;
-      }
-      var m = stack.length, out = new Uint8Array(W * H * 3), tmp = new Uint8Array(m);
-      for (var px = 0, o = 0; px < W * H * 4; px += 4) {
-        for (var ch = 0; ch < 3; ch++) { for (var k = 0; k < m; k++) tmp[k] = stack[k][px + ch]; tmp.sort(); out[o++] = tmp[m >> 1]; }
-      }
-      bg = out; bgW = W; bgH = H;
-    }
-    function isToolColor(r, g, b, mode) {
-      var mx = Math.max(r, g, b), mn = Math.min(r, g, b), vv = mx / 255, ss = mx ? (mx - mn) / mx : 0;
-      if (mode === 'white') return ss < 0.18 && vv > 0.7;
-      if (mode === 'black') return vv < 0.25;
-      if (ss < 0.2 || vv < 0.31 || mx === mn) return false;
-      var h = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60; if (h < 0) h += 360;
-      return h >= 6 && h <= 60; // 橙〜黄(木刀・竹刀)
-    }
-    // ---- 道具を色で探す: 道具の色で、背景と違う画素を、両手の真ん中から見た向きごとに数える(遠い画素ほど重く) ----
-    // 腰より下と、ほかの人の枠の中は数えない(ズボン・服が道具と同じ色のことがある。2026-11-22 の解析で取り違えた)
-    function stickScoresColor(hand, kp, others) {
-      var W = bgW, H = bgH, k = W / v.videoWidth; sm.width = W; sm.height = H; sctx.drawImage(v, 0, 0, W, H);
-      var px = sctx.getImageData(0, 0, W, H).data, mode = $('col').value;
-      var S = new Float32Array(NA), L = new Float32Array(NA), NB = 64, hist = new Uint16Array(NA * NB);
-      var hx = hand[0] * k, hy = hand[1] * k, maxR = H * 0.8, minR = W * 0.035;
-      var hipY = kp ? [11, 12].filter(function (j) { return kp[j][2] > 0.2; }).map(function (j) { return kp[j][1] * k; }) : [];
-      var ylim = Math.min(hipY.length ? hipY.reduce(function (a, b) { return a + b; }) / hipY.length : 1e9, hy + H * 0.11);
-      var ob = (others || []).map(function (b) { return b.map(function (x) { return x * k; }); });
-      var x0 = Math.max(0, Math.floor(hx - maxR)), x1 = Math.min(W, Math.ceil(hx + maxR)), y0 = Math.max(0, Math.floor(hy - maxR)), y1 = Math.min(H, Math.ceil(ylim));
-      for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) {
-        var dx = x - hx, dy = y - hy, r = Math.hypot(dx, dy); if (r < minR || r > maxR) continue;
-        var i = (y * W + x) * 4, o3 = (y * W + x) * 3, R0 = px[i], G0 = px[i + 1], B0 = px[i + 2];
-        if (Math.max(Math.abs(R0 - bg[o3]), Math.abs(G0 - bg[o3 + 1]), Math.abs(B0 - bg[o3 + 2])) <= 25) continue;
-        if (!isToolColor(R0, G0, B0, mode)) continue;
-        var inOther = false; for (var q = 0; q < ob.length; q++) { var bb = ob[q]; if (x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3]) { inOther = true; break; } }
-        if (inOther) continue;
-        var j = Math.floor(((Math.atan2(dy, dx) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * NA) % NA;
-        S[j] += r; hist[j * NB + Math.min(NB - 1, Math.floor(r / maxR * NB))]++;
-      }
-      // 向きを少しならす(±2きざみ)。長さは、その向き(±3度)の画素のうち遠い側から3%の距離。画面の端にかかるときは長さの校正に使わない(0)
-      var S2 = new Float32Array(NA);
-      for (j = 0; j < NA; j++) { var sum = 0; for (var d = -2; d <= 2; d++) sum += S[(j + d + NA) % NA]; S2[j] = sum / 5; }
-      for (j = 0; j < NA; j++) {
-        var cnt = new Uint32Array(NB), tot = 0;
-        for (d = -1; d <= 1; d++) { var jj = (j + d + NA) % NA; for (var b2 = 0; b2 < NB; b2++) { cnt[b2] += hist[jj * NB + b2]; tot += hist[jj * NB + b2]; } }
-        if (tot < 15) continue;
-        var acc = 0, ext = 0; for (b2 = NB - 1; b2 >= 0; b2--) { acc += cnt[b2]; if (acc >= tot * 0.03) { ext = (b2 + 0.5) / NB * maxR; break; } }
-        var an = (j + 0.5) / NA * 2 * Math.PI, ex = hx + Math.cos(an) * ext, ey = hy + Math.sin(an) * ext;
-        L[j] = (ex < 3 || ey < 3 || ex > W - 3 || ey > H - 3) ? 0 : ext / k;
-      }
-      return { S: S2, L: L };
-    }
-
     // ---- 動画を開く。ファイルのコマ数を、少し再生して測る ----
     $('file').addEventListener('change', function (e) {
       var f = e.target.files[0]; if (!f) return;
@@ -205,20 +124,11 @@
     $('setB').addEventListener('click', function () { B = v.currentTime; showRange(); });
     function showRange() { $('range').textContent = '範囲: ' + (A == null ? 0 : A).toFixed(2) + '〜' + (B == null ? v.duration : B).toFixed(2) + '秒'; }
 
-    // 移動して、実際に出たコマの時刻(mediaTime)を返す。スマホの動画はコマの間隔が一定でないので、時刻はこれを使う(2026-11-22)
-    function seekFrame(t) {
-      return new Promise(function (r) {
-        var done = false, fin = function (mt) { if (!done) { done = true; r(mt); } };
-        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(function (now, md) { fin(md.mediaTime); });
-        v.onseeked = function () { setTimeout(function () { fin(v.currentTime); }, 300); };
-        v.currentTime = t; setTimeout(function () { fin(v.currentTime); }, 1500);
-      });
-    }
     function seek(t) { return new Promise(function (r) { var done = false; v.onseeked = function () { if (!done) { done = true; r(); } }; v.currentTime = t; setTimeout(function () { if (!done) { done = true; r(); } }, 1500); }); }
 
     // ---- 骨格(MoveNet)。いちばん大きい人を選ぶ ----
     // 前のコマで見つけた人のまわりだけを切り出して大きく読む(全体を縮めると、手首を見落としやすい)
-    var prevBox = null, lastOthers = [];
+    var prevBox = null;
     async function pose() {
       var VW = v.videoWidth, VH = v.videoHeight, r;
       if (prevBox) {
@@ -234,21 +144,14 @@
       var px = octx.getImageData(0, 0, W, H).data, d = new Int32Array(W * H * 3);
       for (var i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
       var o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data;
-      var best = null, area = 0, boxes = [];
+      var best = null, area = 0;
       for (var p = 0; p < 6; p++) {
         var q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
-        boxes.push([q[52] * W / sc + r.x, q[51] * H / sc + r.y, q[54] * W / sc + r.x, q[53] * H / sc + r.y]);
         var a = (q[54] - q[52]) * (q[53] - q[51]); if (a <= area) continue; area = a;
         best = []; for (var k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
         var bx = [q[52] * W / sc + r.x, q[51] * H / sc + r.y, q[54] * W / sc + r.x, q[53] * H / sc + r.y];
       }
       prevBox = best ? bx : null;
-      // ほかの人の枠(色で探すとき除く)。本人と重なる枠(同じ人の二重の見つけ)は除かない。除くと木刀まで消えていた(2026-11-22)
-      lastOthers = boxes.filter(function (b) {
-        if (!best) return true; if (b[0] === bx[0] && b[1] === bx[1]) return false;
-        var iw = Math.max(0, Math.min(b[2], bx[2]) - Math.max(b[0], bx[0])), ih = Math.max(0, Math.min(b[3], bx[3]) - Math.max(b[1], bx[1]));
-        return iw * ih < 0.2 * (b[2] - b[0]) * (b[3] - b[1]);
-      });
       return best;
     }
     function mid(kp, i, j, th) {
@@ -289,14 +192,11 @@
       stopFlag = false; prevBox = null; $('run').disabled = true; $('stop').disabled = false; $('out').hidden = true; v.pause();
       var t0 = A == null ? 0 : A, t1 = B == null ? v.duration : B; if (t1 < t0) { var tt = t0; t0 = t1; t1 = tt; }
       var step = parseInt($('skip').value, 10) / fileFps, frames = [], startWall = performance.now();
-      var useColor = $('method').value === 'color';
-      if (useColor) { await buildBackground(t0, t1); startWall = performance.now(); }
       for (var t = t0 + step / 2; t < t1 && !stopFlag; t += step) {
-        var mt = await seekFrame(t);
-        if (frames.length && Math.abs(mt - frames[frames.length - 1].mt) < 1e-4) continue; // 同じコマを2回読まない
+        await seek(t);
         var kp = await pose(), hand = kp && mid(kp, 9, 10, 0.1), el = kp && mid(kp, 7, 8, 0.1);
-        var st = hand ? (useColor ? stickScoresColor(hand, kp, lastOthers) : stickScores(hand, el)) : { S: new Float32Array(NA), L: new Float32Array(NA) };
-        frames.push({ t: mt, mt: mt, kp: kp, hand: hand, S: st.S, L: st.L });
+        var st = hand ? stickScores(hand, el) : { S: new Float32Array(NA), L: new Float32Array(NA) };
+        frames.push({ t: t, kp: kp, hand: hand, S: st.S, L: st.L });
         var done = frames.length, total = Math.ceil((t1 - t0) / step), el2 = (performance.now() - startWall) / 1000;
         stat.textContent = '解析中 ' + done + ' / ' + total + 'コマ(残り約' + Math.round(el2 / done * (total - done)) + '秒)';
         drawFrame(frames[frames.length - 1], null);
@@ -307,12 +207,6 @@
       catch (e) { stat.textContent = '解析でエラー'; $('log').textContent = String(e && e.stack || e); }
     });
 
-    // 2次の多項式でならす(Savitzky-Golay)。ただの平均より、速さのピークがつぶれにくい(60コマで平均を使うと、最高速度が約2割低く出た。2026-11-22)
-    function sgSmooth(a, w) {
-      var m = w >> 1, den = (2 * m + 3) * (2 * m + 1) * (2 * m - 1), cf = []; for (var k = -m; k <= m; k++) cf.push((3 * (3 * m * m + 3 * m - 1) - 15 * k * k) / den);
-      var o = []; for (var i = 0; i < a.length; i++) { if (i < m || i >= a.length - m) { o.push(a[i]); continue; } var s = 0; for (k = -m; k <= m; k++) s += cf[k + m] * a[i + k]; o.push(s); }
-      return o;
-    }
     function smooth(a, w) { var h = w >> 1, o = []; for (var i = 0; i < a.length; i++) { var s = 0, n = 0; for (var k = -h; k <= h; k++) { var x = a[i + k]; if (x != null && !isNaN(x)) { s += x; n++; } } o.push(n ? s / n : NaN); } return o; }
     function fill(a) { var o = a.slice(), last = null; for (var i = 0; i < o.length; i++) { if (o[i] == null || isNaN(o[i])) o[i] = last; else last = o[i]; } last = null; for (i = o.length - 1; i >= 0; i--) { if (o[i] == null) o[i] = last; else last = o[i]; } return o; }
     function ang3(a, b, c2) { if (!a || !b || !c2) return NaN; var ux = a[0] - b[0], uy = a[1] - b[1], vx = c2[0] - b[0], vy = c2[1] - b[1]; return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1)))) * 180 / Math.PI; }
@@ -320,9 +214,6 @@
     function analyze(F) {
       var skip = parseInt($('skip').value, 10), capE = parseFloat($('cap').value) / skip; // 間引いたあとの実際のコマ数
       var N = F.length, dtReal = 1 / capE, sw = Math.max(3, Math.round(capE / 30) * 2 + 1);
-      // 実際の時刻(秒)。スローの動画(120コマで撮って30コマで再生など)は、再生の時刻を撮ったときの時刻に直す
-      var nomFps = [30, 60, 120, 240].reduce(function (b, x) { return Math.abs(x - fileFps) < Math.abs(b - fileFps) ? x : b; }, 30);
-      var tf = nomFps / parseFloat($('cap').value), T = F.map(function (f) { return f.mt * tf; });
       // 向き: ビタビ(急に向きが飛ばない道筋)
       var maxJump = Math.max(8, Math.round(30 / (capE / 30))); // 1コマで動ける角度の目安(2度きざみの数)
       var dp = new Float32Array(NA), bp = [], prev;
@@ -341,42 +232,30 @@
       path[N - 1] = jb; for (i = N - 1; i > 0; i--) path[i - 1] = bp[i][path[i]];
       var raw = path.map(function (j) { return j * Math.PI * 2 / NA; }), ang = [raw[0]];
       for (i = 1; i < N; i++) { var dd = raw[i] - raw[i - 1]; dd = ((dd + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; ang.push(ang[i - 1] + dd); }
-      var sg = Math.max(5, Math.round(capE * 0.15) | 1); // ならす幅: 約0.15秒(60コマなら9コマ)
-      ang = sgSmooth(ang, sg);
+      ang = smooth(ang, sw);
       var conf = F.map(function (f, i) { return f.S[path[i]]; }), Ls = F.map(function (f, i) { return f.L[path[i]]; });
       // 長さの校正: よく見えているコマで、画面上いちばん長く見えた長さ(90パーセンタイル) = 実際の長さ
       var cs = conf.slice().sort(function (a, b) { return a - b; }), cth = cs[Math.floor(cs.length * 0.4)];
       var good = Ls.filter(function (l, i) { return conf[i] >= cth && l > 0; }).sort(function (a, b) { return a - b; });
       var Lpx = good.length ? good[Math.floor(good.length * 0.9)] : 300;
-      var mpp = (parseFloat($('len').value) - GRIP_CM) / 100 / Lpx; // 1画素 = 何m(画面上の長さは、両手の真ん中から剣先まで)
-      var hx = sgSmooth(fill(F.map(function (f) { return f.hand ? f.hand[0] : null; })), sg), hy = sgSmooth(fill(F.map(function (f) { return f.hand ? f.hand[1] : null; })), sg);
+      var mpp = parseFloat($('len').value) / 100 / Lpx; // 1画素 = 何m
+      var hx = smooth(fill(F.map(function (f) { return f.hand ? f.hand[0] : null; })), sw), hy = smooth(fill(F.map(function (f) { return f.hand ? f.hand[1] : null; })), sw);
       var tip = []; for (i = 0; i < N; i++) tip.push([hx[i] + Lpx * Math.cos(ang[i]), hy[i] + Lpx * Math.sin(ang[i])]);
-      function spd(xs, ys) { var o = []; for (var i = 0; i < N; i++) { var a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1); o.push(Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) / ((T[b] - T[a]) || dtReal) * mpp); } return o; }
+      function spd(xs, ys) { var o = []; for (var i = 0; i < N; i++) { var a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1); o.push(Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) / ((b - a) * dtReal) * mpp); } return o; }
       var vt = spd(tip.map(function (p) { return p[0]; }), tip.map(function (p) { return p[1]; })), vh = spd(hx, hy);
       // 関節の角度(画面上)
       var sh = F.map(function (f) { return f.kp && mid(f.kp, 5, 6, 0.2); }), hp = F.map(function (f) { return f.kp && mid(f.kp, 11, 12, 0.2); }), el = F.map(function (f) { return f.kp && mid(f.kp, 7, 8, 0.2); });
       var aSh = smooth(fill(F.map(function (f, i) { return ang3(hp[i], sh[i], el[i]); })), sw), aEl = smooth(fill(F.map(function (f, i) { return ang3(sh[i], el[i], f.hand); })), sw);
       var aWr = smooth(fill(F.map(function (f, i) { if (!el[i] || !f.hand) return NaN; var ux = f.hand[0] - el[i][0], uy = f.hand[1] - el[i][1], dx = Math.cos(ang[i]), dy = Math.sin(ang[i]); return Math.acos(Math.max(-1, Math.min(1, (ux * dx + uy * dy) / (Math.hypot(ux, uy) || 1)))) * 180 / Math.PI; })), sw);
       // 振り下ろし: 先端の速さのピークで、先端が下へ動いているもの
-      // 速さのピークを、回る向きで2つに分け、速いほうの向きを「振り下ろし」とする(真横から撮ると、最速の瞬間は剣先が真上付近を横に動くので、上下では分けられない。2026-11-22)
-      var thr = vt.slice().sort(function (a, b) { return a - b; })[Math.floor(N * 0.6)], gap = Math.round(0.2 / dtReal), pk = [];
+      var thr = vt.slice().sort(function (a, b) { return a - b; })[Math.floor(N * 0.8)], gap = Math.round(0.5 / dtReal), swings = [];
       for (i = 1; i < N - 1; i++) {
         if (vt[i] < thr || vt[i] < vt[i - 1] || vt[i] < vt[i + 1]) continue;
-        var om = ang[Math.min(N - 1, i + 1)] - ang[Math.max(0, i - 1)], sg = om > 0 ? 1 : -1;
-        if (pk.length && i - pk[pk.length - 1].i < gap && pk[pk.length - 1].sg === sg) { if (vt[i] > vt[pk[pk.length - 1].i]) pk.pop(); else continue; }
-        pk.push({ i: i, sg: sg });
+        if (swings.length && i - swings[swings.length - 1].i < gap) { if (vt[i] > vt[swings[swings.length - 1].i]) swings.pop(); else continue; }
+        if (tip[Math.min(N - 1, i + 1)][1] - tip[Math.max(0, i - 1)][1] <= 0) continue; // 上へ動いている = 振りかぶり
+        swings.push({ i: i });
       }
-      var meanOf = function (sg) { var a = pk.filter(function (p) { return p.sg === sg; }); return a.length ? a.reduce(function (m, p) { return m + vt[p.i]; }, 0) / a.length : 0; };
-      // 向いている側(鼻が耳より左右どちらか)が分かれば、最速の瞬間に剣先がその側へ動く向きを振り下ろしとする。分からなければ、速いほうの向き
-      var face = F.map(function (f) { if (!f.kp || f.kp[0][2] < 0.2) return null; var e = [3, 4].filter(function (j) { return f.kp[j][2] > 0.2; }); if (!e.length) return null; return f.kp[0][0] - e.reduce(function (m, j) { return m + f.kp[j][0]; }, 0) / e.length; }).filter(function (x) { return x != null; }).sort(function (a, b) { return a - b; });
-      var faceX = face.length > 5 ? face[face.length >> 1] : 0, downSg;
-      if (Math.abs(faceX) > 3) {
-        var vote = 0; pk.forEach(function (p) { var dx = tip[Math.min(N - 1, p.i + 1)][0] - tip[Math.max(0, p.i - 1)][0]; vote += (dx * faceX > 0 ? 1 : -1) * p.sg * vt[p.i]; });
-        downSg = vote >= 0 ? 1 : -1;
-      } else downSg = meanOf(1) >= meanOf(-1) ? 1 : -1;
-      var vmax = Math.max.apply(null, vt.concat([0]));
-      var swings = pk.filter(function (p) { return p.sg === downSg && vt[p.i] >= vmax * 0.4; }).map(function (p) { return { i: p.i }; });
-      function peak(arr, i, sign) { var a = Math.max(1, i - Math.round(0.15 / dtReal)), b = Math.min(N - 2, i + Math.round(0.12 / dtReal)), /* 前後の振りを拾わないよう、±0.15秒ほどに絞る(速い素振りは0.4秒に1本) */ bi = i, bv2 = -1e9; for (var k = a; k <= b; k++) { var d2 = sign * (arr[k + 1] - arr[k - 1]); if (d2 > bv2) { bv2 = d2; bi = k; } } return Math.round((T[bi] - T[i]) * 1000); }
+      function peak(arr, i, sign) { var a = Math.max(1, i - Math.round(0.4 / dtReal)), b = Math.min(N - 2, i + Math.round(0.25 / dtReal)), bi = i, bv2 = -1e9; for (var k = a; k <= b; k++) { var d2 = sign * (arr[k + 1] - arr[k - 1]); if (d2 > bv2) { bv2 = d2; bi = k; } } return Math.round((bi - i) * dtReal * 1000); }
       swings.forEach(function (s2) { var i2 = s2.i; s2.t = F[i2].t; s2.tip = vt[i2]; s2.hand = vh[i2]; s2.sh = peak(aSh, i2, -1); s2.wr = peak(aWr, i2, -1); s2.el = peak(aEl, i2, 1); s2.seen = conf[i2] >= cth; });
       return { F: F, N: N, tip: tip, vt: vt, vh: vh, ang: ang, conf: conf, cth: cth, Lpx: Lpx, mpp: mpp, swings: swings, hx: hx, hy: hy, dtReal: dtReal };
     }
