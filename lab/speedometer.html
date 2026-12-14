@@ -183,6 +183,7 @@
   .sum p { margin: 10px 0 0; font-size: .9rem; color: var(--soft); }
   .sumlink { display: inline-flex; align-items: center; min-height: 48px; margin-top: 4px; color: #fff; font-weight: 900; text-decoration: none; }
   .wip { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); padding: 3px 12px; border-radius: 999px; background: rgba(7,13,34,.62); color: rgba(255,255,255,.92); font-size: .72rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; pointer-events: none; } .stage:has(#prep[style*="block"]) .wip, .stage:has(#prep[style*="flex"]) .wip { opacity: 0; } /* 準備の案内の間だけ隠す(一言と重なる) */ @media (orientation: landscape) { .wip { top: auto; bottom: 8px; left: 10px; transform: none; } } /* 開発中の小さな札(静かに。2026-12-09 中山さん「ただいま開発中！ときどきズレます」) */
+  .wip .ver { display: block; text-align: center; font-size: .62rem; font-weight: 500; opacity: .75; } /* 最終更新日と版(2026-12-15 中山さん) */
   html:not(.dev) .devonly { display: none !important; }
   .savebtn { position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 4; min-height: 52px; border-radius: 14px; border: 0; background: #fff; color: var(--n900); font-weight: 900; font-size: 1rem; display: none; cursor: pointer; }
   .flip { flex: none; min-width: 72px; min-height: 64px; border-radius: 18px; border: 1.5px solid rgba(255,255,255,.85); background: rgba(12,22,54,.9); color: #fff; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 800; font-size: .72rem; cursor: pointer; padding: 0 8px; }
@@ -223,7 +224,7 @@
 <div id="stat"></div>
 <main>
   <div class="stage" id="stage">
-    <div class="wip" id="wip">ただいま開発中！ときどきズレます</div>
+    <div class="wip" id="wip">ただいま開発中！ときどきズレます<span class="ver" id="ver"></span></div>
     <video id="v" playsinline muted></video>
     <canvas id="ov"></canvas>
     <div class="big" id="big"><span class="tag" id="bigTag">剣先</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
@@ -244,8 +245,11 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261214f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
+// このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
+const PAGE_VER = '20261215b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
+$('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
 const SEND_OFF = new URLSearchParams(location.search).has('demo'); if (!SEND_OFF) initAnalytics(); // 見本(?demo)では送らない
 const DEV = new URLSearchParams(location.search).has('dev'); document.documentElement.classList.toggle('dev', DEV); // 開発用の数字の行は ?dev=1 のときだけ出す
 const HELP_HTML = '<div class="pgw"><div class="pgs"><div class="pg"><i class="pgk">1</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="6" width="18" height="30" rx="3"/><path d="M29 31h6"/><path d="M32 36v8M32 44 18 58M32 44l14 14M32 44v14"/></g></svg><b>固定</b></div><div class="pg"><i class="pgk">2</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="24" width="9" height="16" rx="2"/><path d="M14 28 30 20M14 36l16 8" stroke-dasharray="3 4" stroke-width="2.4"/><circle cx="46" cy="14" r="5"/><path d="M46 19v21M46 40l-6 16M46 40l6 16M46 26l9 4"/><path d="M55 30 61 8" stroke="#e0353b" stroke-width="4"/></g></svg><b>真横</b></div><div class="pg"><i class="pgk">3</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15V6h9M49 6h9v9M58 49v9h-9M15 58H6v-9"/><circle cx="24" cy="24" r="5"/><path d="M24 29v29M24 36l11 4"/><path d="M35 40 50 13" stroke="#e0353b" stroke-width="4"/></g></svg><b>剣先まで</b></div></div><div class="pgn">目安 <b>10</b>本</div></div>';
@@ -1025,7 +1029,7 @@ draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
-  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
