@@ -36,7 +36,7 @@ export class SwingEngine {
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
-    this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
+    this.aiGuard = false; /* 試し: AI の向きの飛び・取り違えを除く(2026-12-15。AI だけで数える試しでは「速すぎる」は消えたが本数は増えず。ふだんは切る) */ this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -321,7 +321,22 @@ export class SwingEngine {
     }
     // 自前の剣先モデルの向き(外から1コマごとに this.aiAng に入れる。2026-11-25 試験)。あれば、色や扇の向きより優先する
     if (this.aiOnly && this.aiAng == null) { ang = null; fanUsed = false; } // 試し: AI が竹刀を見つけないコマでは、色で探した向きを使わない
-    if (this.aiAng != null) { let a = this.aiAng; if (this.lastAng != null) a = this.lastAng + Math.atan2(Math.sin(a - this.lastAng), Math.cos(a - this.lastAng)); ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; }
+    if (this.aiAng != null) {
+      let a = this.aiAng, use = true;
+      if (this.lastAng != null) {
+        let d = Math.atan2(Math.sin(a - this.lastAng), Math.cos(a - this.lastAng));
+        // AI の向きの飛びを除く(色の経路と同じ上限: 1秒3000度+25度)。手元と剣先を取り違えた答え(向きが半回転)は、裏返せば上限に収まるので裏返して使う。
+        // それでも収まらない答えは使わない(3回続いたら、そちらを信じる)。2026-12-15 kensoku-20261215-0055: 取り違えの1コマで「速すぎる」になり、1本ごと捨てていた
+        const dt = Math.max(0.008, t - (this.lastAngT != null ? this.lastAngT : t - 0.017)), lim = (3000 * dt + 25) * Math.PI / 180;
+        if (this.aiGuard && Math.abs(d) > lim && (this.aiRejects || 0) < 3) {
+          const df = Math.atan2(Math.sin(a + Math.PI - this.lastAng), Math.cos(a + Math.PI - this.lastAng));
+          if (Math.abs(df) <= lim) { d = df; R.aiFlip = (R.aiFlip || 0) + 1; } else { use = false; this.aiRejects = (this.aiRejects || 0) + 1; R.aiJump = (R.aiJump || 0) + 1; }
+        }
+        a = this.lastAng + d;
+      }
+      if (use) { ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; this.aiRejects = 0; }
+      else if (this.aiOnly) { ang = null; fanUsed = false; }
+    }
     let tipPt = null;
     if (ang != null) { const Lp = this.lenPx; tipPt = hand && Lp ? [hand[0] + Lp * Math.cos(ang), hand[1] + Lp * Math.sin(ang)] : (p0 && p1 ? (Math.cos(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - ang) > 0 ? p1 : p0) : null); } // AI の向きだけで色の竹刀がないとき(p0/p1 なし)は剣先の点なし
     if (ang != null) ST.seen++; else if (shortNear) ST.short++;
