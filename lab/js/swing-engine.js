@@ -36,7 +36,7 @@ export class SwingEngine {
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
-    this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
+    this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -335,9 +335,9 @@ export class SwingEngine {
     // 見えないコマをはさんだ2つの向きの差からも、回る速さを出す(いちばん速い瞬間はぶれて見えないことが多く、ならした速さでは届かない。2026-11-22 実機「速く振っても反映されない」)
     // 差÷時間は、その間の平均の速さなので、実際の最高より低めになる(多めには出ない)。ならした速さより大きいときだけ、1本の最高に使う
     if (ang != null) {
-      let k = this.samples.length - 1; while (k >= 0 && this.samples[k].ang == null && t - this.samples[k].t < 0.13) k--;
+      let k = this.samples.length - 1; while (k >= 0 && this.samples[k].ang == null && t - this.samples[k].t < 0.3) k--;
       const pv = k >= 0 ? this.samples[k] : null, gap = pv && pv.ang != null ? t - pv.t : 0;
-      if (gap >= this.gapMin && gap < 0.13 && k < this.samples.length - 1 && !(this.gapNoFan && (fanUsed || pv.fan))) { // 短い穴は、向きの小さなずれで大きく出すぎる(2コマで8度ずれると4m/秒)。0.05秒以上の穴だけ
+      if (this._gapOk(gap, this.samples.length - 1 - k) && k < this.samples.length - 1 && !(this.gapNoFan && (fanUsed || pv.fan))) { // 短い穴は、向きの小さなずれで大きく出すぎる(2コマで8度ずれると4m/秒)。0.05秒以上の穴だけ
         const w = (ang - pv.ang) / gap * this.gapScale, vg = Math.min(30, Math.abs(w) * this.effM), wOk = !this.guardOn || Math.abs(w) * 180 / Math.PI <= this.omegaMax;
         if (!wOk) { const Wg = this.why || (this.why = {}); Wg.omegaGap = (Wg.omegaGap || 0) + 1; }
         if (this.gapLog) this.gapLog.push([t, gap, pv.ang, ang, vg]);
@@ -402,6 +402,10 @@ export class SwingEngine {
   }
   // 1本の区切りが来たら、すぐには決めずに待つ。後から届く骨格で手元を「はさんで」計算し直してから決める(_flush)
   // (骨格は1秒10回ほどで、遅れて届く。区切りの時点の手元は古く、速い振りでは向きがずれて約1.2〜1.3倍に出すぎていた。2026-11-22 試験台で、遅れ0なら1.1倍以下)
+  // 見えないコマをはさんで速さを出してよい穴か。ふだんは0.13秒未満。それより長くても、見えないコマが3つまでで0.3秒未満ならよい
+  // (2026-12-14 kensoku-20261214-0848.mp4、約14コマ/秒: 振り下ろしの速いところが2〜3コマ続けてぶれて見えず、穴が約0.24秒になって0.13秒を超え、速さも打つ瞬間も出せずに数え落としていた。
+  // 30コマ/秒で見えないコマ3つは約0.13秒なので、これまでとほぼ同じ。60コマ/秒はこれまでどおり0.13秒まで)
+  _gapOk(gap, missing) { return gap >= this.gapMin && (gap < 0.13 || (this.gapAdapt && gap < 0.3 && missing <= 3)); }
   _finishPeak() {
     const pk = this._peak; this._peak = null; if (!pk) return;
     // コマ数のぶれに強く(2026-11-24 中山さん「コマ数管理を堅牢・柔軟に」): 1秒の平均で全部止めず、その1本の前後0.2秒のコマの間隔で決める。間隔が詰まっていれば数える(速さの計算は時刻で行うので、コマ数が揺れても合う)
@@ -489,8 +493,11 @@ export class SwingEngine {
       if (pk.v > last.v) { const arr = this.signStats[last.sign]; const j = arr.lastIndexOf(last.v); if (j >= 0) arr[j] = pk.v; Object.assign(last, pk); }
       return;
     }
-    if (pk.v < 4 && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
-    if (pk.v >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }
+    // コマが少ない(約14コマ/秒未満)ときは、打つ瞬間の速さが低めに出る(前後のコマに当てる曲線が振り全体にまたがってならされる・見えないコマの穴の平均になる)。
+    // 数えるかどうかは、振り下ろし中の最大でも決める(2026-12-14 kensoku-20261214-0848.mp4: 打つ瞬間を取れるようにしたら、4本が4m/秒未満になって数え落ちた)
+    const vc = (pk.span || pk.lowFps) && pk.pv ? Math.max(pk.v, pk.pv) : pk.v;
+    if (vc < 4 && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
+    if (vc >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }
   }
   // 動く画素(x,y の並び)から、手元を中心にした輪の中の向きの山を出す。山がはっきりしなければ null
   _fanAngle(fp, hand, Lp) {
@@ -520,7 +527,7 @@ export class SwingEngine {
   }
   // 1本の最高を、後から届いた骨格の手元(前後をはさんだ位置)で計算し直す
   _recalc(pk) {
-    const S = this.samples.filter((s) => s.t >= pk.t - 0.3 && s.t <= pk.t + 0.25), Lp = this.lenPx; if (S.length < 8 || !Lp) return;
+    const S = this.samples.filter((s) => s.t >= pk.t - 0.3 && s.t <= pk.t + 0.25), Lp = this.lenPx; if (S.length < (this.gapAdapt ? 6 : 8) || !Lp) return; // 0.55秒に6コマ。14コマ/秒では8コマに届かないことが多く、計算し直さずに振り上げの速さのまま残っていた(2026-12-14)
     const A = new Array(S.length).fill(null); let last = null, lastT = null;
     for (let i = 0; i < S.length; i++) {
       const s = S[i]; let a = null;
@@ -538,11 +545,11 @@ export class SwingEngine {
     const dtm = dts.sort((x, y) => x - y)[dts.length >> 1] || 1 / 60, m = Math.max(2, Math.min(4, Math.round(this.winSec / dtm)));
     const L = this.effM, Lm = Math.max(0.1, (this.lengthCm * 0.75 - 13) / 100); let best = null;
     const cands = [];
-    const put = (t0, omega, a, vh) => {
+    const put = (t0, omega, a, vh, span) => {
       if (Math.sign(omega) !== pk.sign || Math.abs(t0 - pk.t) > 0.3) return; // 同じ向き・近い時刻だけ(前後の振りかぶりを拾わない)
       if (this.guardOn && Math.abs(omega) * 180 / Math.PI > this.omegaMax) return; // 人に出せない回り方は候補にしない
       const at = (r) => Math.min(30, Math.hypot(vh[0] - omega * r * Math.sin(a), vh[1] + omega * r * Math.cos(a)));
-      const c = { v: at(L), mono: at(Lm), hand: Math.min(30, Math.hypot(vh[0], vh[1])), t: t0, sign: Math.sign(omega), vx: vh[0] - omega * L * Math.sin(a) };
+      const c = { v: at(L), mono: at(Lm), hand: Math.min(30, Math.hypot(vh[0], vh[1])), t: t0, sign: Math.sign(omega), vx: vh[0] - omega * L * Math.sin(a), span };
       cands.push(c); if (Math.abs(t0 - pk.t) <= this.recalcSpan && (!best || c.v > best.v)) best = c;
     };
     // ①なめらかに当てはめた速さ(_update と同じ2次の式)
@@ -562,7 +569,7 @@ export class SwingEngine {
       if (A[i] == null) continue;
       if (pj >= 0 && i - pj > 1) {
         const gap = S[i].t - S[pj].t;
-        if (gap >= this.gapMin && gap < 0.13) { const w = (A[i] - A[pj]) / gap * this.recalcGapScale, tm = (S[i].t + S[pj].t) / 2; put(tm, w, (A[i] + A[pj]) / 2, this.recalcGapHand ? this._handVel(tm) : [0, 0]); }
+        if (this._gapOk(gap, i - pj - 1)) { const w = (A[i] - A[pj]) / gap * this.recalcGapScale, tm = (S[i].t + S[pj].t) / 2; put(tm, w, (A[i] + A[pj]) / 2, this.recalcGapHand ? this._handVel(tm) : [0, 0], [S[pj].t, S[i].t]); }
       }
       pj = i;
     }
@@ -584,6 +591,8 @@ export class SwingEngine {
         let h = this.cubicOn ? this._cubicAt(S, A, tHit, dtm) : null;
         if (h) cands.push(h);
         else for (const c of cands) if (Math.abs(c.t - tHit) <= 0.04 && (!h || Math.abs(c.t - tHit) < Math.abs(h.t - tHit))) h = c;
+        // 打つ瞬間が見えないコマの穴の中にあるときは、その穴をはさんだ平均の速さを使う(コマが少ない動画。平均なので低めに出る。2026-12-14)
+        if (!h && this.gapAdapt) for (const c of cands) if (c.span && c.span[0] <= tHit && tHit <= c.span[1]) { h = c; break; }
         if (h) { best = Object.assign({}, h, { peak: best ? best.v : h.v, hitT: tHit }); }
       }
     }

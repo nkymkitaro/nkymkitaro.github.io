@@ -54,6 +54,18 @@ test('12コマ/秒(コマの間隔0.07秒超)でも数え、1本に lowFps の�
   assert.ok(r.downs.every((s) => s.lowFps), 'lowFps の印がない');
 });
 
+test('14・12コマ/秒で振り下ろしの速いところがぶれて写らなくても(2〜3コマ)、10本を数え、打つ瞬間を取る(2026-12-14)', () => {
+  // 実機 kensoku-20261214-0848.mp4(約14コマ/秒)で、見えないコマの穴が0.13秒を超えて速さも打つ瞬間も出ず、数え落としていた。直す前はここで10本中1本
+  for (const fps of [14, 12]) {
+    const { r, m } = check(`blur${fps}`, TEN, { fps, blur: 500, lead: 3 });
+    assert.equal(m.pairs.length, 10, `${fps}コマ/秒: 合う ${m.pairs.length}本`);
+    assert.equal(m.extra.length, 0);
+    assert.ok(r.downs.every((d) => d.hitT != null), `${fps}コマ/秒: 打つ瞬間が取れない1本がある`);
+    // 穴をはさんだ平均や、振り全体にまたがる曲線から出すので低めに出る(約0.6〜0.85倍)。多めに出ないことだけ守る
+    for (const x of ratios(m)) assert.ok(x > 0.5 && x < 1.1, `${fps}コマ/秒: 速さ ${x.toFixed(2)}倍`);
+  }
+});
+
 test('4コマ/秒では数えない', () => {
   const { r } = check('4', TEN.slice(0, 5), { fps: 4 });
   assert.equal(r.downs.length, 0);
