@@ -320,6 +320,7 @@ export class SwingEngine {
       } else R.fanNo = (R.fanNo || 0) + 1;
     }
     // 自前の剣先モデルの向き(外から1コマごとに this.aiAng に入れる。2026-11-25 試験)。あれば、色や扇の向きより優先する
+    if (this.aiOnly && this.aiAng == null) { ang = null; fanUsed = false; } // 試し: AI が竹刀を見つけないコマでは、色で探した向きを使わない
     if (this.aiAng != null) { let a = this.aiAng; if (this.lastAng != null) a = this.lastAng + Math.atan2(Math.sin(a - this.lastAng), Math.cos(a - this.lastAng)); ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; }
     let tipPt = null;
     if (ang != null) { const Lp = this.lenPx; tipPt = hand && Lp ? [hand[0] + Lp * Math.cos(ang), hand[1] + Lp * Math.sin(ang)] : (p0 && p1 ? (Math.cos(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - ang) > 0 ? p1 : p0) : null); } // AI の向きだけで色の竹刀がないとき(p0/p1 なし)は剣先の点なし

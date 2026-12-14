@@ -8,6 +8,7 @@
 // - --rows: 1コマごとの [時刻, 竹刀の向き(度。画面の座標), 扇を使った(1), 剣先の速さ, 手元(処理の座標)] を JSON に書き出す
 // - --ai: ページの見つけ方「AI」と同じく、竹刀のモデル(lab/models/swordnet_v1.onnx)の2点から向きを出す(sword-worker.js と lab/speedometer.html の aiCrop・aiDone と同じ。待ち時間は動画の時刻で数える)
 // - --ai-every N: 処理するコマのうち N コマに1コマだけモデルを使い、ほかは色で探す(モデルの計算中のコマを捨てずに処理する案の試し)
+// - --ai-only: AI が竹刀を見つけないコマでは、色で探した向きを使わない(エンジンの aiOnly。色をやめた場合の試し)
 // - --every N: N コマに1コマだけ処理する(端末の処理が追いつかないときの再現。診断の「処理 ○コマ/秒」がカメラの半分なら 2)。--pose-hz: 骨格の回数(1秒。実機の診断の「骨格 ○回/秒」)
 // 動画はどこにも送らない。結果は画面に出すだけ(--json で JSON)
 import { spawn, execFileSync } from 'node:child_process';
@@ -91,7 +92,7 @@ function aiCrop(t) {
 }
 
 // ページと同じ設定
-const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess;
+const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true;
 let cur = 0; const rej = []; { const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); rej.push([+cur.toFixed(3), why]); }; }
 const ps = Math.min(1, 480 / Math.max(VW, VH)), PW = Math.round(VW * ps), PH = Math.round(VH * ps);
 let lastPose = -1e9, prevBox = null, fi = 0; const poseQ = [];
