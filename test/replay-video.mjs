@@ -1,0 +1,105 @@
+// replay-video.mjs: 実機の動画を1コマずつ SwingEngine に流し、数えた1本ごとの時刻と速さを出す。正解のファイルがあれば答え合わせもする
+// 動かし方(リポジトリの一番上で。ffmpeg と ffprobe が要る。骨格のために一度だけ `npm install`):
+//   node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 3.22,3.25] [--lag 0.08] [--rows 1コマごと.json]
+// - 骨格は lab/models の MoveNet を onnxruntime-node で動かす。前処理・後処理・切り出しは pose-worker.js と lab/speedometer.html の maybePose と同じ。
+//   1秒10回、lag 秒遅れて届く(実機の流れと同じ)。onnxruntime-node がなければ骨格なしで動かす(結果は大きく変わる)
+// - 設定はページの「動画で試す」と同じ(道具=木の色、101.5cm、骨格オン、背景は少しずつ覚える)。ただし処理の遅れで飛ぶコマはない(全部のコマを流す)
+// - --debug: その時刻のコマで、エンジンが見ている絵(縮めた絵・道具の色の画素=水色・選んだ向き=赤・手元=青・かたまりの両端=黄)を test/out/ に PNG で書き出す
+// - --rows: 1コマごとの [時刻, 竹刀の向き(度。画面の座標), 扇を使った(1), 剣先の速さ, 手元(処理の座標)] を JSON に書き出す
+// 動画はどこにも送らない。結果は画面に出すだけ(--json で JSON)
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { installFakeDom, FakeCanvas } from './synth.mjs';
+
+const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const FILE = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--')));
+if (!FILE) { console.error('使い方: node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 秒,秒] [--lag 0.08] [--json]'); process.exit(2); }
+const LAG = parseFloat(opt('--lag') || '0.08'), POSE_DT = 0.1, DBG = (opt('--debug') || '').split(',').filter(Boolean).map(Number);
+const OUT = new URL('./out/', import.meta.url).pathname, ROWS = opt('--rows') ? [] : null;
+
+installFakeDom();
+const { SwingEngine } = await import('../lab/js/swing-engine.js');
+let ort = null; try { ort = createRequire(import.meta.url)('onnxruntime-node'); } catch (e) { console.error('onnxruntime-node がないので、骨格なしで動かします(npm install で入る)'); }
+const sess = ort ? await ort.InferenceSession.create(new URL('../lab/models/movenet_multipose_lightning_1.onnx', import.meta.url).pathname) : null;
+
+const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'json', FILE]));
+const VW = info.streams[0].width, VH = info.streams[0].height;
+const pts = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', FILE]).toString().trim().split('\n').map(Number);
+
+// pose-worker.js と同じ
+async function pose(bitmap, crop, prefer) {
+  const r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: bitmap.width, h: bitmap.height };
+  let W = 256, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
+  if (H > 512) { W = Math.floor(W * 512 / H / 32) * 32 || 128; sc = W / r.w; ch = Math.round(r.h * sc); H = Math.ceil(ch / 32) * 32; }
+  const cv = new FakeCanvas(W, H), cx = cv.getContext(); cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); cx.drawImage(bitmap, r.x, r.y, r.w, r.h, 0, 0, W, ch);
+  const px = cv.data, d = new Int32Array(W * H * 3); for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
+  const o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data;
+  let best = null, area = 0, bbox = null; const boxes = [];
+  for (let p = 0; p < 6; p++) {
+    const q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
+    const b = [q[52] * W / sc + r.x, q[51] * H / sc + r.y, q[54] * W / sc + r.x, q[53] * H / sc + r.y]; boxes.push(b);
+    let a = (q[54] - q[52]) * (q[53] - q[51]);
+    if (prefer) { const ph = prefer[3] - prefer[1], dc = Math.hypot((b[0] + b[2] - prefer[0] - prefer[2]) / 2, (b[1] + b[3] - prefer[1] - prefer[3]) / 2) / Math.max(1, ph), hr = (b[3] - b[1]) / Math.max(1, ph); a = 1 / (1 + dc * 3 + Math.abs(Math.log(Math.max(0.05, hr))) * 2); }
+    if (a <= area) continue; area = a; bbox = b;
+    best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
+  }
+  return { kp: best, box: bbox, others: boxes.filter((b) => b !== bbox) };
+}
+
+function writeDebug(eng, t) { // エンジンの見ている絵を3倍にして PNG に
+  const dd = eng.debug, W = dd.W, H = dd.H, img = eng.cx.getImageData(0, 0, W, H).data, S = 3, out = Buffer.alloc(W * S * H * S * 3);
+  for (let y = 0; y < H * S; y++) for (let x = 0; x < W * S; x++) { const p = (y / S | 0) * W + (x / S | 0), o = (y * W * S + x) * 3, m = dd.mask[p]; out[o] = m ? 0 : img[p * 4]; out[o + 1] = m ? 255 : img[p * 4 + 1]; out[o + 2] = m ? 255 : img[p * 4 + 2]; }
+  const dot = (q, c) => { if (!q) return; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const X = Math.round(q[0] * S) + dx, Y = Math.round(q[1] * S) + dy; if (X >= 0 && Y >= 0 && X < W * S && Y < H * S) out.set(c, (Y * W * S + X) * 3); } };
+  if (dd.ang != null && dd.hand) for (let k = 0; k < 60; k++) dot([dd.hand[0] + Math.cos(dd.ang) * k, dd.hand[1] + Math.sin(dd.ang) * k], [255, 0, 0]);
+  dot(dd.hand, [0, 0, 255]); dot(dd.p0, [255, 255, 0]); dot(dd.p1, [255, 255, 0]);
+  mkdirSync(OUT, { recursive: true }); const ppm = `${OUT}dbg-${t.toFixed(3)}.ppm`;
+  writeFileSync(ppm, Buffer.concat([Buffer.from(`P6 ${W * S} ${H * S} 255\n`), out]));
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', ppm, ppm.replace(/\.ppm$/, '.png')]); rmSync(ppm);
+}
+
+// ページと同じ設定
+const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess;
+let cur = 0; const rej = []; { const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); rej.push([+cur.toFixed(3), why]); }; }
+const ps = Math.min(1, 480 / Math.max(VW, VH)), PW = Math.round(VW * ps), PH = Math.round(VH * ps);
+let lastPose = -1e9, prevBox = null, fi = 0; const poseQ = [];
+const ff = spawn('ffmpeg', ['-v', 'error', '-i', FILE, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
+const FB = VW * VH * 4; let buf = Buffer.alloc(0);
+for await (const chunk of ff.stdout) {
+  buf = Buffer.concat([buf, chunk]);
+  while (buf.length >= FB) {
+    const f = Buffer.from(buf.subarray(0, FB)); buf = buf.subarray(FB);
+    const t = pts[fi++]; cur = t;
+    const video = new FakeCanvas(VW, VH); video.data = new Uint8ClampedArray(f.buffer, f.byteOffset, f.length); video.videoWidth = VW; video.videoHeight = VH;
+    while (poseQ.length && poseQ[0].at <= t) { const q = poseQ.shift(); if (q.r.kp) { eng.addPose(q.t, q.r.kp, PW, q.r.box, q.r.others); prevBox = q.r.box; } else prevBox = null; }
+    const want = DBG.some((x) => Math.abs(x - t) < 0.017);
+    eng.process(video, t, { keepDebug: want }); if (want && eng.debug) writeDebug(eng, t);
+    if (ROWS) { const sm = eng.samples[eng.samples.length - 1]; ROWS.push([+t.toFixed(3), sm && sm.t === t && sm.ang != null ? +(sm.ang * 180 / Math.PI).toFixed(1) : null, sm && sm.t === t && sm.fan ? 1 : 0, +eng.speed.toFixed(2), eng.lastHand ? eng.lastHand.map((v) => +v.toFixed(1)) : null]); }
+    if (sess && t - lastPose >= POSE_DT && !poseQ.length) { // 骨格は1秒10回。前の結果がまだなら送らない(ページと同じ)
+      lastPose = t; const pc = new FakeCanvas(PW, PH); pc.getContext().drawImage(video, 0, 0, PW, PH);
+      let crop = null;
+      if (prevBox) { const bw = prevBox[2] - prevBox[0], bh = prevBox[3] - prevBox[1], cx = (prevBox[0] + prevBox[2]) / 2, w2 = Math.max(bw * 2, bh * 1.2), y0 = Math.max(0, prevBox[1] - bh * 0.6), y1 = Math.min(PH, prevBox[3] + bh * 0.15), x0 = Math.max(0, cx - w2 / 2); crop = [x0, y0, Math.min(PW, cx + w2 / 2) - x0, y1 - y0]; }
+      poseQ.push({ t, at: t + LAG, r: await pose(pc, crop, prevBox) });
+    }
+  }
+}
+eng._flush(cur + 10); // 最後の決める前の1本を決める
+const ds = eng.downSign(), downs = eng.swings.filter((s) => s.sign === ds).concat(eng.pending.filter((q) => q.sign === ds)).sort((a, b) => a.t - b.t);
+const list = downs.map((s) => ({ t: +s.t.toFixed(3), hitT: s.hitT != null ? +s.hitT.toFixed(3) : null, v: +s.v.toFixed(2), capped: !!s.capped, lowFps: !!s.lowFps }));
+
+let report = null;
+const truthFile = opt('--truth');
+if (truthFile) { // 打つ瞬間の時刻で組にする(0.2秒以内)
+  const truth = JSON.parse(readFileSync(truthFile, 'utf8')).swings, used = new Set(), extra = [];
+  for (const s of list) { const tt = s.hitT != null ? s.hitT : s.t; let bi = -1, bd = 0.2; truth.forEach((g, j) => { if (!used.has(j) && Math.abs(g.t - tt) < bd) { bd = Math.abs(g.t - tt); bi = j; } }); if (bi >= 0) { used.add(bi); s.truth = truth[bi].t; } else extra.push(s); }
+  report = { truth: truth.length, hit: used.size, missed: truth.filter((_, j) => !used.has(j)).map((g) => g.t), extra: extra.map((s) => s.t) };
+}
+const result = { file: FILE.split('/').pop(), frames: fi, pose: !!sess, front: eng.front(), count: list.length, swings: list, report, why: eng.why, rejected: rej };
+if (ROWS) writeFileSync(opt('--rows'), JSON.stringify(ROWS));
+if (args.includes('--json')) console.log(JSON.stringify(result, null, 1));
+else {
+  console.log(`${result.file}: ${fi}コマ、骨格${sess ? 'あり' : 'なし'}、数えた本数 ${list.length}`);
+  for (const s of list) console.log(`  ${s.t.toFixed(2)}秒 ${s.v.toFixed(1)}m/秒${s.hitT == null ? ' (打つ瞬間が取れず)' : ''}${s.capped ? ' (頭打ち)' : ''}${truthFile ? (s.truth != null ? ' ○' : ' × 正解にない') : ''}`);
+  if (report) console.log(`答え合わせ: 正解 ${report.truth}本、合う ${report.hit}本、数え落とし ${report.missed.length}本 [${report.missed.join(', ')}]、余計 ${report.extra.length}本 [${report.extra.join(', ')}]`);
+  console.log(`数えなかった理由: ${JSON.stringify(rej.reduce((m, [, w]) => ((m[w] = (m[w] || 0) + 1), m), {}))}`);
+}

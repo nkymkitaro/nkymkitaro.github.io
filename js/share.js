@@ -5,7 +5,9 @@ import { showToast } from './toast.js';
 import { track } from './analytics.js';
 import { copyText } from './join-qr.js';
 
-const APP_URL = 'https://kendovar.jp/?utm_source=app_invite&utm_medium=share';
+// openExternalBrowser=1: LINEのトークで押されたとき、LINEの中のブラウザ(カメラが使えないことが多い)ではなく、端末の標準ブラウザで開く(LINEの仕様。js/in-app-browser.js・join-qr.js と同じ)。
+// 付けなくても in-app-browser.js が開き直すが、一度LINEの中で開いてから移るので、最初から付けておく。LINE以外のアプリ・ブラウザでは何も起きない
+const APP_URL = 'https://kendovar.jp/?utm_source=app_invite&utm_medium=share&openExternalBrowser=1';
 const APP_TEXT = 'MITORI。打ったら、見取る。剣道用カメラアプリ。';
 
 // 「仲間に送る」: 共有画面を開く。開けない端末では、文面とリンクをコピーする

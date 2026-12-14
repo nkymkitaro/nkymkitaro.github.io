@@ -1,0 +1,14 @@
+{
+  "name": "kendovar-tests",
+  "private": true,
+  "type": "module",
+  "description": "ケンソク！の計算の芯の試験(test/README.md)。サイトの動きには使わない",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "speed-report": "node test/speed-report.mjs",
+    "replay": "node test/replay-video.mjs"
+  },
+  "devDependencies": {
+    "onnxruntime-node": "^1.20.0"
+  }
+}
