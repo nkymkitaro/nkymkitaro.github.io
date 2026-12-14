@@ -70,15 +70,20 @@ function personFrame() {
 }
 let PERSON = null;
 // 竹刀の高さ e(度): 前に水平 0、真上 90、後ろに水平 180。右向きなので、画面の向きは (cos e, −sin e)
-export function frameAt(e, { person = true, stick = true } = {}) {
+// arm: 実機(2026-12-14 kensoku-20261214-0916.mp4)の取り違えを真似る。振りかぶって竹刀が80度より上のとき、
+//   ①竹刀の色の「腕」(長さ62・太さ8の横の帯)を、骨格の手元が端から約5分の1の所に来るように描く(実機の腕のかたまりと同じ形: 長さは竹刀の約0.9倍、手元は端の近く)(暖かい照明で肌・袖が木の色に入り、手元を囲むかたまりになった)
+//   ②竹刀は、骨格の手元から20画素離れた所から描く(頂点では骨格の手元が遅れ、手・頭で竹刀の手元側が隠れた)
+export function frameAt(e, { person = true, stick = true, arm = false } = {}) {
   PERSON = PERSON || personFrame();
   const { W, H } = SCENE, c = new FakeCanvas(W, H); c.data.set((person ? PERSON : emptyFrame()).data);
   c.videoWidth = W; c.videoHeight = H;
+  const [hx, hy] = SCENE.hand, top = arm && e != null && e > 80;
+  if (top) rect(c.data, W, H, hx - 50, hy - 3, hx + 12, hy + 5, SCENE.stick);
   if (stick && e != null) {
-    const [hx, hy] = SCENE.hand, r = e * Math.PI / 180, ux = Math.cos(r), uy = -Math.sin(r), L = SCENE.stickPx, hw = SCENE.stickW / 2;
+    const r = e * Math.PI / 180, ux = Math.cos(r), uy = -Math.sin(r), s0 = top ? 20 : 0, L = SCENE.stickPx + s0, hw = SCENE.stickW / 2;
     const x0 = Math.floor(Math.min(hx, hx + ux * L) - hw), x1 = Math.ceil(Math.max(hx, hx + ux * L) + hw), y0 = Math.floor(Math.min(hy, hy + uy * L) - hw), y1 = Math.ceil(Math.max(hy, hy + uy * L) + hw);
     for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
-      const dx = x - hx, dy = y - hy, s = dx * ux + dy * uy; if (s < 0 || s > L) continue;
+      const dx = x - hx, dy = y - hy, s = dx * ux + dy * uy; if (s < s0 || s > L) continue;
       if (Math.abs(dx * uy - dy * ux) <= hw) put(c.data, W, x, y, SCENE.stick);
     }
   }
@@ -127,7 +132,7 @@ export function program(swings, { lead = 1.0, tail = 1.0, lengthCm = 101.5, hitD
 function solve(f) { let lo = 0, hi = 1; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2; }
 
 // ---- 流す: 映像を fps で1コマずつ、骨格を1秒 poseHz 回・poseLag 秒遅れで ----
-export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, person = true, learnBg = true, drop = null } = {}) {
+export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, person = true, learnBg = true, drop = null, arm = false } = {}) {
   installFakeDom();
   if (learnBg) engine.setBackground(emptyFrame());
   const { kp, box } = poseKp(), poseQ = []; let lastPoseT = -1e9;
@@ -136,10 +141,10 @@ export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, perso
     if (drop && drop(i, t)) continue; // 処理が追いつかずに飛んだコマ
     while (poseQ.length && poseQ[0].at <= t) { const q = poseQ.shift(); engine.addPose(q.t, kp, SCENE.W, box, []); }
     if (person && t - lastPoseT >= 1 / poseHz - 1e-9) { lastPoseT = t; poseQ.push({ t, at: t + poseLag }); }
-    engine.process(frameAt(prog.angleAt(t), { person }), t);
+    engine.process(frameAt(prog.angleAt(t), { person, arm }), t);
   }
   // 最後に、決める前の1本を決める(ページでは時間が進めば決まる)
-  for (let k = 0; k < 40; k++) { const t = prog.total + (k + 1) / fps; while (poseQ.length) { const q = poseQ.shift(); engine.addPose(q.t, kp, SCENE.W, box, []); } engine.process(frameAt(prog.angleAt(prog.total), { person }), t); }
+  for (let k = 0; k < 40; k++) { const t = prog.total + (k + 1) / fps; while (poseQ.length) { const q = poseQ.shift(); engine.addPose(q.t, kp, SCENE.W, box, []); } engine.process(frameAt(prog.angleAt(prog.total), { person, arm }), t); }
   const ds = engine.downSign();
   return { downs: engine.swings.filter((s) => s.sign === ds), pending: engine.pending.filter((q) => q.sign === ds), all: engine.swings };
 }

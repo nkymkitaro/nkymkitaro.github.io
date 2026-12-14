@@ -36,6 +36,7 @@ export class SwingEngine {
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
+    this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -242,6 +243,7 @@ export class SwingEngine {
         const e0 = [mx + ux * lo, my + uy * lo], e1 = [mx + ux * hi, my + uy * hi], d0 = Math.hypot(e0[0] - hand[0], e0[1] - hand[1]), d1 = Math.hypot(e1[0] - hand[0], e1[1] - hand[1]);
         near = d0 <= d1 ? e0 : e1; const dmin = Math.min(d0, d1); length = hi - lo;
         const far = d0 <= d1 ? e1 : e0, cut = far[0] < 3 || far[1] < 3 || far[0] > W - 4 || far[1] > H - 4; // 剣先側が画面の端にかかる = 見切れている
+        const radial = (Math.hypot(far[0] - hand[0], far[1] - hand[1]) - dmin) / Math.max(1, length); // 手元から外へ伸びている度合い(竹刀は約1。手元を囲むかたまりは小さい)
         const T = this.torso, Lp = this.lenPx, ref = Lp && this.lenHist.length > 30 ? Lp / 1.8 : T;
         if (ref) {
           const R = this.why || (this.why = { far: 0, short: 0, long: 0, thick: 0, ok: 0 });
@@ -250,9 +252,15 @@ export class SwingEngine {
           if (cut && length < ref * 0.35) { R.short++; continue; }             // 見切れていても、短すぎるものは道具にしない
           if (length > ref * 3.6) { R.long++; continue; }                      // 長すぎる
           if (n / Math.max(1, length) > ref * 0.3) { R.thick++; continue; }    // 太すぎる(ぶれた道具の扇は通す幅)
+          // 手元を囲むかたまり(2026-12-14 kensoku-20261214-0916.mp4): 振りかぶりの頂点で、暖かい照明の肌・袖が木の色に入り、腕のかたまりが手元を囲む。
+          // 手元のすぐそばで点数が2倍になり、本物の竹刀(頂点では骨格の手元が遅れ、手元から少し離れて見える)に勝って、高さの読みが約120度と約195度を行き来していた(偽の振り下ろし・打つ瞬間の取り違え)。
+          // 竹刀は手元から外へ伸びる((遠い端までの距離 − 近い端までの距離) ÷ 長さ が約1)。腕のかたまりは0.53〜0.56、竹刀は0.97〜1.0だった。
+          // 手元がすぐそば・竹刀より短い・外へ伸びていない、の3つがそろうときだけ外す(遅れた手元の横から見た本物の竹刀を外さないため。14コマの動画では、どれか1つでは本物を落とした)
+          if (this.wrapOn && dmin < ref * 0.3 && length < ref * 1.1 && radial < 0.65) { R.wrap = (R.wrap || 0) + 1; continue; }
           R.ok++;
         }
-        score = length * Math.sqrt(n) * (dmin < (ref || W) * 0.3 ? 2 : 1);
+        // 手元のすぐそばなら点数2倍。ただし手元から外へ伸びているかたまりだけ(2026-12-14: 手元を囲む腕のかたまりに2倍が付き、竹刀に勝っていた)
+        score = length * Math.sqrt(n) * (dmin < (ref || W) * 0.3 && (!this.wrapOn || radial >= 0.75) ? 2 : 1);
       }
       if (score > bestScore) { bestScore = score; best = { n, mx, my, cxx, cyy, cxy, l1, pts, near, length }; }
     }

@@ -97,3 +97,14 @@ test('100本を超えても数え続ける(約100本で止まっていた不具�
   const { r, m } = check('long', many, { fps: 30 });
   assert.equal(m.missed.length, 0); assert.equal(m.extra.length, 0); assert.equal(r.downs.length, 110);
 });
+
+// 振りかぶりの頂点で、竹刀の色の腕が手元を囲み、竹刀は手元から少し離れて見える(実機 kensoku-20261214-0916.mp4 の取り違え。test/synth.mjs の arm)
+// 直す前(2026-12-14): 30コマで10本を20本と数え、速さが1.1〜1.7倍に出ていた
+test('振りかぶりの頂点で腕を竹刀と取り違えない(手元を囲むかたまり)', () => {
+  for (const fps of [30, 60]) {
+    const { r, m } = check('arm', TEN, { fps, arm: true });
+    assert.equal(m.missed.length, 0, `${fps}コマ: 数え落とし`); assert.equal(m.extra.length, 0, `${fps}コマ: 余計 ${m.extra.length}本`); assert.equal(r.downs.length, 10);
+    assert.ok(r.downs.every((s) => s.hitT != null), `${fps}コマ: 打つ瞬間が取れていない1本がある`);
+    for (const k of ratios(m, 12.5)) assert.ok(k > 0.8 && k < 1.10, `${fps}コマ: 速さの比 ${k.toFixed(3)}`);
+  }
+});
