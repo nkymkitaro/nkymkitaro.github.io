@@ -240,6 +240,7 @@
   <button class="flip" id="btnFlip" type="button" aria-label="カメラを切り替える"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><path d="M9.5 13.5a2.8 2.8 0 0 1 5 -1.2M14.5 15.5a2.8 2.8 0 0 1-5 1.2"/></svg><span id="flipTxt">インカメ</span></button>
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
+<script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261214c'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
@@ -270,7 +271,7 @@ function diagSave() {
   toast(`保存しました(${diag.rows.length}コマ)`);
 }
 let holdUntil = 0;
-let sessFps = [], sessRows = [], sessRej = {}, camInfo = {};
+let sessFps = [], sessRows = [], sessRej = {}, camInfo = {}, sessFr = 0, sessAi = 0, sessAiOk = 0; // sessAi: AIが答えたコマ(2026-12-14 選んだ見つけ方と、実際に動いたものを分けて出す)
 // 1秒ごとの重さ(2026-12-14 中山さん「結果をコピーするボタン」): どの処理に何msかかったかを足しておき、結果画面の「数字をコピー」で渡す。映像は含めない
 const perf = { eng: 0, engN: 0, rec: 0, recN: 0, draw: 0, drawN: 0, pose: 0, poseN: 0 };
 const timed = (k, fn) => function (...a) { const s0 = performance.now(); try { return fn.apply(this, a); } finally { perf[k] += performance.now() - s0; perf[k + 'N']++; } };
@@ -423,7 +424,7 @@ function aiDone(d) {
   const P = aiPend; aiPend = null; aiBusy = false; if (!P || d.busy) { if (P && P.bm) P.bm.close(); return; }
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight };
-  aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift();
+  aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++;
   eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
   const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
   if (lastT == null || P.t > lastT) { eng.process(bm, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; }
@@ -496,7 +497,7 @@ setInterval(() => {
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
   if (running && !isFile && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す)
     if (st.width) camInfo = st; sessFps.push(frames); const ms = (k) => perf[k + 'N'] ? +(perf[k] / perf[k + 'N']).toFixed(1) : 0;
-    sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
+    sessFr += frames; sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
   }
   for (const k in perf) perf[k] = 0;
   frames = 0;
@@ -580,7 +581,12 @@ function recDraw0() {
 function stopRec() { if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch (e) { /* そのまま */ } } }
 function showSave() {
   if (!recChunks.length || recDur < 3) return; // 3秒未満(準備のすぐあとに止めた)は出さない
-  const blob = new Blob(recChunks, { type: (recMime || 'video/webm').split(';')[0] });
+  const raw = new Blob(recChunks, { type: (recMime || 'video/webm').split(';')[0] });
+  // 2026-12-14 中山さん: スマホのChromeの録画は細切れのMP4で、Claudeなどに上げると最初の数秒しか再生されない → 保存の前に、ふつうのMP4に作り直す(中身はそのまま。失敗したら元のまま)
+  const fix = raw.type === 'video/mp4' && self.flattenMp4 ? self.flattenMp4(raw) : Promise.resolve(raw);
+  const mine = recChunks; fix.then((blob) => { if (recChunks === mine) showSave2(blob); }).catch(() => { if (recChunks === mine) showSave2(raw); });
+}
+function showSave2(blob) {
   if (recUrl) URL.revokeObjectURL(recUrl); recUrl = URL.createObjectURL(blob);
   $('btnSave').textContent = `録画を保存(${Math.floor(recDur / 60)}分${recDur % 60}秒・${blob.size < 1e6 ? '1MB未満' : Math.round(blob.size / 1e6) + 'MB'})`;
   recFile = new File([blob], recName(), { type: blob.type });
@@ -697,7 +703,7 @@ function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
-  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; sessFps = []; sessRows = []; sessRej = {}; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
+  if (prepPhase >= 2) { startRec(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
@@ -1005,7 +1011,7 @@ draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
-  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 ${$('detMode').value} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%) / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
