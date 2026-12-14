@@ -78,7 +78,12 @@ export class SwingEngine {
       const hh = Math.min(1, bh * 1.7), ww = Math.min(1, bh * 2.4 * videoH / videoW), cx = (bx0 + bx1) / 2;
       want = { x: Math.max(0, Math.min(1 - ww, cx - ww / 2)), y: Math.max(0, Math.min(1 - hh, by0 - bh * 0.6)), w: ww, h: hh };
     }
+    // 絞り込むのは、人が小さく写る骨格の結果が10回(約1秒)続いたときだけ(2026-12-14 kensoku-20261214-0848.mp4: 骨格が人を上半身だけの小さな箱(高さ0.25〜0.32、前後は0.59)で
+    // 1回だけ・3回続けて返したことがあり、そのたびに上半身のまわりに絞り込んで竹刀が範囲の外に出た。替えたあと3秒は戻せないので、2回で約8秒竹刀が見えず、約20本を数え落としていた。
+    // 遠くに立つ人なら1秒以上そのままなので、1秒待っても困らない)
+    this._roiWantN = want ? (this._roiWantN || 0) + 1 : 0;
     if (!want && !cur) return;
+    if (want && !cur && this._roiWantN < 10) return;
     if (this._roiT != null && t >= this._roiT && t - this._roiT < 3) return; // 替えるのは3秒に1回まで(替えるたびに背景と長さの学び直し)
     if (want && cur) {
       const mx = -cur.w * 0.05, my = -cur.h * 0.05, // 箱が範囲から少しはみ出すまでは替えない(腕を振って箱が少し動くたびに替えて、その直後の1本を数え損ねていた)

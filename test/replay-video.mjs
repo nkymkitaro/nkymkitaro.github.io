@@ -1,10 +1,11 @@
 // replay-video.mjs: 実機の動画を1コマずつ SwingEngine に流し、数えた1本ごとの時刻と速さを出す。正解のファイルがあれば答え合わせもする
 // 動かし方(リポジトリの一番上で。ffmpeg と ffprobe が要る。骨格のために一度だけ `npm install`):
-//   node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 3.22,3.25] [--lag 0.08]
+//   node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 3.22,3.25] [--lag 0.08] [--rows 1コマごと.json]
 // - 骨格は lab/models の MoveNet を onnxruntime-node で動かす。前処理・後処理・切り出しは pose-worker.js と lab/speedometer.html の maybePose と同じ。
 //   1秒10回、lag 秒遅れて届く(実機の流れと同じ)。onnxruntime-node がなければ骨格なしで動かす(結果は大きく変わる)
 // - 設定はページの「動画で試す」と同じ(道具=木の色、101.5cm、骨格オン、背景は少しずつ覚える)。ただし処理の遅れで飛ぶコマはない(全部のコマを流す)
 // - --debug: その時刻のコマで、エンジンが見ている絵(縮めた絵・道具の色の画素=水色・選んだ向き=赤・手元=青・かたまりの両端=黄)を test/out/ に PNG で書き出す
+// - --rows: 1コマごとの [時刻, 竹刀の向き(度。画面の座標), 扇を使った(1), 剣先の速さ, 手元(処理の座標)] を JSON に書き出す
 // 動画はどこにも送らない。結果は画面に出すだけ(--json で JSON)
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -15,7 +16,7 @@ const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); re
 const FILE = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--')));
 if (!FILE) { console.error('使い方: node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 秒,秒] [--lag 0.08] [--json]'); process.exit(2); }
 const LAG = parseFloat(opt('--lag') || '0.08'), POSE_DT = 0.1, DBG = (opt('--debug') || '').split(',').filter(Boolean).map(Number);
-const OUT = new URL('./out/', import.meta.url).pathname;
+const OUT = new URL('./out/', import.meta.url).pathname, ROWS = opt('--rows') ? [] : null;
 
 installFakeDom();
 const { SwingEngine } = await import('../lab/js/swing-engine.js');
@@ -73,6 +74,7 @@ for await (const chunk of ff.stdout) {
     while (poseQ.length && poseQ[0].at <= t) { const q = poseQ.shift(); if (q.r.kp) { eng.addPose(q.t, q.r.kp, PW, q.r.box, q.r.others); prevBox = q.r.box; } else prevBox = null; }
     const want = DBG.some((x) => Math.abs(x - t) < 0.017);
     eng.process(video, t, { keepDebug: want }); if (want && eng.debug) writeDebug(eng, t);
+    if (ROWS) { const sm = eng.samples[eng.samples.length - 1]; ROWS.push([+t.toFixed(3), sm && sm.t === t && sm.ang != null ? +(sm.ang * 180 / Math.PI).toFixed(1) : null, sm && sm.t === t && sm.fan ? 1 : 0, +eng.speed.toFixed(2), eng.lastHand ? eng.lastHand.map((v) => +v.toFixed(1)) : null]); }
     if (sess && t - lastPose >= POSE_DT && !poseQ.length) { // 骨格は1秒10回。前の結果がまだなら送らない(ページと同じ)
       lastPose = t; const pc = new FakeCanvas(PW, PH); pc.getContext().drawImage(video, 0, 0, PW, PH);
       let crop = null;
@@ -93,6 +95,7 @@ if (truthFile) { // 打つ瞬間の時刻で組にする(0.2秒以内)
   report = { truth: truth.length, hit: used.size, missed: truth.filter((_, j) => !used.has(j)).map((g) => g.t), extra: extra.map((s) => s.t) };
 }
 const result = { file: FILE.split('/').pop(), frames: fi, pose: !!sess, front: eng.front(), count: list.length, swings: list, report, why: eng.why, rejected: rej };
+if (ROWS) writeFileSync(opt('--rows'), JSON.stringify(ROWS));
 if (args.includes('--json')) console.log(JSON.stringify(result, null, 1));
 else {
   console.log(`${result.file}: ${fi}コマ、骨格${sess ? 'あり' : 'なし'}、数えた本数 ${list.length}`);
