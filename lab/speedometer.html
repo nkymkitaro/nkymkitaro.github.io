@@ -241,7 +241,7 @@
   <button class="go" id="btnCam" type="button">はじめる</button>
 </footer>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261214d'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261214c'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
@@ -437,7 +437,7 @@ function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経�
 }
 // ---- 1コマごと ----
 function onFrame(now, md) {
-  const t = md.mediaTime, t0 = performance.now();
+  const t = md.mediaTime, t0 = performance.now(); recDraw();
   if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
@@ -496,8 +496,7 @@ setInterval(() => {
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
   if (running && !isFile && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す)
     if (st.width) camInfo = st; sessFps.push(frames); const ms = (k) => perf[k + 'N'] ? +(perf[k] / perf[k + 'N']).toFixed(1) : 0;
-    const dr = eng.tDrawN ? +(eng.tDraw / eng.tDrawN).toFixed(1) : 0; eng.tDraw = 0; eng.tDrawN = 0;
-    sessRows.push([frames, camFps, ms('eng'), dr, ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
+    sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
   }
   for (const k in perf) perf[k] = 0;
   frames = 0;
@@ -550,12 +549,7 @@ function recStream() {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh || !HTMLCanvasElement.prototype.captureStream) return null;
     const sc = Math.min(1, 960 / Math.max(vw, vh)), cv = document.createElement('canvas'); // 960まで(1280の約半分の画素。描き直しを軽く)
     cv.width = Math.round(vw * sc / 2) * 2; cv.height = Math.round(vh * sc / 2) * 2;
-    recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw();
-    // 2026-12-14: 竹刀の処理と同じ流れで描いていたため、録画が1秒14コマに落ち、同じ時刻のコマが重なって、再生が6秒で止まる動画になった。
-    // 録画は、カメラのコマごとに別の流れで描き、描いたときだけ1コマ送る(captureStream(0)+requestFrame)。同じ時刻に2コマ送らない
-    cv.__st = cv.captureStream(0); const tr = cv.__st.getVideoTracks()[0]; let lastReq = 0;
-    const loop = () => { if (recCv !== cv) return; recDraw(); const n = performance.now(); if (n - lastReq > 8 && tr.requestFrame) { tr.requestFrame(); lastReq = n; } v.requestVideoFrameCallback(loop); };
-    v.requestVideoFrameCallback(loop); return cv.__st;
+    recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw(); cv.__st = cv.captureStream(30); return cv.__st;
   } catch (e) { recCv = null; return null; }
 }
 function recBox(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -1007,15 +1001,14 @@ function saveDowns() {
   writeLog(a); showLogInfo();
 }
 setInterval(saveDowns, 1000);
-if (new URLSearchParams(location.search).get('scale') === 'cpu') eng.gpuScale = false;
 draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
   return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 ${$('detMode').value} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
-    `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)}(うち映像の読み出し ${avg(3)}) 録画 ${avg(4)} 画面 ${avg(5)} 骨格送り ${avg(6)} | 骨格 ${avg(7)}回/秒 遅れ${avg(8)}ms | 縮め方 ${eng.gpuScale ? 'GPU' : 'CPU'}`,
-    `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,読み出しms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
+    `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
+    `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
 }
 document.addEventListener('click', async (e) => {
   if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();
