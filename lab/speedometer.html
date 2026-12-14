@@ -390,12 +390,23 @@ function begin() {
 // 1コマごとに、人のまわりを切り出して竹刀の2点(手元側の端・剣先)を出し、その向きを速さの計算に使う(eng.aiAng)。色で探すのは、モデルが自信のないコマだけ。
 // 切り出す場所: モデルが前のコマで竹刀を見つけていれば、その手元を中心に追いかける。見失ったら骨格から決め直す(骨格は1秒数回しか来ないので、追いかけが主)
 // モデルの計算は別の処理(sword-worker)で。計算中に来たコマは飛ばす(Pixel 9a で1回約18ミリ秒なので、30コマなら毎コマ間に合う)
-let swW = null, swReady = false, aiBusy = false, lastAi = null, aiSide = 0, aiOkHist = [];
+// 2026-12-15: 計算役(worker)を2つにして、交互に渡す。1つだと、遅い端末(Android 10)で処理がカメラの半分(約14コマ/秒)に落ちていた。
+// 答えは渡した順に使う(後に渡したコマの答えが先に返っても、前のコマを待つ)。?aiw=1 で1つに戻せる(比べる用)
+const AI_W = (() => { const q = parseInt(new URLSearchParams(location.search).get('aiw'), 10); return q >= 1 && q <= 3 ? q : ((navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1); })();
+let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = []; // aiQ: AI に渡したコマ(渡した順)
 const AI_CONF = 0.3;
-const aiOn = () => $('detMode').value === 'ai' && swReady && !!swW;
+const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
-  if (swW) return; try { swW = new Worker('./js/sword-worker.js?v=20261213a'); } catch (e) { swW = null; return; }
-  swW.onmessage = (ev) => { const d = ev.data; if (d.ready) { swReady = true; return; } if (d.error) { swW = null; toast('AIの読み込みに失敗しました'); return; } aiDone(d); };
+  if (swWs.length) return;
+  for (let i = 0; i < AI_W; i++) {
+    let w; try { w = new Worker('./js/sword-worker.js?v=20261213a'); } catch (e) { break; }
+    const W = { w, ready: false, busy: false, dead: false }; swWs.push(W);
+    w.onmessage = (ev) => {
+      const d = ev.data; if (d.ready) { W.ready = true; return; }
+      if (d.error) { W.ready = false; W.dead = true; W.busy = false; if (swWs.every((x) => x.dead)) toast('AIの読み込みに失敗しました'); return; }
+      W.busy = false; aiDone(d);
+    };
+  }
 }
 function aiCropFromPose() { // 骨格から切り出し: 手首の中点を中心に、一辺 = 胴の長さ×6(学習と同じ決め方)
   if (!annoKp || performance.now() - annoKp.at > 1500) return null;
@@ -411,17 +422,20 @@ function aiCrop() {
   return fromPose;
 }
 function aiFrame(t, t0, md) {
-  if (aiBusy) return; // 計算中: このコマは飛ばす
+  const now = performance.now();
+  if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.busy = false; aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
+  const W = swWs.find((x) => x.ready && !x.busy); if (!W) return; // 全部計算中: このコマは飛ばす
   const crop = aiCrop();
-  if (!crop) { eng.aiAng = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり
-  aiBusy = true;
-  createImageBitmap(v).then((bm) => { aiPend = { t, t0, md, bm }; return createImageBitmap(bm); })
-    .then((bm2) => swW.postMessage({ bm: bm2, crop, t }, [bm2]))
-    .catch(() => { aiBusy = false; if (aiPend && aiPend.bm) aiPend.bm.close(); aiPend = null; });
+  if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
+  W.busy = true; const P = { t, t0, md, bm: null, d: null, W, at: now }; aiQ.push(P);
+  createImageBitmap(v).then((bm) => { P.bm = bm; return createImageBitmap(bm); })
+    .then((bm2) => W.w.postMessage({ bm: bm2, crop, t }, [bm2]))
+    .catch(() => { W.busy = false; P.d = { busy: true }; aiFlush(); });
 }
-let aiPend = null;
-function aiDone(d) {
-  const P = aiPend; aiPend = null; aiBusy = false; if (!P || d.busy) { if (P && P.bm) P.bm.close(); return; }
+function aiDone(d) { const P = aiQ.find((q) => q.t === d.t && !q.d); if (!P) return; P.d = d; aiFlush(); }
+function aiFlush() { while (aiQ.length && aiQ[0].d) aiUse(aiQ.shift()); } // 渡した順に使う
+function aiUse(P) {
+  const d = P.d; if (d.busy || !P.bm) { if (P.bm) P.bm.close(); return; }
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight };
   aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++;
@@ -718,7 +732,7 @@ function prepTick(st, vis) {
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
   faceHist.push(!!(eng.bodyInfo && eng.bodyInfo.face)); if (faceHist.length > 3) faceHist.shift();
   // 2026-12-12 中山さん「スタンバイOKになっていないのにOKと言う」: 竹刀は色が見えるだけでなく、長さが測れていること(手元から伸びる細長いもの)を条件にする。明るさも見る
-  const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: $('detMode').value === 'ai' && swReady ? aiOkHist.length >= 10 && aiOkHist.filter(Boolean).length >= aiOkHist.length * 0.5 : vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
+  const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: $('detMode').value === 'ai' && swWs.some((W) => W.ready) ? aiOkHist.length >= 10 && aiOkHist.filter(Boolean).length >= aiOkHist.length * 0.5 : vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
   // 重いスマホ(骨格が1秒5回未満・カメラが25コマ未満)は、止めずに1回だけ正直に伝える
   slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
   if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); toast('このスマホでは、数え落としが出ることがあります'); }
@@ -1011,7 +1025,7 @@ draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
-  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%) / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
