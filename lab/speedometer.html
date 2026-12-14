@@ -214,7 +214,7 @@
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
     <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
-    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="slow">いつもの(少しずつ覚える)</option><option value="learn">先に覚える(はじめに画面の外へ)</option><option value="ai">AI(試作)</option></select></label>
+    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option><option value="ai">AI</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
@@ -494,7 +494,7 @@ setInterval(() => {
   const stt = eng.takeStats();
   if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
-  if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→いつもの' : '覚えた') : 'いつもの'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
+  if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→測りながら覚える' : '覚えた') : '測りながら覚える'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'}`;
   if (running && !isFile && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す)
     if (st.width) camInfo = st; sessFps.push(frames); const ms = (k) => perf[k + 'N'] ? +(perf[k] / perf[k + 'N']).toFixed(1) : 0;
     sessFr += frames; sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
