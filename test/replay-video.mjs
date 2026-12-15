@@ -27,7 +27,7 @@ const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); re
 const FILE = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--')));
 if (!FILE) { console.error('使い方: node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 秒,秒] [--lag 0.08] [--json]'); process.exit(2); }
 const LAG = parseFloat(opt('--lag') || '0.08'), POSE_DT = 1 / parseFloat(opt('--pose-hz') || '10'), EVERY = parseInt(opt('--every') || '1', 10), AI = args.includes('--ai'), AI_EVERY = parseInt(opt('--ai-every') || '1', 10), AI_CONF = parseFloat(opt('--ai-conf') || '0.3'), AI_ORIENT = args.includes('--ai-orient'), DBG = (opt('--debug') || '').split(',').filter(Boolean).map(Number);
-const STEADY = process.argv.includes('--crop-steady');
+const STEADY = process.argv.includes('--crop-steady'), CSW = process.argv.includes('--crop-sword'), swLens = [];
 const OUT = new URL('./out/', import.meta.url).pathname, ROWS = opt('--rows') ? [] : null;
 
 installFakeDom();
@@ -95,6 +95,10 @@ function aiCrop(t) {
     }
   }
   if (fromPose) aiSide = aiSide ? aiSide * 0.8 + fromPose[2] * 0.2 : fromPose[2];
+  if (CSW && aiSide) { // 竹刀の長さ(最近2秒の自信のある答えの中央値)から一辺を決め直す。縮めるだけ(骨格の一辺の 0.65〜1 倍)
+    while (swLens.length && t - swLens[0][0] > 2) swLens.shift();
+    if (swLens.length >= 5) { const L = swLens.map((q) => q[1]).sort((a, b) => a - b)[swLens.length >> 1]; aiSide = Math.min(aiSide, Math.max(L / 0.36, aiSide * 0.65)); }
+  }
   if (lastAi && lastAi.ok && t - lastAi.at < 0.4 && aiSide) { const g = lastAi.grip; return [g[0] - aiSide / 2, g[1] - aiSide / 2, aiSide]; }
   if (fromPose && aiSide && STEADY) { const cx = fromPose[0] + fromPose[2] / 2, cy = fromPose[1] + fromPose[2] / 2; return [cx - aiSide / 2, cy - aiSide / 2, aiSide]; } // 骨格から決め直すときも、大きさはならした値(1コマの骨格の乱れで切り出しが急に小さくなり、腕を竹刀と取り違えていた。2026-12-15)
   return fromPose;
@@ -117,7 +121,7 @@ for await (const chunk of ff.stdout) {
     if ((fi - 1) % EVERY) continue; // 処理が追いつかずに飛ぶコマ(--every)
     if (AI) { // ページの aiFrame・aiDone と同じ。切り出せないときは色で探す
       const crop = (fi - 1) % (EVERY * AI_EVERY) ? null : aiCrop(t); eng.aiAng = null; aiRow = null;
-      if (crop) { const d = await sword(video, crop), ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8; lastAi = { grip: d.grip, ok, at: t }; aiRow = [crop.map((x) => Math.round(x)), d.grip.map((x) => +x.toFixed(1)), d.tip.map((x) => +x.toFixed(1)), d.conf.map((x) => +x.toFixed(3))]; aiN++; if (ok) aiOkN++; let g = d.grip, tp = d.tip;
+      if (crop) { const d = await sword(video, crop), ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8; lastAi = { grip: d.grip, ok, at: t }; if (ok && d.conf[0] > 0.5 && d.conf[1] > 0.5) swLens.push([t, Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1])]); aiRow = [crop.map((x) => Math.round(x)), d.grip.map((x) => +x.toFixed(1)), d.tip.map((x) => +x.toFixed(1)), d.conf.map((x) => +x.toFixed(3))]; aiN++; if (ok) aiOkN++; let g = d.grip, tp = d.tip;
         if (ok && AI_ORIENT && annoKp) { // 骨格の手首に近い端を手元にする(手元と剣先の入れ替わりを直す)
           const sx = VW / PW, sy = VH / PH, w = [9, 10].map((j) => annoKp.kp[j]).filter((q) => q && q[2] > 0.2).map((q) => [q[0] * sx, q[1] * sy]);
           if (w.length) { const h = [w.reduce((m, q) => m + q[0], 0) / w.length, w.reduce((m, q) => m + q[1], 0) / w.length]; if (Math.hypot(tp[0] - h[0], tp[1] - h[1]) < Math.hypot(g[0] - h[0], g[1] - h[1])) { [g, tp] = [tp, g]; aiSwapN++; } }
