@@ -87,6 +87,11 @@
   .tabs button.on::before { background: var(--ink); }
   .tabs button.on::after { background: var(--shade); transform: skewX(var(--skew)) translate(4px, 4px); z-index: -2; }
   .tools { margin-top: 16px; }
+  .hdate { position: relative; display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px; border-bottom: 2px solid var(--ink); font-weight: 900; font-size: .95rem; color: var(--ink); cursor: pointer; } .hdate.on { background: var(--ink); color: #fff; }
+  .hdate input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  tr.tap { cursor: pointer; } tr.tap .go { color: var(--soft); }
+  .hl { list-style: none; margin: 0; padding: 0; } .hl li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); font-weight: 800; }
+  .hl .k { font-size: .85rem; color: var(--soft); font-weight: 500; margin-left: 6px; }
   #chart { display: block; width: 100%; height: auto; margin-top: 8px; }
   .legend { display: flex; gap: 14px; font-size: .85rem; font-weight: 800; color: var(--soft); margin-top: 4px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; }
@@ -102,7 +107,7 @@
   /* 目標を決める板(下から) */
   .ov { position: fixed; inset: 0; background: rgba(12,22,54,.45); display: none; z-index: 10; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 560px; margin: 0 auto; background: #fff; border-top: 4px solid var(--ink); padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); transform: translateY(105%); visibility: hidden; transition: transform .25s, visibility 0s .25s; box-shadow: 0 -8px 30px rgba(12,22,54,.2); }
-  body.sheet-on .ov, body.hsheet-on .ov { display: block; } body.sheet-on #sheet, body.hsheet-on #hsheet { transform: none; visibility: visible; transition: transform .25s; }
+  body.sheet-on .ov, body.hsheet-on .ov, body.dsheet-on .ov { display: block; } body.sheet-on #sheet, body.hsheet-on #hsheet, body.dsheet-on #dsheet { transform: none; visibility: visible; transition: transform .25s; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--rule); }
   .chips button { min-height: 44px; min-width: 64px; border-radius: 22px; border: 2px solid var(--ink); background: #fff; font-weight: 900; font-size: .95rem; cursor: pointer; }
   .chips button.on { background: var(--ink); color: #fff; }
@@ -166,7 +171,7 @@
 <!-- 手で記録する(撮らずに振った日の本数。速さは入れない) -->
 <div class="sheet" id="hsheet" role="dialog" aria-modal="true" aria-labelledby="hTtl">
   <h3 id="hTtl">記録する</h3>
-  <div class="tabs" role="tablist" aria-label="日付"><button type="button" role="tab" data-hd="0" class="on" aria-selected="true">今日</button><button type="button" role="tab" data-hd="1" aria-selected="false">昨日</button></div>
+  <div class="tabs" role="tablist" aria-label="日付"><button type="button" role="tab" data-hd="0" class="on" aria-selected="true">今日</button><button type="button" role="tab" data-hd="1" aria-selected="false">昨日</button><button type="button" role="tab" data-hd="2" aria-selected="false">おととい</button><label class="hdate" id="hDateL"><span id="hDateT">日付を選ぶ</span><input id="hDate" type="date" aria-label="日付を選ぶ"></label></div>
   <div class="stp" style="margin-top:8px">
     <span class="lb">振った本数</span>
     <span class="ctl"><button class="ib" type="button" data-hn="-1" aria-label="1本へらす">−</button><label class="val hin"><input id="hN" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="振った本数(数字を打てます)">本</label><button class="ib" type="button" data-hn="1" aria-label="1本ふやす">＋</button></span>
@@ -178,10 +183,17 @@
     <button class="btn main" id="hOk" type="button">記録する</button>
   </div>
 </div>
+<!-- その日の手入力と直し(押して消す。2026-12-15) -->
+<div class="sheet" id="dsheet" role="dialog" aria-modal="true" aria-labelledby="dTtl">
+  <h3 id="dTtl"></h3>
+  <ul class="hl" id="dList"></ul>
+  <p class="note" style="margin:8px 0 0">撮った1本ごとの記録(速さ)は消えません。ここで消せるのは、手で入れた本数と直しだけです。</p>
+  <div class="btns" style="margin-top:12px; justify-content:flex-end"><button class="btn sm" id="dClose" type="button">閉じる</button></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button type="button" id="toastUndo">取り消す</button></div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js';
+import * as K from './js/kensoku-log.js?v=20261215e';
 
 const $ = (id) => document.getElementById(id);
 // ?demo=1: 見本の記録で見た目を確かめる(端末の記録は読まず、書きもしない。中山さん 2026-11-23「モックページ作って」)
@@ -248,14 +260,17 @@ function render() {
     <svg id="chart" role="img" aria-label="平均と最高の推移"></svg>
     <div class="legend"><span><i style="background:none;border-top:3px solid var(--ink);height:0;width:16px;vertical-align:3px"></i>平均</span><span><i style="background:var(--red);border-radius:50%"></i>最高</span>${goal.avg ? '<span><i style="background:none;border-top:2px dashed var(--ink);height:0;vertical-align:3px"></i>目標の平均</span>' : ''}</div></section>`;
   // 日ごとの一覧
-  const all = Object.values(allDays).filter((s) => (tool ? s.tool === tool || s.hand : true)).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (a.old - b.old) || (a.hand ? 1 : 0) - (b.hand ? 1 : 0)));
+  // 1日1行(2026-12-15): 本数はその日のすべて(撮った分・手で入れた分・直し)。平均・最高は選んだ道具の撮った分。手で入れた日は、押すと中身(消せる)
+  const dset = [...new Set(Object.values(allDays).filter((s) => s.n !== 0).map((s) => s.d))].sort().reverse();
+  const all = dset.map((d) => { const s = list.find((x) => x.d === d); const o = !s && Object.values(allDays).find((x) => x.d === d && x.old && (!tool || x.tool === tool)); const hs = K.handOn(hand, d); return { d, n: K.countOn(allDays, d), s: s || o || null, shot: K.shotOn(days, d), typed: hs.filter((h) => !h.fix).reduce((m, h) => m + h.n, 0), fixed: hs.filter((h) => h.fix).reduce((m, h) => m + h.n, 0), hn: hs.length }; });
   const oldOnly = Object.values(allDays).some((s) => s.old);
-  h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${(showAll ? all : all.slice(0, 7)).map((s) => {
-    const dd = new Date(`${s.d}T12:00:00`); const wk = '日月火水木金土'[dd.getDay()];
-    const isPb = !s.old && s.best > 0 && s.best >= Math.max(...list.map((x) => x.best));
-    if (s.hand) return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})<span class="old">入力</span></td><td>${s.n}</td><td>—</td><td>—</td></tr>`;
-    return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${s.old ? '<span class="old">古い測り方</span>' : ''}</td><td>${s.n}</td><td>${(s.sum / s.n).toFixed(1)}</td><td class="${isPb ? 'pbv' : ''}">${s.best.toFixed(1)}</td></tr>`;
-  }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}</section>`;
+  const sgn = (x) => `${x > 0 ? '+' : ''}${x}`;
+  h += `<section class="sec"><h2><span class="lb">日ごと</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${(showAll ? all : all.slice(0, 7)).map((r) => {
+    const dd = new Date(`${r.d}T12:00:00`); const wk = '日月火水木金土'[dd.getDay()]; const s = r.s;
+    const isPb = s && !s.old && s.best > 0 && s.best >= Math.max(...list.map((x) => x.best));
+    const parts = []; if (r.shot && (r.typed || r.fixed)) parts.push(`撮影${r.shot}`); if (r.typed) parts.push(r.shot || r.fixed ? `手入力${r.typed}` : '手入力'); if (r.fixed) parts.push(`直し${sgn(r.fixed)}`); if (s && s.old) parts.push('古い測り方');
+    return `<tr${r.hn ? ` class="tap" data-day="${r.d}" tabindex="0" role="button"` : ''}><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${r.hn ? '<span class="go"> ›</span>' : ''}${parts.length ? `<span class="old">${parts.join('・')}</span>` : ''}</td><td>${r.n}</td><td>${s ? (s.sum / s.n).toFixed(1) : '—'}</td><td class="${isPb ? 'pbv' : ''}">${s ? s.best.toFixed(1) : '—'}</td></tr>`;
+  }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}${all.some((r) => r.hn) ? '<p class="note" style="margin:10px 0 0">手で入れた日・直した日は、押すと中身を見て消せます。</p>' : ''}</section>`;
 
   $('main').innerHTML = h;
   drawChart(span === 'day' ? K.lastDays(allDays, tool, today, 14) : K.lastWeeks(allDays, tool, today, 12));
@@ -264,6 +279,7 @@ function render() {
   $('btnGoal').onclick = openSheet;
   $('btnHand').onclick = openHand;
   if ($('btnAll')) $('btnAll').onclick = () => { showAll = !showAll; render(); };
+  $('main').querySelectorAll('tr[data-day]').forEach((tr) => { tr.onclick = () => openDay(tr.dataset.day); tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDay(tr.dataset.day); } }; });
 }
 
 // 線=平均、点=最高、点線=目標の平均。目盛りは記録のある範囲だけ(伸びが見えるように。0からにすると差が見えない)。振らなかった日は点を打たない
@@ -297,7 +313,7 @@ function openSheet() {
   document.body.classList.add('sheet-on'); showDraft();
 }
 const closeSheet = () => document.body.classList.remove('sheet-on');
-$('ov').onclick = () => { closeSheet(); closeHand(); };
+$('ov').onclick = () => { closeSheet(); closeHand(); closeDay(); };
 document.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => {
   const g = b.dataset.g; const d = Number(b.dataset.d);
   if (g === 'count') { const v = (draft.count || (d > 0 ? 90 : 0)) + d; draft.count = v >= 10 ? Math.min(2000, v) : null; }
@@ -308,9 +324,13 @@ $('gNone').onclick = () => { goal = { count: null, avg: null }; write(K.GOAL_KEY
 $('gOk').onclick = () => { goal = { ...draft }; write(K.GOAL_KEY, goal); closeSheet(); render(); };
 
 // ---- 手で記録する ----
-let hDraft = { n: 100, back: 0 }; let lastHand = null; let toastT = 0;
-const showHand = () => { if (document.activeElement !== $('hN')) $('hN').value = String(hDraft.n); document.querySelectorAll('[data-hp]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hp) === hDraft.n)); document.querySelectorAll('[data-hd]').forEach((b) => { const on = Number(b.dataset.hd) === hDraft.back; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); };
-function openHand() { hDraft = { n: goal.count && goal.count <= 2000 ? goal.count : 100, back: 0 }; document.body.classList.add('hsheet-on'); showHand(); }
+// hDraft.back: 何日前(0〜2)。date: 「日付を選ぶ」で選んだ日(YYYY-MM-DD)
+let hDraft = { n: 100, back: 0, date: null }; let lastHand = null; let toastT = 0;
+const showHand = () => { if (document.activeElement !== $('hN')) $('hN').value = String(hDraft.n); document.querySelectorAll('[data-hp]').forEach((b) => b.classList.toggle('on', Number(b.dataset.hp) === hDraft.n)); document.querySelectorAll('[data-hd]').forEach((b) => { const on = !hDraft.date && Number(b.dataset.hd) === hDraft.back; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); $('hDateL').classList.toggle('on', !!hDraft.date); $('hDateT').textContent = hDraft.date ? mdw(hDraft.date) : '日付を選ぶ'; };
+const mdw = (d) => { const x = new Date(`${d}T12:00:00`); return `${x.getMonth() + 1}/${x.getDate()}(${'日月火水木金土'[x.getDay()]})`; };
+const hDay = () => { if (hDraft.date) return hDraft.date; const x = new Date(); x.setDate(x.getDate() - hDraft.back); return K.dayOf(x); };
+const hDayName = () => (hDraft.date ? mdw(hDraft.date) : ['今日', '昨日', 'おととい'][hDraft.back]);
+function openHand() { hDraft = { n: goal.count && goal.count <= 2000 ? goal.count : 100, back: 0, date: null }; const t = new Date(); $('hDate').max = K.dayOf(t); t.setFullYear(t.getFullYear() - 1); $('hDate').min = K.dayOf(t); $('hDate').value = ''; document.body.classList.add('hsheet-on'); showHand(); }
 const closeHand = () => document.body.classList.remove('hsheet-on');
 document.querySelectorAll('[data-hn]').forEach((b) => { b.onclick = () => { hDraft.n = Math.max(1, Math.min(2000, hDraft.n + Number(b.dataset.hn))); showHand(); }; });
 // 本数は数字を打って入れる(2026-12-14 中山さん「10本単位はなぜ？」)。−＋は1本ずつの微調整、よく使う数はチップで
@@ -319,16 +339,28 @@ $('hN').addEventListener('input', () => { const d = $('hN').value.replace(/[^0-9
 $('hN').addEventListener('blur', () => { $('hN').value = String(hDraft.n); });
 $('hN').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('hN').blur(); });
 document.querySelectorAll('[data-hp]').forEach((b) => { b.onclick = () => { hDraft.n = Number(b.dataset.hp); showHand(); }; });
-document.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { hDraft.back = Number(b.dataset.hd); showHand(); }; });
+document.querySelectorAll('[data-hd]').forEach((b) => { b.onclick = () => { hDraft.back = Number(b.dataset.hd); hDraft.date = null; showHand(); }; });
+$('hDate').addEventListener('change', () => { const d = $('hDate').value; const today = K.dayOf(Date.now()); if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today) { const back = [0, 1, 2].find((i) => { const x = new Date(); x.setDate(x.getDate() - i); return K.dayOf(x) === d; }); if (back != null) { hDraft.back = back; hDraft.date = null; } else hDraft.date = d; } showHand(); });
 $('hCancel').onclick = closeHand;
 $('hOk').onclick = () => {
-  const x = new Date(); x.setDate(x.getDate() - hDraft.back);
-  lastHand = { id: `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), d: K.dayOf(x), n: hDraft.n };
+  lastHand = { id: `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), d: hDay(), n: hDraft.n };
   hand = hand.concat([lastHand]); write(K.HAND_KEY, hand); closeHand(); render();
-  $('toastT').textContent = `${hDraft.back ? '昨日' : '今日'}の${hDraft.n}本を記録しました`; $('toast').classList.add('on');
+  $('toastT').textContent = `${hDayName()}の${hDraft.n}本を記録しました`; $('toast').classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 6000);
 };
 $('toastUndo').onclick = () => { if (lastHand) { hand = hand.filter((h) => h.id !== lastHand.id); write(K.HAND_KEY, hand); lastHand = null; render(); } $('toast').classList.remove('on'); };
+
+// ---- その日の手入力と直し(押して消す) ----
+let dayOpen = null;
+function openDay(d) {
+  dayOpen = d; const hs = K.handOn(hand, d); if (!hs.length) { closeDay(); return; }
+  $('dTtl').textContent = `${mdw(d)}の手入力と直し`;
+  $('dList').innerHTML = hs.map((h) => { const t = new Date(h.at); return `<li><span>${h.fix ? `直し ${h.n > 0 ? '+' : ''}${h.n}本` : `手入力 ${h.n}本`}<span class="k">${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に入れた</span></span><button class="btn sm" type="button" data-del="${esc(h.id)}">消す</button></li>`; }).join('');
+  $('dList').querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { hand = hand.filter((h) => h.id !== b.dataset.del); write(K.HAND_KEY, hand); render(); openDay(dayOpen); }; });
+  document.body.classList.add('dsheet-on');
+}
+const closeDay = () => { document.body.classList.remove('dsheet-on'); dayOpen = null; };
+$('dClose').onclick = closeDay;
 
 // ---- バックアップ ----
 const msg = (t) => { $('msg').textContent = t; };
