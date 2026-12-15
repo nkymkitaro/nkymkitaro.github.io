@@ -49,17 +49,22 @@ export function tools(days) {
   return Object.keys(c).sort((a, b) => c[b] - c[a]);
 }
 // 手で入れた本数を、日ごとのまとめに足す(本数だけ。平均・最高・自己ベストには入れない)。保存はしない(元は HAND_KEY)
+// h.fix: 撮った本数の直し(AI の数えまちがいを本人が直した分。−もある。2026-12-15)。日の本数は、撮った本数 + 手で入れた本数 + 直し
 export function withHand(days, hand) {
   const out = { ...days };
-  for (const h of hand || []) { if (!(h && h.n > 0 && h.d)) continue; const k = `${h.d}|${HAND_TOOL}|hand`; const s = out[k] || (out[k] = { d: h.d, tool: HAND_TOOL, hand: true, old: false, n: 0, sum: 0, best: 0 }); s.n += h.n; }
+  for (const h of hand || []) { if (!(h && h.d && Number.isFinite(h.n) && h.n !== 0 && (h.n > 0 || h.fix))) continue; const k = `${h.d}|${HAND_TOOL}|hand`; const s = out[k] || (out[k] = { d: h.d, tool: HAND_TOOL, hand: true, old: false, n: 0, sum: 0, best: 0, typed: 0, fixed: 0 }); s.n += h.n; if (h.fix) s.fixed += h.n; else s.typed += h.n; }
   return out;
 }
+// その日の、撮った本数(道具・測り方すべて)
+export function shotOn(days, d) { return Object.values(days).reduce((n, s) => n + (s.d === d && !s.hand ? s.n : 0), 0); }
+// その日の、手で入れた記録と直し(新しい順)
+export const handOn = (hand, d) => (hand || []).filter((h) => h && h.d === d && h.n !== 0).sort((a, b) => (a.at < b.at ? 1 : -1));
 // その日の、すべての道具・測り方を合わせた本数(手で入れた分も)
-export function countOn(days, d) { return Object.values(days).reduce((n, s) => n + (s.d === d ? s.n : 0), 0); }
+export function countOn(days, d) { return Math.max(0, Object.values(days).reduce((n, s) => n + (s.d === d ? s.n : 0), 0)); }
 
 // 続けた日数: 今日(まだ振っていなければ昨日)から、1本以上振った日が続いた数
 export function streak(days, today) {
-  const on = new Set(Object.values(days).filter((s) => s.n > 0).map((s) => s.d));
+  const on = new Set(Object.values(days).filter((s) => s.n > 0 && countOn(days, s.d) > 0).map((s) => s.d));
   const t = new Date(`${today}T12:00:00`);
   if (!on.has(today)) t.setDate(t.getDate() - 1);
   let n = 0;

@@ -181,6 +181,9 @@
   .sumg .r b { color: #ff5a52; }
   .sumpb { display: inline-block; margin-top: 10px; background: var(--red); font-weight: 900; padding: 4px 18px 4px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
   .sum p { margin: 10px 0 0; font-size: .9rem; color: var(--soft); }
+  .sumlog p { margin: 12px 0 0; color: #fff; } .sumlog b { font-size: 1.1rem; }
+  .sumfix { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .sumfix .v { min-width: 4.2em; text-align: center; font-weight: 900; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+  .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
   .sumlink { display: inline-flex; align-items: center; min-height: 48px; margin-top: 4px; color: #fff; font-weight: 900; text-decoration: none; }
   .wip { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); padding: 3px 12px; border-radius: 999px; background: rgba(7,13,34,.62); color: rgba(255,255,255,.92); font-size: .72rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; pointer-events: none; } .stage:has(#prep[style*="block"]) .wip, .stage:has(#prep[style*="flex"]) .wip { opacity: 0; } /* 準備の案内の間だけ隠す(一言と重なる) */ @media (orientation: landscape) { .wip { top: auto; bottom: 8px; left: 10px; transform: none; } } /* 開発中の小さな札(静かに。2026-12-09 中山さん「ただいま開発中！ときどきズレます」) */
   .wip .ver { display: block; text-align: center; font-size: .62rem; font-weight: 500; opacity: .75; } /* 最終更新日と版(2026-12-15 中山さん) */
@@ -215,7 +218,7 @@
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
     <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
-    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option><option value="ai">AI</option></select></label>
+    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
@@ -244,9 +247,9 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261215d'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js';
+import { wireBack } from './js/kensoku-log.js?v=20261215e';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261215d';
+const PAGE_VER = '20261215e';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -334,6 +337,7 @@ async function maybePose(t) {
 // ---- 入力 ----
 let stopped = false;
 function stopAll() { // とめる: カメラを閉じ、計測を止める(記録はそのまま)
+  try { saveDowns(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
   $('cnt').style.display = 'none'; $('rej').style.display = 'none'; cntLast = 0;
   stopRec(); keepAwake(false); stopped = true; running = false;
   if (v.srcObject) { v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; }
@@ -385,7 +389,7 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; startPrep(); keepAwake(true); eng.reset(); needle = 0; display = 0; logged = new Set(); spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  $('help').style.display = 'none'; startPrep(); keepAwake(true); eng.reset(); needle = 0; display = 0; logged = new Set(); fixId = null; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
   if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
   applyBody();
 }
@@ -536,7 +540,7 @@ function fpsLine() {
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const a = trimMean(D.map(val)), b = D.reduce((m, x) => Math.max(m, pkOf(x)), 0), n = D.length;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}${logged.size ? `<div class="sumlog" id="sumLog"><p>すぶろぐに <b>${logged.size}本</b> 残しました。数えまちがいがあれば、直せます。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を直す</button></div>` : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1025,7 +1029,7 @@ function saveDowns() {
   // 振り下ろしと分かったものだけ(向きの判定が後で変わることがあるので、表示のたびに見直して足す)
   if (isFile) return; const D = downs(), add = D.filter((s) => !logged.has(s)); if (!add.length) return;
   const a = readLog(), tool = $('tool').selectedOptions[0].textContent;
-  for (const s of add) { logged.add(s); a.push({ at: new Date().toISOString(), tool, tip: +s.v.toFixed(2), pk: +(s.pv ?? s.pre ?? s.v).toFixed(2), mono: +(s.mono || 0).toFixed(2), hand: +(s.hand || 0).toFixed(2), m: 'hit60' }); } // m: 測り方(打つ瞬間=前60度)。3次の曲線を入れたら 'hit60c' にする。変えたら値を新しくする(記録の画面 lab/kensoku-record.html が見る)
+  for (const s of add) { logged.add(s); a.push({ at: new Date().toISOString(), tool, tip: +s.v.toFixed(2), pk: +(s.pv ?? s.pre ?? s.v).toFixed(2), mono: +(s.mono || 0).toFixed(2), hand: +(s.hand || 0).toFixed(2), m: 'hit60', det: aiOn() ? `ai-${AI_MODEL}` : 'color' }); } // det: 竹刀の見つけ方(ai-v3 など / color)。数えの確かさを後で分けて見るため(2026-12-15) // m: 測り方(打つ瞬間=前60度)。3次の曲線を入れたら 'hit60c' にする。変えたら値を新しくする(記録の画面 lab/kensoku-record.html が見る)
   writeLog(a); showLogInfo();
 }
 setInterval(saveDowns, 1000);
@@ -1038,6 +1042,22 @@ function diagText() {
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
 }
+// ---- 本数を直す(2026-12-15): AI の数えまちがいを、とめたあとに本人が直す。直した差(+/−)を、すぶろぐの手入力の記録に「直し」として残す ----
+// 撮った1本ごとの記録(速さ)はそのまま。日の本数だけが変わる(lab/js/kensoku-log.js の withHand)
+const HAND_KEY = 'mitori.kensoku.hand';
+let fixN = 0, fixId = null;
+function fixBox() { const el = $('sumLog'); if (!el) return; el.innerHTML = `<p>実際に振った本数</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">直す</button></div>`; }
+document.addEventListener('click', (e) => {
+  const t = e.target && e.target.closest ? e.target.closest('#btnFixOpen,[data-fx],#btnFixOk') : null; if (!t) return;
+  if (t.id === 'btnFixOpen') { if (!fixId) fixN = logged.size; fixBox(); return; }
+  if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); fixBox(); return; }
+  const d = fixN - logged.size; let hand = []; try { hand = JSON.parse(localStorage.getItem(HAND_KEY) || '[]'); } catch (x) { hand = []; }
+  hand = hand.filter((h) => h.id !== fixId); // 同じ回で直し直したときは、前の直しを置きかえる
+  const n0 = new Date(); const day = `${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}-${String(n0.getDate()).padStart(2, '0')}`;
+  if (d !== 0) { fixId = `f${Date.now().toString(36)}`; hand.push({ id: fixId, at: n0.toISOString(), d: day, n: d, fix: true }); } else fixId = null;
+  try { localStorage.setItem(HAND_KEY, JSON.stringify(hand)); } catch (x) { toast('直せませんでした'); return; }
+  const el = $('sumLog'); if (el) el.innerHTML = `<p>すぶろぐの本数を <b>${fixN}本</b> にしました${d ? `(${d > 0 ? '+' : ''}${d}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">もう一度直す</button>`;
+});
 document.addEventListener('click', async (e) => {
   if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();
   try { await navigator.clipboard.writeText(txt); toast('コピーしました。チャットに貼ってください'); return; } catch (x) { /* 下へ */ }
