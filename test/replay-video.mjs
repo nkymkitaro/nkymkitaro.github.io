@@ -11,6 +11,7 @@
 // - --ai-only: AI が竹刀を見つけないコマでは、色で探した向きを使わない(エンジンの aiOnly。色をやめた場合の試し)
 // - --ai-conf: AI の答えを使う自信のしきい値(ページは0.3)
 // - --ai-orient: 骨格の手首に近い端を手元にする(AI の手元と剣先の入れ替わりを直す案の試し)
+// - --ai-model: 竹刀のモデルのファイルを替える(学習し直したモデルの試し。省略で lab/models/swordnet_v1.onnx)
 // - --ai-guard: AI の向きの飛び・手元と剣先の取り違えを除く(エンジンの aiGuard。試し)
 // - --every N: N コマに1コマだけ処理する(端末の処理が追いつかないときの再現。診断の「処理 ○コマ/秒」がカメラの半分なら 2)。--pose-hz: 骨格の回数(1秒。実機の診断の「骨格 ○回/秒」)
 // 動画はどこにも送らない。結果は画面に出すだけ(--json で JSON)
@@ -29,7 +30,7 @@ installFakeDom();
 const { SwingEngine } = await import('../lab/js/swing-engine.js');
 let ort = null; try { ort = createRequire(import.meta.url)('onnxruntime-node'); } catch (e) { console.error('onnxruntime-node がないので、骨格なしで動かします(npm install で入る)'); }
 const sess = ort ? await ort.InferenceSession.create(new URL('../lab/models/movenet_multipose_lightning_1.onnx', import.meta.url).pathname) : null;
-const swSess = AI && ort ? await ort.InferenceSession.create(new URL('../lab/models/swordnet_v1.onnx', import.meta.url).pathname) : null;
+const swSess = AI && ort ? await ort.InferenceSession.create(opt('--ai-model') || new URL('../lab/models/swordnet_v1.onnx', import.meta.url).pathname) : null;
 if (AI && !swSess) { console.error('--ai には onnxruntime-node が要ります'); process.exit(2); }
 
 const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'json', FILE]));
