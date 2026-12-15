@@ -246,10 +246,10 @@
 </footer>
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261215d'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261215e';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261215e';
+const PAGE_VER = '20261215f';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -406,7 +406,7 @@ const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
 const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' ? q : 'v3'; })();
-eng.aiFlip = AI_MODEL === 'v3'; // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+eng.aiFlip = AI_MODEL === 'v3'; eng.aiMoveMin = AI_MODEL === 'v3' ? 50 : 0; // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
@@ -787,7 +787,7 @@ const three = (s) => s ? `剣先 ${s.v.toFixed(1)} ・ 物打ち ${(s.mono || 0)
 function colorOf(sp) { const u = Math.max(0, Math.min(1, (sp - 4) / 12)); return `rgb(${Math.round(255 - 41 * u)},${Math.round(255 - 220 * u)},${Math.round(255 - 228 * u)})`; }
 const FONT = '"Murecho", system-ui, sans-serif';
 let cntLast = 0, rejShown = 0, rejHide = 0;
-const REJ = { noRaise: 'もう少し振りかぶると数えます', slow: 'ゆっくりなので数えませんでした', lowfps: '動きが重く、数えられませんでした', noTool: '竹刀が見えません(腕だけの動きは数えません)', tooFast: '竹刀を見失いました(この1本は数えません)' };
+const REJ = { noRaise: 'もう少し振りかぶると数えます', aiStill: '竹刀が大きく動いていないので、数えませんでした', slow: 'ゆっくりなので数えませんでした', lowfps: '動きが重く、数えられませんでした', noTool: '竹刀が見えません(腕だけの動きは数えません)', tooFast: '竹刀を見失いました(この1本は数えません)' };
 function drawCount(n) {
   const on = running && prepPhase >= 2 && !isFile, c = $('cnt'); c.style.display = on ? 'flex' : 'none';
   if (!on) { cntLast = 0; $('rej').style.display = 'none'; return; }
