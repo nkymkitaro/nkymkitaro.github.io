@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261215e';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261215f';
+const PAGE_VER = '20261216a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -405,13 +405,13 @@ let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = []; // aiQ: AI �
 const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
-const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' ? q : 'v3'; })();
-eng.aiFlip = AI_MODEL === 'v3'; eng.aiMoveMin = AI_MODEL === 'v3' ? 50 : 0; // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' ? q : 'v4'; })(); // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
+eng.aiFlip = AI_MODEL === 'v3' || AI_MODEL === 'v4'; eng.aiMoveMin = AI_MODEL === 'v3' || AI_MODEL === 'v4' ? 50 : 0; // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
   for (let i = 0; i < AI_W; i++) {
-    let w; try { w = new Worker(`./js/sword-worker.js?v=20261215d&m=${AI_MODEL}`); } catch (e) { break; }
+    let w; try { w = new Worker(`./js/sword-worker.js?v=20261216a&m=${AI_MODEL}`); } catch (e) { break; }
     const W = { w, ready: false, busy: false, dead: false }; swWs.push(W);
     w.onmessage = (ev) => {
       const d = ev.data; if (d.ready) { W.ready = true; return; }
