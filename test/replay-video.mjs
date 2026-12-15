@@ -27,6 +27,7 @@ const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); re
 const FILE = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--')));
 if (!FILE) { console.error('使い方: node test/replay-video.mjs 動画.mp4 [--truth 正解.json] [--debug 秒,秒] [--lag 0.08] [--json]'); process.exit(2); }
 const LAG = parseFloat(opt('--lag') || '0.08'), POSE_DT = 1 / parseFloat(opt('--pose-hz') || '10'), EVERY = parseInt(opt('--every') || '1', 10), AI = args.includes('--ai'), AI_EVERY = parseInt(opt('--ai-every') || '1', 10), AI_CONF = parseFloat(opt('--ai-conf') || '0.3'), AI_ORIENT = args.includes('--ai-orient'), DBG = (opt('--debug') || '').split(',').filter(Boolean).map(Number);
+const STEADY = process.argv.includes('--crop-steady');
 const OUT = new URL('./out/', import.meta.url).pathname, ROWS = opt('--rows') ? [] : null;
 
 installFakeDom();
@@ -95,11 +96,12 @@ function aiCrop(t) {
   }
   if (fromPose) aiSide = aiSide ? aiSide * 0.8 + fromPose[2] * 0.2 : fromPose[2];
   if (lastAi && lastAi.ok && t - lastAi.at < 0.4 && aiSide) { const g = lastAi.grip; return [g[0] - aiSide / 2, g[1] - aiSide / 2, aiSide]; }
+  if (fromPose && aiSide && STEADY) { const cx = fromPose[0] + fromPose[2] / 2, cy = fromPose[1] + fromPose[2] / 2; return [cx - aiSide / 2, cy - aiSide / 2, aiSide]; } // 骨格から決め直すときも、大きさはならした値(1コマの骨格の乱れで切り出しが急に小さくなり、腕を竹刀と取り違えていた。2026-12-15)
   return fromPose;
 }
 
 // ページと同じ設定
-const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true; if (args.includes('--old-eng')) { eng.aiKeep = false; eng.unwrapGap = false; eng.aiFlip = false; } if (args.includes('--no-aikeep')) eng.aiKeep = false; if (args.includes('--no-unwrap')) eng.unwrapGap = false; if (args.includes('--ai-flip')) eng.aiFlip = true; if (opt('--gap-miss')) eng.gapMissMax = parseInt(opt('--gap-miss'), 10);
+const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true; if (args.includes('--old-eng')) { eng.aiKeep = false; eng.unwrapGap = false; eng.aiFlip = false; } if (args.includes('--no-aikeep')) eng.aiKeep = false; if (args.includes('--no-unwrap')) eng.unwrapGap = false; if (args.includes('--ai-flip')) eng.aiFlip = true; if (opt('--gap-miss')) eng.gapMissMax = parseInt(opt('--gap-miss'), 10); if (opt('--ai-move')) eng.aiMoveMin = parseFloat(opt('--ai-move'));
 let cur = 0; const rej = []; { const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); rej.push([+cur.toFixed(3), why]); }; }
 const ps = Math.min(1, 480 / Math.max(VW, VH)), PW = Math.round(VW * ps), PH = Math.round(VH * ps);
 let lastPose = -1e9, prevBox = null, fi = 0; const poseQ = [];
