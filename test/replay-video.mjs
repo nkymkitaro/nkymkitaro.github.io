@@ -75,10 +75,38 @@ function writeDebug(eng, t) { // エンジンの見ている絵を3倍にして 
 // 竹刀のモデル(sword-worker.js と同じ): 元の映像の crop=[x0,y0,一辺] を192×192(外は灰色)にして、手元側の端・剣先と確からしさを返す
 const SS = 192, SG = 48;
 function swPeak(h, k) { let mx = -1e9; const o = k * SG * SG; for (let i = 0; i < SG * SG; i++) if (h[o + i] > mx) mx = h[o + i]; let sw = 0, sx = 0, sy = 0; for (let y = 0; y < SG; y++) for (let x = 0; x < SG; x++) { const w = Math.exp((h[o + y * SG + x] - mx) * 8); sw += w; sx += w * x; sy += w * y; } return [sx / sw * 4, sy / sw * 4, 1 / (1 + Math.exp(-mx))]; }
+// 剣先の候補(熱の山)をいくつか出し、手元からまっすぐな棒でつながっている候補を選ぶ(--tip-pick)
+const TIPPICK = process.argv.includes('--tip-pick'), TP_W = parseFloat(opt('--tp-w') || '1');
+function lum(d, x, y) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= SS || y >= SS) return null; const i = (y * SS + x) * 4; return [d[i], d[i + 1], d[i + 2]]; }
+function rodScore(d, g, t) { // 線の上と、その両脇(±3px)の色の差が、線に沿ってずっと続くか
+  const dx = t[0] - g[0], dy = t[1] - g[1], L = Math.hypot(dx, dy); if (L < 8) return 0; const nx = -dy / L, ny = dx / L; let n = 0, hit = 0;
+  for (let s = 0.15; s <= 0.95; s += 0.05) {
+    const x = g[0] + dx * s, y = g[1] + dy * s, c = lum(d, x, y), l = lum(d, x + nx * 4, y + ny * 4), r = lum(d, x - nx * 4, y - ny * 4); if (!c || !l || !r) continue; n++;
+    const dl = Math.hypot(c[0] - l[0], c[1] - l[1], c[2] - l[2]), dr = Math.hypot(c[0] - r[0], c[1] - r[1], c[2] - r[2]); if (Math.min(dl, dr) > 18) hit++;
+  }
+  return n >= 5 ? hit / n : 0;
+}
+function lineScore(h, g, t) { // 3つ目の出力(竹刀の線)が、手元から候補までずっと続いているか(線の上の確からしさの、下から2割の値)
+  const o = 2 * SG * SG, v = []; for (let s = 0.1; s <= 0.9; s += 0.05) { const x = Math.round((g[0] + (t[0] - g[0]) * s) / 4), y = Math.round((g[1] + (t[1] - g[1]) * s) / 4); if (x < 0 || y < 0 || x >= SG || y >= SG) continue; v.push(1 / (1 + Math.exp(-h[o + y * SG + x]))); }
+  if (v.length < 5) return 0; v.sort((p, q) => p - q); return v[Math.floor(v.length * 0.2)];
+}
+function tipPick(h, a, d) {
+  const o = SG * SG, pk = [];
+  for (let y = 1; y < SG - 1; y++) for (let x = 1; x < SG - 1; x++) { const v = h[o + y * SG + x]; let m = true; for (let j = -1; j <= 1 && m; j++) for (let i = -1; i <= 1; i++) if ((i || j) && h[o + (y + j) * SG + x + i] > v) { m = false; break; } if (m) pk.push([v, x, y]); }
+  pk.sort((p, q) => q[0] - p[0]); const top = pk.slice(0, 5).filter((p) => p[0] > pk[0][0] - 4);
+  let best = null;
+  for (const [v, x, y] of top) {
+    let sw = 0, sx = 0, sy = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= SG || Y >= SG) continue; const w = Math.exp((h[o + Y * SG + X] - v) * 8); sw += w; sx += w * X; sy += w * Y; }
+    const t = [sx / sw * 4, sy / sw * 4], cf = 1 / (1 + Math.exp(-v)), rs = h.length >= 3 * o ? lineScore(h, a, t) : rodScore(d, a, t), sc = cf * (0.2 + TP_W * rs);
+    if (!best || sc > best.sc) best = { sc, t, cf };
+  }
+  return [best.t[0], best.t[1], best.cf];
+}
 async function sword(video, crop) {
   const [x0, y0, side] = crop, cv = new FakeCanvas(SS, SS), cx = cv.getContext(); cx.fillStyle = '#777'; cx.fillRect(0, 0, SS, SS); cx.drawImage(video, x0, y0, side, side, 0, 0, SS, SS);
   const d = cv.data, b = new Float32Array(SS * SS * 3); for (let i = 0, o = 0; i < d.length; i += 4) { b[o++] = d[i]; b[o++] = d[i + 1]; b[o++] = d[i + 2]; }
-  const h = (await swSess.run({ image: new ort.Tensor('float32', b, [1, SS, SS, 3]) })).heat.data, a = swPeak(h, 0), c = swPeak(h, 1), k = side / SS;
+  const h = (await swSess.run({ image: new ort.Tensor('float32', b, [1, SS, SS, 3]) })).heat.data, a = swPeak(h, 0), k = side / SS;
+  const c = TIPPICK ? tipPick(h, a, d) : swPeak(h, 1);
   return { grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + c[0] * k, y0 + c[1] * k], conf: [a[2], c[2]] };
 }
 // lab/speedometer.html の aiCropFromPose・aiCrop と同じ(骨格は処理の座標 PW×PH で持つので、映像の座標に直す)
