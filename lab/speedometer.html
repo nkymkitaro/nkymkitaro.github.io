@@ -243,10 +243,10 @@
 </footer>
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261214f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261215d'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261215c';
+const PAGE_VER = '20261215d';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -399,13 +399,15 @@ function begin() {
 const AI_W = (() => { const q = parseInt(new URLSearchParams(location.search).get('aiw'), 10); return q >= 1 && q <= 3 ? q : ((navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1); })();
 let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = []; // aiQ: AI に渡したコマ(渡した順)
 const AI_CONF = 0.3;
-// 2026-12-15: ?model=v2 で、ブレた振り下ろしのコマでも学習し直したモデル(swordnet_v2)を試せる。省略で今までの v1
-const AI_MODEL = new URLSearchParams(location.search).get('model') === 'v2' ? 'v2' : 'v1';
+// 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
+// 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
+const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' ? q : 'v3'; })();
+eng.aiFlip = AI_MODEL === 'v3'; // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
   for (let i = 0; i < AI_W; i++) {
-    let w; try { w = new Worker(`./js/sword-worker.js?v=20261215c&m=${AI_MODEL}`); } catch (e) { break; }
+    let w; try { w = new Worker(`./js/sword-worker.js?v=20261215d&m=${AI_MODEL}`); } catch (e) { break; }
     const W = { w, ready: false, busy: false, dead: false }; swWs.push(W);
     w.onmessage = (ev) => {
       const d = ev.data; if (d.ready) { W.ready = true; return; }

@@ -8,7 +8,7 @@ ort.env.wasm.numThreads = 1;
 const S = 192, G = 48; let sess = null;
 const oc = new OffscreenCanvas(S, S), cx = oc.getContext('2d', { willReadFrequently: true });
 const buf = new Float32Array(S * S * 3);
-const MODEL = new URLSearchParams(self.location.search).get('m') === 'v2' ? 'swordnet_v2' : 'swordnet_v1'; // ページの ?model=v2
+const MODEL = 'swordnet_' + ({ v1: 'v1', v2: 'v2' }[new URLSearchParams(self.location.search).get('m')] || 'v3'); // ページの ?model=(標準 v3)
 ort.InferenceSession.create(new URL(`../models/${MODEL}.onnx`, self.location.href).href, { executionProviders: ['wasm'] })
   .then((s) => { sess = s; postMessage({ ready: true }); }).catch((e) => postMessage({ error: String(e) }));
 function peak(h, k) { // 地図の山の位置(やわらかい最大。学習のときと同じ)と、確からしさ(最大値のsigmoid)

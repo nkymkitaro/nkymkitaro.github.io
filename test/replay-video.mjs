@@ -12,6 +12,9 @@
 // - --ai-conf: AI の答えを使う自信のしきい値(ページは0.3)
 // - --ai-orient: 骨格の手首に近い端を手元にする(AI の手元と剣先の入れ替わりを直す案の試し)
 // - --ai-model: 竹刀のモデルのファイルを替える(学習し直したモデルの試し。省略で lab/models/swordnet_v1.onnx)
+// - --old-eng: AI の答えのあるコマを「ゆれ・人なし」で捨てる、穴をはさんだ向きをそろえない(2026-12-15 より前のエンジン。比べる用)
+// - --ai-flip: AI の半回転の取り違えを裏返す(エンジンの aiFlip。学習し直したモデル用)。--no-aikeep / --no-unwrap: 2026-12-15 の直しを1つずつ切る
+// - --gap-miss N: 見えないコマをはさんで速さを出してよい、見えないコマの数(ふだん3)
 // - --ai-guard: AI の向きの飛び・手元と剣先の取り違えを除く(エンジンの aiGuard。試し)
 // - --every N: N コマに1コマだけ処理する(端末の処理が追いつかないときの再現。診断の「処理 ○コマ/秒」がカメラの半分なら 2)。--pose-hz: 骨格の回数(1秒。実機の診断の「骨格 ○回/秒」)
 // 動画はどこにも送らない。結果は画面に出すだけ(--json で JSON)
@@ -96,7 +99,7 @@ function aiCrop(t) {
 }
 
 // ページと同じ設定
-const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true;
+const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true; if (args.includes('--old-eng')) { eng.aiKeep = false; eng.unwrapGap = false; eng.aiFlip = false; } if (args.includes('--no-aikeep')) eng.aiKeep = false; if (args.includes('--no-unwrap')) eng.unwrapGap = false; if (args.includes('--ai-flip')) eng.aiFlip = true; if (opt('--gap-miss')) eng.gapMissMax = parseInt(opt('--gap-miss'), 10);
 let cur = 0; const rej = []; { const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); rej.push([+cur.toFixed(3), why]); }; }
 const ps = Math.min(1, 480 / Math.max(VW, VH)), PW = Math.round(VW * ps), PH = Math.round(VH * ps);
 let lastPose = -1e9, prevBox = null, fi = 0; const poseQ = [];
