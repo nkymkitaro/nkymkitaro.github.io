@@ -17,6 +17,16 @@ export function isToolColor(r, g, b, mode) {
   return h >= 6 && h <= 60; // 橙〜黄(木刀・竹刀)
 }
 
+// AI が見た向き(度ではなくラジアンの列)の「つながった幅」(度)。円の上で並べ、となりとの差が40度以下でつながる最大の弧。
+// 振りかぶり〜振り下ろしは向きが途切れずに回るので広い。構えたままで、ときどき腕を竹刀と取り違える(向きが2か所に飛ぶ)だけなら狭い(2026-12-15)
+export function aiSpan(rads, step = 40) {
+  const a = rads.filter((x) => x != null).map((x) => ((x * 180 / Math.PI) % 360 + 360) % 360).sort((x, y) => x - y), n = a.length; if (n < 2) return 0;
+  const gap = (i) => (a[(i + 1) % n] - a[i] + 360) % 360, cuts = []; for (let i = 0; i < n; i++) if (gap(i) > step) cuts.push(i);
+  if (!cuts.length) return 360;
+  let best = 0; for (let k = 0; k < cuts.length; k++) { const from = (cuts[k] + 1) % n, to = cuts[(k + 1) % cuts.length]; best = Math.max(best, (a[to] - a[from] + 360) % 360); }
+  return best;
+}
+
 export class SwingEngine {
   constructor({ lengthCm = 101.5, color = 'wood', width = 320 } = {}) {
     this.W = width; this.H = 0; this.targetPx = 30000; this.lengthCm = lengthCm; this.color = color; // targetPx: 処理する画素の数(約230×130)。5.8万では実機で1コマ28msかかり60コマに間に合わなかった。答え合わせで3万でも精度は同じ(2026-11-23)
@@ -36,7 +46,7 @@ export class SwingEngine {
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
-    this.aiGuard = false; /* 試し: AI の向きの飛び・取り違えを除く(2026-12-15。AI だけで数える試しでは「速すぎる」は消えたが本数は増えず。ふだんは切る) */ this.aiKeep = true; /* AI の答えのあるコマは「ゆれ」「人なし(骨格が1.5秒以内にあれば)」でも捨てない(2026-12-15) */ this.unwrapGap = true; /* 見えないコマのあとも向きをそろえる(2026-12-15) */ this.aiFlip = false; /* AI の半回転の取り違えを裏返す(2026-12-15。学習し直したモデル用。v1 は振りかぶりの頂点で前向きと答えるので、裏返すと悪くなる: 0055+0916 で 15→17 本) */ this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
+    this.aiGuard = false; /* 試し: AI の向きの飛び・取り違えを除く(2026-12-15。AI だけで数える試しでは「速すぎる」は消えたが本数は増えず。ふだんは切る) */ this.aiKeep = true; /* AI の答えのあるコマは「ゆれ」「人なし(骨格が1.5秒以内にあれば)」でも捨てない(2026-12-15) */ this.unwrapGap = true; /* 見えないコマのあとも向きをそろえる(2026-12-15) */ this.aiFlip = false; this.aiMoveMin = 0; /* 度。>0 のとき、1本の前後(1秒前〜0.3秒後)で AI 自身が見た向きの幅がこれ未満なら数えない(構えたまま・色のぶれで数えるのを防ぐ。2026-12-15 中山さん: 画面の中の構えた人を撮ると数えた)。AI がその前3秒に答えていないときは使わない */ /* AI の半回転の取り違えを裏返す(2026-12-15。学習し直したモデル用。v1 は振りかぶりの頂点で前向きと答えるので、裏返すと悪くなる: 0055+0916 で 15→17 本) */ this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -324,6 +334,7 @@ export class SwingEngine {
     }
     // 自前の剣先モデルの向き(外から1コマごとに this.aiAng に入れる。2026-11-25 試験)。あれば、色や扇の向きより優先する
     if (this.aiOnly && this.aiAng == null) { ang = null; fanUsed = false; } // 試し: AI が竹刀を見つけないコマでは、色で探した向きを使わない
+    let aiHere = false;
     if (this.aiAng != null) {
       let a = this.aiAng, use = true;
       const base = this.aiFlip && angBefore != null ? angBefore : this.lastAng, baseT = this.aiFlip && angBefore != null ? angBeforeT : this.lastAngT; // 色の経路の向き(取り違えがある)ではなく、前のコマの向きと比べる(2026-12-15)
@@ -340,7 +351,7 @@ export class SwingEngine {
         if (use && this.aiFlip) { const df = Math.atan2(Math.sin(d + Math.PI), Math.cos(d + Math.PI)); if (Math.abs(d) > (1500 * dt + 60) * Math.PI / 180 && Math.abs(df) < Math.abs(d)) { d = df; const Wf = this.why || (this.why = {}); Wf.aiFlip = (Wf.aiFlip || 0) + 1; } }
         a = base + d;
       }
-      if (use) { ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; this.aiRejects = 0; }
+      if (use) { ang = a; this.lastAng = a; this.lastAngT = t; fanUsed = false; this.rejects = 0; this.aiRejects = 0; aiHere = true; }
       else if (this.aiOnly) { ang = null; fanUsed = false; }
     }
     // 向きのつながり: 見えないコマで向きの記憶(lastAng)が消えたあとも、前に見えた向きから半回転以内にそろえる(そろえないと、穴をはさんだ差が360度ずれて「人に出せない回り方」で捨てていた。2026-12-15)
@@ -366,7 +377,7 @@ export class SwingEngine {
     this.seenN = (this.seenN || 0) + (ang != null ? 1 : 0); this.allN = (this.allN || 0) + 1; // 道具が見えたコマの数(画面の「道具 ○%」)
     // 振りかぶった(竹刀が前から上へ55度以上): 面の1本は「振りかぶり→振り下ろし」の組で数える(_finishPeak)
     if (ang != null) { const f = this.front(); if (f) { const e = Math.atan2(-Math.sin(ang), Math.cos(ang) * f) * 180 / Math.PI; if (e >= this.raiseDeg) this.raisedAt = t; } }
-    this.samples.push({ t, ang, len, edge, hand, tip: tipPt, fan: fanUsed, fp }); if (this.samples.length > 240) this.samples.shift();
+    this.samples.push({ t, ang, len, edge, hand, tip: tipPt, fan: fanUsed, fp, ai: aiHere && ang != null, aiRaw: this.aiAng }); if (this.samples.length > 240) this.samples.shift();
     if (keepDebug) this.debug = { mask, W, H, p0, p1, ang, hand };
     this._update();
     this._flush(t);
@@ -512,6 +523,10 @@ export class SwingEngine {
     // コマが少ない(約14コマ/秒未満)ときは、打つ瞬間の速さが低めに出る(前後のコマに当てる曲線が振り全体にまたがってならされる・見えないコマの穴の平均になる)。
     // 数えるかどうかは、振り下ろし中の最大でも決める(2026-12-14 kensoku-20261214-0848.mp4: 打つ瞬間を取れるようにしたら、4本が4m/秒未満になって数え落ちた)
     const vc = (pk.span || pk.lowFps) && pk.pv ? Math.max(pk.v, pk.pv) : pk.v;
+    if (this.aiMoveMin > 0 && this.frames > 30) { // AI が見た向きの幅(振りかぶり〜振り下ろし)。構えたままなら小さい
+      const A = this.samples.filter((q) => q.ai && q.t >= pk.t - 1.0 && q.t <= pk.t + 0.3), recent = this.samples.filter((q) => q.ai && q.t >= pk.t - 3 && q.t <= pk.t + 0.3).length;
+      if (recent >= 10) { const w = aiSpan(A.map((q) => q.aiRaw)); if (w < this.aiMoveMin) { if (pk.sign === this.downSign()) this._rej('aiStill'); return; } }
+    }
     if (vc < 4 && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
     if (vc >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }
   }
