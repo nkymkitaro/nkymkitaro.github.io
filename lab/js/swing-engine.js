@@ -17,6 +17,16 @@ export function isToolColor(r, g, b, mode) {
   return h >= 6 && h <= 60; // 橙〜黄(木刀・竹刀)
 }
 
+// AI が見た向き(度ではなくラジアンの列)の「つながった幅」(度)。円の上で並べ、となりとの差が40度以下でつながる最大の弧。
+// 振りかぶり〜振り下ろしは向きが途切れずに回るので広い。構えたままで、ときどき腕を竹刀と取り違える(向きが2か所に飛ぶ)だけなら狭い(2026-12-15)
+export function aiSpan(rads, step = 40) {
+  const a = rads.filter((x) => x != null).map((x) => ((x * 180 / Math.PI) % 360 + 360) % 360).sort((x, y) => x - y), n = a.length; if (n < 2) return 0;
+  const gap = (i) => (a[(i + 1) % n] - a[i] + 360) % 360, cuts = []; for (let i = 0; i < n; i++) if (gap(i) > step) cuts.push(i);
+  if (!cuts.length) return 360;
+  let best = 0; for (let k = 0; k < cuts.length; k++) { const from = (cuts[k] + 1) % n, to = cuts[(k + 1) % cuts.length]; best = Math.max(best, (a[to] - a[from] + 360) % 360); }
+  return best;
+}
+
 export class SwingEngine {
   constructor({ lengthCm = 101.5, color = 'wood', width = 320 } = {}) {
     this.W = width; this.H = 0; this.targetPx = 30000; this.lengthCm = lengthCm; this.color = color; // targetPx: 処理する画素の数(約230×130)。5.8万では実機で1コマ28msかかり60コマに間に合わなかった。答え合わせで3万でも精度は同じ(2026-11-23)
@@ -367,7 +377,7 @@ export class SwingEngine {
     this.seenN = (this.seenN || 0) + (ang != null ? 1 : 0); this.allN = (this.allN || 0) + 1; // 道具が見えたコマの数(画面の「道具 ○%」)
     // 振りかぶった(竹刀が前から上へ55度以上): 面の1本は「振りかぶり→振り下ろし」の組で数える(_finishPeak)
     if (ang != null) { const f = this.front(); if (f) { const e = Math.atan2(-Math.sin(ang), Math.cos(ang) * f) * 180 / Math.PI; if (e >= this.raiseDeg) this.raisedAt = t; } }
-    this.samples.push({ t, ang, len, edge, hand, tip: tipPt, fan: fanUsed, fp, ai: aiHere && ang != null }); if (this.samples.length > 240) this.samples.shift();
+    this.samples.push({ t, ang, len, edge, hand, tip: tipPt, fan: fanUsed, fp, ai: aiHere && ang != null, aiRaw: this.aiAng }); if (this.samples.length > 240) this.samples.shift();
     if (keepDebug) this.debug = { mask, W, H, p0, p1, ang, hand };
     this._update();
     this._flush(t);
@@ -515,7 +525,7 @@ export class SwingEngine {
     const vc = (pk.span || pk.lowFps) && pk.pv ? Math.max(pk.v, pk.pv) : pk.v;
     if (this.aiMoveMin > 0 && this.frames > 30) { // AI が見た向きの幅(振りかぶり〜振り下ろし)。構えたままなら小さい
       const A = this.samples.filter((q) => q.ai && q.t >= pk.t - 1.0 && q.t <= pk.t + 0.3), recent = this.samples.filter((q) => q.ai && q.t >= pk.t - 3 && q.t <= pk.t + 0.3).length;
-      if (recent >= 10) { const w = A.length ? (Math.max(...A.map((q) => q.ang)) - Math.min(...A.map((q) => q.ang))) * 180 / Math.PI : 0; if (w < this.aiMoveMin) { if (pk.sign === this.downSign()) this._rej('aiStill'); return; } }
+      if (recent >= 10) { const w = aiSpan(A.map((q) => q.aiRaw)); if (w < this.aiMoveMin) { if (pk.sign === this.downSign()) this._rej('aiStill'); return; } }
     }
     if (vc < 4 && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
     if (vc >= 4 && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }
