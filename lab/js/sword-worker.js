@@ -1,4 +1,4 @@
-// sword-worker.js: 竹刀のモデル(SwordNet。標準 v4)を、画面の処理とは別に動かす(lab/speedometer.html の「AI(試作)」用。2026-12-13)
+// sword-worker.js: 竹刀のモデル(SwordNet。標準 v5)を、画面の処理とは別に動かす(lab/speedometer.html の「AI(試作)」用。2026-12-13)
 // 受け取る: { bm: ImageBitmap(1コマ), crop:[x0,y0,一辺](元の映像の画素), t }  返す: { t, grip:[x,y], tip:[x,y], conf:[手元側, 剣先] }(元の映像の座標)
 // モデル: 人のまわり192×192 → 竹刀の2点(手元側の端・剣先)の地図48×48。学習はキム兄(本人の了承あり)・中山さん・ほかの人の素振り
 /* global ort */
@@ -8,7 +8,7 @@ ort.env.wasm.numThreads = 1;
 const S = 192, G = 48; let sess = null;
 const oc = new OffscreenCanvas(S, S), cx = oc.getContext('2d', { willReadFrequently: true });
 const buf = new Float32Array(S * S * 3);
-const MODEL = 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3' }[new URLSearchParams(self.location.search).get('m')] || 'v4'); // ページの ?model=(標準 v4)
+const MODEL = 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[new URLSearchParams(self.location.search).get('m')] || 'v5'); // ページの ?model=(標準 v5)
 ort.InferenceSession.create(new URL(`../models/${MODEL}.onnx`, self.location.href).href, { executionProviders: ['wasm'] })
   .then((s) => { sess = s; postMessage({ ready: true }); }).catch((e) => postMessage({ error: String(e) }));
 function peak(h, k) { // 地図の山の位置(やわらかい最大。学習のときと同じ)と、確からしさ(最大値のsigmoid)
