@@ -247,9 +247,9 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261216c';
+import { wireBack } from './js/kensoku-log.js?v=20261216d';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261216c';
+const PAGE_VER = '20261216d';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -542,7 +542,8 @@ function fpsLine() {
 // 1回で確かな振りが REL_MIN 本未満なら、その回の速さは残さない(本数だけ)。試験: 本物の振りはほぼ通り、奥さんの動画の歩いて近づく所の余計な3本(見えたのは1〜3割)は外れる
 const REL_MIN = 10;
 function aiFracAt(t) { const w = aiTL.filter((q) => q[0] >= t - 0.6 && q[0] <= t + 0.1); return w.length ? w.reduce((m, q) => m + q[1], 0) / w.length : 0; }
-function isRel(s) { if (s.capped || s.lowFps) return false; if (s.relAi == null) s.relAi = aiOn() ? aiFracAt(s.hitT != null ? s.hitT : s.t) : 1; return s.relAi >= 0.5; }
+// 緩めにしておく(速い人の振りを落とさないため): 頭打ちの振りは値を抑えてあるので使う。竹刀が見えた割合は 0.35 以上(歩いて近づく所の空振りは1〜3割)
+function isRel(s) { if (s.lowFps) return false; if (s.relAi == null) s.relAi = aiOn() ? aiFracAt(s.hitT != null ? s.hitT : s.t) : 1; return s.relAi >= 0.35; }
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const n = D.length, Rl = D.filter(isRel), m = Rl.length, okSpeed = m >= REL_MIN;
