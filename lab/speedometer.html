@@ -247,9 +247,9 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261215e';
+import { wireBack } from './js/kensoku-log.js?v=20261216c';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261216b';
+const PAGE_VER = '20261216c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -337,7 +337,7 @@ async function maybePose(t) {
 // ---- 入力 ----
 let stopped = false;
 function stopAll() { // とめる: カメラを閉じ、計測を止める(記録はそのまま)
-  try { saveDowns(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
+  try { saveDowns(); finishSess(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
   $('cnt').style.display = 'none'; $('rej').style.display = 'none'; cntLast = 0;
   stopRec(); keepAwake(false); stopped = true; running = false;
   if (v.srcObject) { v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; }
@@ -389,7 +389,7 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; startPrep(); keepAwake(true); eng.reset(); needle = 0; display = 0; logged = new Set(); fixId = null; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  $('help').style.display = 'none'; startPrep(); keepAwake(true); eng.reset(); needle = 0; display = 0; logged = new Set(); fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
   if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
   applyBody();
 }
@@ -401,7 +401,7 @@ function begin() {
 // 2026-12-15: 計算役(worker)を2つにして、交互に渡す。1つだと、遅い端末(Android 10)で処理がカメラの半分(約14コマ/秒)に落ちていた。
 // 答えは渡した順に使う(後に渡したコマの答えが先に返っても、前のコマを待つ)。?aiw=1 で1つに戻せる(比べる用)
 const AI_W = (() => { const q = parseInt(new URLSearchParams(location.search).get('aiw'), 10); return q >= 1 && q <= 3 ? q : ((navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1); })();
-let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = []; // aiQ: AI に渡したコマ(渡した順)
+let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = [], aiTL = []; // aiTL: [映像の時刻, AIが竹刀を見つけたか 0/1](直近10秒。1本ごとの確かさに使う) // aiQ: AI に渡したコマ(渡した順)
 const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
@@ -450,7 +450,7 @@ function aiUse(P) {
   const d = P.d; if (d.busy || !P.bm) { if (P.bm) P.bm.close(); return; }
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight };
-  aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++;
+  aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++; aiTL.push([P.t, ok ? 1 : 0]); while (aiTL.length && aiTL[0][0] < P.t - 10) aiTL.shift();
   eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
   const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
   if (lastT == null || P.t > lastT) { eng.process(bm, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; }
@@ -537,10 +537,18 @@ function fpsLine() {
   return `<p class="sumfps">処理 平均${avg}コマ/秒・最低${lo}コマ/秒${n ? `・遅かった振り${n}本(速さは低めの目安)` : ''}</p>`;
 }
 // ---- とめたあとの「今回の結果」(本数・平均・最高。自己ベストなら赤い帯)。0本なら最初の絵に戻す ----
+// ---- 1本ごとの確かさ(2026-12-16 中山さん「正しく検出できた振りから速さの統計量。本数は最終的に自己申告」) ----
+// 速さに使うのは「確かな振り」だけ: 速さが上限で切られていない・コマが足りている・(AI のとき)打つ前0.6秒のコマの半分以上で竹刀が見えていた。
+// 1回で確かな振りが REL_MIN 本未満なら、その回の速さは残さない(本数だけ)。試験: 本物の振りはほぼ通り、奥さんの動画の歩いて近づく所の余計な3本(見えたのは1〜3割)は外れる
+const REL_MIN = 10;
+function aiFracAt(t) { const w = aiTL.filter((q) => q[0] >= t - 0.6 && q[0] <= t + 0.1); return w.length ? w.reduce((m, q) => m + q[1], 0) / w.length : 0; }
+function isRel(s) { if (s.capped || s.lowFps) return false; if (s.relAi == null) s.relAi = aiOn() ? aiFracAt(s.hitT != null ? s.hitT : s.t) : 1; return s.relAi >= 0.5; }
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
-  const a = trimMean(D.map(val)), b = D.reduce((m, x) => Math.max(m, pkOf(x)), 0), n = D.length;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${fmtAvg(a, n)}</b></div><div class="r"><i>最高(最大)</i><b>${fmtSw(b)}</b></div></div>${sessionPB ? '<div class="sumpb">自己ベスト更新</div>' : ''}<p>${n < SET_N ? `1本ごとは目安です。あと${SET_N - n}本で、平均が安定します` : '1本ごとは目安です。平均で見ましょう'}</p>${fpsLine()}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}${logged.size ? `<div class="sumlog" id="sumLog"><p>すぶろぐに <b>${logged.size}本</b> 残しました。数えまちがいがあれば、直せます。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を直す</button></div>` : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
+  const n = D.length, Rl = D.filter(isRel), m = Rl.length, okSpeed = m >= REL_MIN;
+  const a = okSpeed ? trimMean(Rl.map(val)) : 0, b = okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
+  const speedNote = okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1029,7 +1037,8 @@ function saveDowns() {
   // 振り下ろしと分かったものだけ(向きの判定が後で変わることがあるので、表示のたびに見直して足す)
   if (isFile) return; const D = downs(), add = D.filter((s) => !logged.has(s)); if (!add.length) return;
   const a = readLog(), tool = $('tool').selectedOptions[0].textContent;
-  for (const s of add) { logged.add(s); a.push({ at: new Date().toISOString(), tool, tip: +s.v.toFixed(2), pk: +(s.pv ?? s.pre ?? s.v).toFixed(2), mono: +(s.mono || 0).toFixed(2), hand: +(s.hand || 0).toFixed(2), m: 'hit60', det: aiOn() ? `ai-${AI_MODEL}` : 'color' }); } // det: 竹刀の見つけ方(ai-v3 など / color)。数えの確かさを後で分けて見るため(2026-12-15) // m: 測り方(打つ瞬間=前60度)。3次の曲線を入れたら 'hit60c' にする。変えたら値を新しくする(記録の画面 lab/kensoku-record.html が見る)
+  if (!sessId) sessId = `s${Date.now().toString(36)}`;
+  for (const s of add) { logged.add(s); a.push({ at: new Date().toISOString(), tool, tip: +s.v.toFixed(2), pk: +(s.pv ?? s.pre ?? s.v).toFixed(2), mono: +(s.mono || 0).toFixed(2), hand: +(s.hand || 0).toFixed(2), m: 'hit60', det: aiOn() ? `ai-${AI_MODEL}` : 'color', ok: isRel(s) ? 1 : 0, ss: sessId }); } // ok: 確かな振り(速さに使う)。0 は本数だけ(2026-12-16) / ss: 1回ごとの印 // det: 竹刀の見つけ方(ai-v3 など / color)。数えの確かさを後で分けて見るため(2026-12-15) // m: 測り方(打つ瞬間=前60度)。3次の曲線を入れたら 'hit60c' にする。変えたら値を新しくする(記録の画面 lab/kensoku-record.html が見る)
   writeLog(a); showLogInfo();
 }
 setInterval(saveDowns, 1000);
@@ -1038,25 +1047,43 @@ function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
   return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
-    `本数 ${D.length} / 遅かった振り ${eng.lowFpsN || 0} / 平均 ${D.length ? trimMean(D.map(val)).toFixed(1) : '-'}`,
+    `本数 AIの数え ${D.length} / 確かな振り ${D.filter(isRel).length} / 本人の本数 ${selfDone ? fixN : '未確認'} / 遅かった振り ${eng.lowFpsN || 0} / 平均(確かな振り) ${D.filter(isRel).length ? trimMean(D.filter(isRel).map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
 }
-// ---- 本数を直す(2026-12-15): AI の数えまちがいを、とめたあとに本人が直す。直した差(+/−)を、すぶろぐの手入力の記録に「直し」として残す ----
-// 撮った1本ごとの記録(速さ)はそのまま。日の本数だけが変わる(lab/js/kensoku-log.js の withHand)
-const HAND_KEY = 'mitori.kensoku.hand';
-let fixN = 0, fixId = null;
-function fixBox() { const el = $('sumLog'); if (!el) return; el.innerHTML = `<p>実際に振った本数</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">直す</button></div>`; }
+// ---- 本数は本人が決める(2026-12-16 中山さん「本数は最終的に自己申告」。2026-12-15 の「本数を直す」を、止めたらすぐ確かめる形に) ----
+// AI が数えた本数をはじめから入れておき、本人が −/＋ で合わせて「この本数で残す」。差(+/−)は、すぶろぐの手入力の記録に「直し」として残す(lab/js/kensoku-log.js の withHand)。
+// 1回ごとに「AI の数え・本人の本数・直したか」を SESS_KEY に残す(数えのずれを見て精度を上げるため。端末の外には出さない。押さなかった回も confirmed:false で残す)
+const HAND_KEY = 'mitori.kensoku.hand', SESS_KEY = 'mitori.kensoku.sess';
+let fixN = 0, fixId = null, sessId = null, selfDone = false;
+const todayStr = () => { const n0 = new Date(); return `${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}-${String(n0.getDate()).padStart(2, '0')}`; };
+function readJ(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
+function selfBoxHTML() {
+  if (selfDone) return `<p>すぶろぐに <b>${fixN}本</b> で残しました${fixN !== logged.size ? `(AIの数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
+  return `<p>実際に振った本数は?(AIの数え ${logged.size}本)</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
+}
+function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
+  if (!sessId || !logged.size) return;
+  const D = downs(), rel = D.filter(isRel).length; let a = readJ(SESS_KEY).filter((x) => x.id !== sessId);
+  a.push({ id: sessId, at: new Date().toISOString(), d: todayStr(), ai: logged.size, n: confirmed ? fixN : logged.size, rel, edited: confirmed && fixN !== logged.size, confirmed: !!confirmed, det: aiOn() ? `ai-${AI_MODEL}` : 'color', ver: PAGE_VER });
+  try { localStorage.setItem(SESS_KEY, JSON.stringify(a.slice(-500))); } catch (e) { /* 残せなくても続ける */ }
+}
+function finishSess() { // とめたとき: 確かな振りが足りない回は、速さを残さない(本数だけ)。数えを記録
+  if (!sessId || !logged.size) return;
+  const D = downs(), rel = D.filter(isRel).length;
+  if (rel < REL_MIN) { const a = readLog(); let ch = false; for (const r of a) if (r.ss === sessId && r.ok) { r.ok = 0; ch = true; } if (ch) writeLog(a); }
+  fixN = logged.size; selfDone = false; saveSess(false);
+}
 document.addEventListener('click', (e) => {
   const t = e.target && e.target.closest ? e.target.closest('#btnFixOpen,[data-fx],#btnFixOk') : null; if (!t) return;
-  if (t.id === 'btnFixOpen') { if (!fixId) fixN = logged.size; fixBox(); return; }
-  if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); fixBox(); return; }
-  const d = fixN - logged.size; let hand = []; try { hand = JSON.parse(localStorage.getItem(HAND_KEY) || '[]'); } catch (x) { hand = []; }
+  const el = $('sumLog');
+  if (t.id === 'btnFixOpen') { selfDone = false; if (el) el.innerHTML = selfBoxHTML(); return; }
+  if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); if (el) el.innerHTML = selfBoxHTML(); return; }
+  const d = fixN - logged.size; let hand = readJ(HAND_KEY);
   hand = hand.filter((h) => h.id !== fixId); // 同じ回で直し直したときは、前の直しを置きかえる
-  const n0 = new Date(); const day = `${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}-${String(n0.getDate()).padStart(2, '0')}`;
-  if (d !== 0) { fixId = `f${Date.now().toString(36)}`; hand.push({ id: fixId, at: n0.toISOString(), d: day, n: d, fix: true }); } else fixId = null;
-  try { localStorage.setItem(HAND_KEY, JSON.stringify(hand)); } catch (x) { toast('直せませんでした'); return; }
-  const el = $('sumLog'); if (el) el.innerHTML = `<p>すぶろぐの本数を <b>${fixN}本</b> にしました${d ? `(${d > 0 ? '+' : ''}${d}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">もう一度直す</button>`;
+  if (d !== 0) { fixId = `f${Date.now().toString(36)}`; hand.push({ id: fixId, at: new Date().toISOString(), d: todayStr(), n: d, fix: true, ss: sessId }); } else fixId = null;
+  try { localStorage.setItem(HAND_KEY, JSON.stringify(hand)); } catch (x) { toast('残せませんでした'); return; }
+  selfDone = true; saveSess(true); if (el) el.innerHTML = selfBoxHTML();
 });
 document.addEventListener('click', async (e) => {
   if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();

@@ -8,6 +8,8 @@ export const GOAL_KEY = 'mitori.kensoku.goal';
 // 手で入れた本数(撮らずに振った日の分。速さはない)。[{ id, at, d, n }](中山さん 2026-12-12「手でポチポチいれることもできるし、撮って検出することもできる」)
 export const HAND_KEY = 'mitori.kensoku.hand';
 export const HAND_TOOL = '手で記録';
+// 1回ごとの数え(AI の数え ai・本人の本数 n・直したか edited・確かな振り rel)。lab/speedometer.html が残す(2026-12-16)
+export const SESS_KEY = 'mitori.kensoku.sess';
 // 速さを「打つ瞬間(前60度)」で測るようにした時刻(8b764aa)。これより前で、測り方の印 m がない記録は「最速」で測った古い記録
 export const HIT60_SINCE = Date.parse('2026-11-23T15:07:05+09:00');
 
@@ -17,12 +19,15 @@ export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-
 export const isOld = (r) => !r.m && Date.parse(r.at) < HIT60_SINCE;
 const keyOf = (day, tool, old) => `${day}|${tool}${old ? '|old' : ''}`;
 
-// 1本ごとの記録 → 日ごとのまとめ { 'YYYY-MM-DD|道具[|old]': { d, tool, old, n, sum, best } }
+// 1本ごとの記録 → 日ごとのまとめ { 'YYYY-MM-DD|道具[|old]': { d, tool, old, n, sum, best } }。確かでない振り(ok:0)は 'YYYY-MM-DD|道具|cnt'(本数だけ)
 export function summarize(log) {
   const out = {};
   for (const r of log) {
     const v = Number(r.tip); if (!(v > 0) || !r.at) continue;
     const d = dayOf(r.at); const old = isOld(r); const tool = r.tool || '道具なし';
+    if (r.ok === 0) { // 確かでない振り(2026-12-16): 本数だけに数え、速さ(平均・最高・自己ベスト)には入れない
+      const kc = `${d}|${tool}|cnt`; const c = out[kc] || (out[kc] = { d, tool, old: false, cnt: true, n: 0, sum: 0, best: 0 }); c.n += 1; continue;
+    }
     const k = keyOf(d, tool, old);
     const s = out[k] || (out[k] = { d, tool, old, n: 0, sum: 0, best: 0 });
     s.n += 1; s.sum += v; s.best = Math.max(s.best, v);
@@ -40,12 +45,12 @@ export function mergeDays(stored, fresh) {
 
 // 道具ごとの日の並び(古い測り方は除く)。新しい順
 export function daysFor(days, tool) {
-  return Object.values(days).filter((s) => !s.old && !s.hand && s.tool === tool).sort((a, b) => (a.d < b.d ? 1 : -1));
+  return Object.values(days).filter((s) => !s.old && !s.hand && !s.cnt && s.tool === tool).sort((a, b) => (a.d < b.d ? 1 : -1));
 }
 // 記録にある道具(古い測り方を除く)。多く振った順
 export function tools(days) {
   const c = {};
-  for (const s of Object.values(days)) if (!s.old && !s.hand) c[s.tool] = (c[s.tool] || 0) + s.n;
+  for (const s of Object.values(days)) if (!s.old && !s.hand && !s.cnt) c[s.tool] = (c[s.tool] || 0) + s.n;
   return Object.keys(c).sort((a, b) => c[b] - c[a]);
 }
 // 手で入れた本数を、日ごとのまとめに足す(本数だけ。平均・最高・自己ベストには入れない)。保存はしない(元は HAND_KEY)
@@ -152,12 +157,12 @@ export function insight(days, tool, today, goal = {}) {
   } else {
     const a = t.sum / t.n;
     if (bestBeforeV > 0 && t.best > bestBeforeV) { r.tone = 'pb'; r.head = `自己ベスト更新です! ${t.best.toFixed(1)} m/秒。前の ${bestBeforeV.toFixed(1)} から伸びましたね。`; }
-    else if (t.n < AVG_MIN_N) { r.tone = 'wait'; r.head = `あと${AVG_MIN_N - t.n}本振ると、今日の平均が出ますよ。`; }
+    else if (t.n < AVG_MIN_N) { r.tone = 'wait'; r.head = `あと${AVG_MIN_N - t.n}本、竹刀がはっきり映る振りがあると、今日の平均が出ますよ。`; }
     else if (avg7 == null) { r.tone = 'flat'; r.head = `はじめまして。今日の平均は ${a.toFixed(1)} です。ここから一緒に伸ばしていきましょう。`; }
     else {
       const d = a - avg7;
       if (d >= 0.3) { r.tone = 'up'; r.head = `今日は調子がいいですね。平均 ${a.toFixed(1)}、いつもより ${d.toFixed(1)} 速いです。`; }
-      else if (d <= -0.3) { r.tone = 'down'; r.head = `今日も${t.n}本、よく振りましたね。こういう日は、一本一本の形を丁寧に振りましょう。`; }
+      else if (d <= -0.3) { r.tone = 'down'; r.head = `今日も${nToday}本、よく振りましたね。こういう日は、一本一本の形を丁寧に振りましょう。`; }
       else { r.tone = 'flat'; r.head = `今日も安定していますね。平均 ${a.toFixed(1)} です。`; }
     }
     // 次の一つ: 本数の目標 → 1日の平均の最高 → 目標を決める、の順に1つだけ

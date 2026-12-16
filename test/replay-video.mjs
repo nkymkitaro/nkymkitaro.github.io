@@ -110,6 +110,7 @@ async function sword(video, crop) {
   return { grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + c[0] * k, y0 + c[1] * k], conf: [a[2], c[2]] };
 }
 // lab/speedometer.html の aiCropFromPose・aiCrop と同じ(骨格は処理の座標 PW×PH で持つので、映像の座標に直す)
+const aiTL = []; // AI が竹刀を見つけたか(時刻, 0/1)。1本ごとの確かさに使う
 let aiSwapN = 0, aiRow = null, annoKp = null, lastAi = null, aiSide = 0, aiN = 0, aiOkN = 0;
 function aiCrop(t) {
   let fromPose = null;
@@ -149,7 +150,7 @@ for await (const chunk of ff.stdout) {
     if ((fi - 1) % EVERY) continue; // 処理が追いつかずに飛ぶコマ(--every)
     if (AI) { // ページの aiFrame・aiDone と同じ。切り出せないときは色で探す
       const crop = (fi - 1) % (EVERY * AI_EVERY) ? null : aiCrop(t); eng.aiAng = null; aiRow = null;
-      if (crop) { const d = await sword(video, crop), ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8; lastAi = { grip: d.grip, ok, at: t }; if (ok && d.conf[0] > 0.5 && d.conf[1] > 0.5) swLens.push([t, Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1])]); aiRow = [crop.map((x) => Math.round(x)), d.grip.map((x) => +x.toFixed(1)), d.tip.map((x) => +x.toFixed(1)), d.conf.map((x) => +x.toFixed(3))]; aiN++; if (ok) aiOkN++; let g = d.grip, tp = d.tip;
+      if (crop) { const d = await sword(video, crop), ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8; lastAi = { grip: d.grip, ok, at: t }; if (ok && d.conf[0] > 0.5 && d.conf[1] > 0.5) swLens.push([t, Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1])]); aiRow = [crop.map((x) => Math.round(x)), d.grip.map((x) => +x.toFixed(1)), d.tip.map((x) => +x.toFixed(1)), d.conf.map((x) => +x.toFixed(3))]; aiN++; if (ok) aiOkN++; aiTL.push([t, ok ? 1 : 0]); let g = d.grip, tp = d.tip;
         if (ok && AI_ORIENT && annoKp) { // 骨格の手首に近い端を手元にする(手元と剣先の入れ替わりを直す)
           const sx = VW / PW, sy = VH / PH, w = [9, 10].map((j) => annoKp.kp[j]).filter((q) => q && q[2] > 0.2).map((q) => [q[0] * sx, q[1] * sy]);
           if (w.length) { const h = [w.reduce((m, q) => m + q[0], 0) / w.length, w.reduce((m, q) => m + q[1], 0) / w.length]; if (Math.hypot(tp[0] - h[0], tp[1] - h[1]) < Math.hypot(g[0] - h[0], g[1] - h[1])) { [g, tp] = [tp, g]; aiSwapN++; } }
@@ -169,7 +170,8 @@ for await (const chunk of ff.stdout) {
 }
 eng._flush(cur + 10); // 最後の決める前の1本を決める
 const ds = eng.downSign(), downs = eng.swings.filter((s) => s.sign === ds).concat(eng.pending.filter((q) => q.sign === ds)).sort((a, b) => a.t - b.t);
-const list = downs.map((s) => ({ t: +s.t.toFixed(3), hitT: s.hitT != null ? +s.hitT.toFixed(3) : null, v: +s.v.toFixed(2), capped: !!s.capped, lowFps: !!s.lowFps }));
+const aiFrac = (t) => { const w = aiTL.filter((q) => q[0] >= t - 0.6 && q[0] <= t + 0.1); return w.length ? +(w.reduce((m, q) => m + q[1], 0) / w.length).toFixed(2) : null; };
+const list = downs.map((s) => ({ t: +s.t.toFixed(3), hitT: s.hitT != null ? +s.hitT.toFixed(3) : null, v: +s.v.toFixed(2), capped: !!s.capped, lowFps: !!s.lowFps, aiFrac: aiFrac(s.hitT != null ? s.hitT : s.t) }));
 
 let report = null;
 const truthFile = opt('--truth');
