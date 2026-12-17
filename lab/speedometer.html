@@ -247,9 +247,9 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261217a';
+import { wireBack } from './js/kensoku-log.js?v=20261217b';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261217a';
+const PAGE_VER = '20261217b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -401,6 +401,7 @@ function begin() {
 // 2026-12-15: 計算役(worker)を2つにして、交互に渡す。1つだと、遅い端末(Android 10)で処理がカメラの半分(約14コマ/秒)に落ちていた。
 // 答えは渡した順に使う(後に渡したコマの答えが先に返っても、前のコマを待つ)。?aiw=1 で1つに戻せる(比べる用)
 const AI_W = (() => { const q = parseInt(new URLSearchParams(location.search).get('aiw'), 10); return q >= 1 && q <= 3 ? q : ((navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1); })();
+let aiRec = []; // 録画用: AI の答え(コマの時刻つき。直近2秒)
 let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = [], aiTL = []; // aiTL: [映像の時刻, AIが竹刀を見つけたか 0/1](直近10秒。1本ごとの確かさに使う) // aiQ: AI に渡したコマ(渡した順)
 const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
@@ -449,7 +450,8 @@ function aiFlush() { while (aiQ.length && aiQ[0].d) aiUse(aiQ.shift()); } // 渡
 function aiUse(P) {
   const d = P.d; if (d.busy || !P.bm) { if (P.bm) P.bm.close(); return; }
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
-  lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight };
+  lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight, t: P.t };
+  aiRec.push(lastAi); while (aiRec.length && aiRec[0].t < P.t - 2) aiRec.shift();
   aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++; aiTL.push([P.t, ok ? 1 : 0]); while (aiTL.length && aiTL[0][0] < P.t - 10) aiTL.shift();
   eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
   const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
@@ -464,7 +466,7 @@ function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経�
 }
 // ---- 1コマごと ----
 function onFrame(now, md) {
-  const t = md.mediaTime, t0 = performance.now(); recDraw();
+  const t = md.mediaTime, t0 = performance.now(); recTick(t);
   if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
@@ -591,14 +593,28 @@ function recStream() {
   } catch (e) { recCv = null; return null; }
 }
 function recBox(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function recDraw() {
-  if (!recCv || !recCx) return; const r0 = performance.now(); try { recDraw0(); } finally { perf.rec += performance.now() - r0; perf.recN++; }
+function recDraw(src, ai) {
+  if (!recCv || !recCx) return; const r0 = performance.now(); try { recDraw0(src, ai); } finally { perf.rec += performance.now() - r0; perf.recN++; }
 }
-function recDraw0() {
+// 2026-12-17 中山さん「黄色い線が1コマ前な気がする」: AI の答えは数コマ遅れて返るので、今の映像に重ねると線が遅れて見える。
+// 録画では映像のコマをしばらく取っておき、そのコマの AI の答えが返ってから、同じコマに線を描いて録画に出す(録画が0.1〜0.3秒ほど遅れるだけ)
+let recBuf = [];
+function recClear() { for (const f of recBuf) f.bm.close(); recBuf = []; }
+function aiAt(t) { let b = null; for (const a of aiRec) if (Math.abs(a.t - t) < 0.12 && (!b || Math.abs(a.t - t) < Math.abs(b.t - t))) b = a; return b; }
+function recTick(t) {
+  if (!recCv || !recCx) { if (recBuf.length) recClear(); return; }
+  if (!aiOn() || $('recAnno').value !== 'on' || typeof createImageBitmap === 'undefined') { if (recBuf.length) recClear(); recDraw(); return; }
+  // 古い順に1コマ出す: そのコマの答えが返った(最後の答えの時刻を過ぎた)か、0.6秒以上待った
+  const aT = aiRec.length ? aiRec[aiRec.length - 1].t : -1;
+  if (recBuf.length > 20) { recBuf.shift().bm.close(); } // 詰まったら古いのを捨てる
+  if (recBuf.length && (recBuf[0].t <= aT || t - recBuf[0].t > 0.6)) { const f = recBuf.shift(); recDraw(f.bm, aiAt(f.t) || { ok: false }); f.bm.close(); }
+  createImageBitmap(v, { resizeWidth: recCv.width, resizeHeight: recCv.height }).then((bm) => { if (recCv) recBuf.push({ t, bm }); else bm.close(); }).catch(() => { /* このコマは録らない */ });
+}
+function recDraw0(src, ai) {
   const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
-  try { c.drawImage(v, 0, 0, W, H); } catch (e) { return; }
+  try { c.drawImage(src || v, 0, 0, W, H); } catch (e) { return; }
   // 2026-12-17 中山さん「保存する動画にAIの検出結果(リアルタイムで見えてたやつ)をのせたい」: 画面と同じ竹刀の線・骨格を録画にも描く
-  if ($('recAnno').value === 'on' && eng.H) { const R = eng.roi || { x: 0, y: 0, w: 1, h: 1 }, r = { x: R.x * W, y: R.y * H, w: R.w * W }, k = r.w / eng.W; try { drawAnno({ x: 0, y: 0, w: W, h: H }, (p) => [r.x + p[0] * k, r.y + p[1] * k], c, W); } catch (e) { /* 描けなくても録画は続ける */ } }
+  if ($('recAnno').value === 'on' && eng.H) { const R = eng.roi || { x: 0, y: 0, w: 1, h: 1 }, r = { x: R.x * W, y: R.y * H, w: R.w * W }, k = r.w / eng.W; try { drawAnno({ x: 0, y: 0, w: W, h: H }, (p) => [r.x + p[0] * k, r.y + p[1] * k], c, W, ai); } catch (e) { /* 描けなくても録画は続ける */ } }
   const D = downs(), n = countNow(), now = performance.now();
   // 左上: 本数(大)と、平均・最高
   const avg = D.length ? fmtAvg(trimMean(D.map(val)), D.length) : '-', best = D.length ? fmtSw(D.reduce((m, x) => Math.max(m, pkOf(x)), 0)) : '-';
@@ -838,7 +854,7 @@ function draw() {
 // その長さまで伸ばして描く(剣先が画面の外・見えない部分)。画面の外に出る点は描かず、外へ出る所の端に矢印を出す
 let annoKp = null;
 const BONES = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [0, 5], [0, 6]];
-function drawAnno(r0, P, c = oc, cw = ov.width) { // c: 描く先(画面の重ね絵 or 録画のキャンバス)
+function drawAnno(r0, P, c = oc, cw = ov.width, ai = null) { // c: 描く先(画面の重ね絵 or 録画のキャンバス)。ai: そのコマの AI の答え(録画用。無ければ最新の答え)
   const dotR = Math.max(3, cw / 130), lw = Math.max(2, cw / 260);
   if (annoKp && performance.now() - annoKp.at < 500) { // 骨格
     const A = annoKp, Q = (q) => [r0.x + q[0] / A.W * r0.w, r0.y + q[1] / A.H * r0.h], ok = (j) => A.kp[j] && A.kp[j][2] > 0.25;
@@ -848,8 +864,8 @@ function drawAnno(r0, P, c = oc, cw = ov.width) { // c: 描く先(画面の重�
     for (let j = 0; j < 17; j++) if (ok(j)) { const p = Q(A.kp[j]); c.beginPath(); c.arc(p[0], p[1], j === 9 || j === 10 ? dotR * 1.4 : dotR, 0, 7); c.fill(); }
   }
   if ($('detMode').value === 'ai') { // AI(試作): モデルの2点(映像の座標)から5点を描く。自信のないコマは描かない
-    if (!lastAi || !lastAi.ok || performance.now() - lastAi.at > 300) return;
-    const Vp = (q) => [r0.x + q[0] / lastAi.vw * r0.w, r0.y + q[1] / lastAi.vh * r0.h], g = Vp(lastAi.grip), tp = Vp(lastAi.tip);
+    const A = ai || lastAi; if (!A || !A.ok || (!ai && performance.now() - A.at > 300)) return;
+    const Vp = (q) => [r0.x + q[0] / A.vw * r0.w, r0.y + q[1] / A.vh * r0.h], g = Vp(A.grip), tp = Vp(A.tip);
     c.strokeStyle = 'rgba(255,214,10,.9)'; c.lineWidth = lw * 1.6; c.beginPath(); c.moveTo(g[0], g[1]); c.lineTo(tp[0], tp[1]); c.stroke();
     for (let i = 0; i <= 4; i++) { const p = [g[0] + (tp[0] - g[0]) * i / 4, g[1] + (tp[1] - g[1]) * i / 4]; c.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; c.beginPath(); c.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); c.fill(); }
     return;
