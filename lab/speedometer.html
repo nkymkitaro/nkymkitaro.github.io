@@ -219,7 +219,7 @@
     <h4>記録(この端末の中だけ)</h4>
     <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
     <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
-    <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label>
+    <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label><label>録画に竹刀と骨格の線 <select id="recAnno"><option value="on">入れる</option><option value="off">入れない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <span id="logInfo"></span>
   </div></details>
@@ -247,9 +247,9 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261216d';
+import { wireBack } from './js/kensoku-log.js?v=20261217a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261216d';
+const PAGE_VER = '20261217a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -564,6 +564,8 @@ let rec = null, recChunks = [], recBytes = 0, recUrl = '', recT0 = 0, recDur = 0
 const REC_MAX = 150e6; // 約5分(4Mbps)。超えたら録画だけ止める(測るのは続く)
 try { if (localStorage.getItem('mitori.speedo.rec') === 'off') $('recSel').value = 'off'; } catch (e) { /* そのまま */ }
 $('recSel').onchange = () => { try { localStorage.setItem('mitori.speedo.rec', $('recSel').value); } catch (e) { /* そのまま */ } };
+try { if (localStorage.getItem('mitori.speedo.recAnno') === 'off') $('recAnno').value = 'off'; } catch (e) { /* そのまま */ }
+$('recAnno').onchange = () => { try { localStorage.setItem('mitori.speedo.recAnno', $('recAnno').value); } catch (e) { /* そのまま */ } };
 function pickMime() { if (typeof MediaRecorder === 'undefined') return null; for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) { /* 次へ */ } } return ''; }
 function discardRec() { rec = null; recChunks = []; recBytes = 0; if (recUrl) { URL.revokeObjectURL(recUrl); recUrl = ''; } $('saveBar').style.display = 'none'; }
 function startRec() {
@@ -595,6 +597,8 @@ function recDraw() {
 function recDraw0() {
   const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
   try { c.drawImage(v, 0, 0, W, H); } catch (e) { return; }
+  // 2026-12-17 中山さん「保存する動画にAIの検出結果(リアルタイムで見えてたやつ)をのせたい」: 画面と同じ竹刀の線・骨格を録画にも描く
+  if ($('recAnno').value === 'on' && eng.H) { const R = eng.roi || { x: 0, y: 0, w: 1, h: 1 }, r = { x: R.x * W, y: R.y * H, w: R.w * W }, k = r.w / eng.W; try { drawAnno({ x: 0, y: 0, w: W, h: H }, (p) => [r.x + p[0] * k, r.y + p[1] * k], c, W); } catch (e) { /* 描けなくても録画は続ける */ } }
   const D = downs(), n = countNow(), now = performance.now();
   // 左上: 本数(大)と、平均・最高
   const avg = D.length ? fmtAvg(trimMean(D.map(val)), D.length) : '-', best = D.length ? fmtSw(D.reduce((m, x) => Math.max(m, pkOf(x)), 0)) : '-';
@@ -834,20 +838,20 @@ function draw() {
 // その長さまで伸ばして描く(剣先が画面の外・見えない部分)。画面の外に出る点は描かず、外へ出る所の端に矢印を出す
 let annoKp = null;
 const BONES = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [0, 5], [0, 6]];
-function drawAnno(r0, P) {
-  const dotR = Math.max(3, ov.width / 130), lw = Math.max(2, ov.width / 260);
+function drawAnno(r0, P, c = oc, cw = ov.width) { // c: 描く先(画面の重ね絵 or 録画のキャンバス)
+  const dotR = Math.max(3, cw / 130), lw = Math.max(2, cw / 260);
   if (annoKp && performance.now() - annoKp.at < 500) { // 骨格
     const A = annoKp, Q = (q) => [r0.x + q[0] / A.W * r0.w, r0.y + q[1] / A.H * r0.h], ok = (j) => A.kp[j] && A.kp[j][2] > 0.25;
-    oc.strokeStyle = 'rgba(255,255,255,.85)'; oc.lineWidth = lw; oc.lineCap = 'round'; oc.beginPath();
-    for (const [a, b] of BONES) if (ok(a) && ok(b)) { const p = Q(A.kp[a]), q = Q(A.kp[b]); oc.moveTo(p[0], p[1]); oc.lineTo(q[0], q[1]); }
-    oc.stroke(); oc.fillStyle = '#4dc3ff';
-    for (let j = 0; j < 17; j++) if (ok(j)) { const p = Q(A.kp[j]); oc.beginPath(); oc.arc(p[0], p[1], j === 9 || j === 10 ? dotR * 1.4 : dotR, 0, 7); oc.fill(); }
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = lw; c.lineCap = 'round'; c.beginPath();
+    for (const [a, b] of BONES) if (ok(a) && ok(b)) { const p = Q(A.kp[a]), q = Q(A.kp[b]); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); }
+    c.stroke(); c.fillStyle = '#4dc3ff';
+    for (let j = 0; j < 17; j++) if (ok(j)) { const p = Q(A.kp[j]); c.beginPath(); c.arc(p[0], p[1], j === 9 || j === 10 ? dotR * 1.4 : dotR, 0, 7); c.fill(); }
   }
   if ($('detMode').value === 'ai') { // AI(試作): モデルの2点(映像の座標)から5点を描く。自信のないコマは描かない
     if (!lastAi || !lastAi.ok || performance.now() - lastAi.at > 300) return;
     const Vp = (q) => [r0.x + q[0] / lastAi.vw * r0.w, r0.y + q[1] / lastAi.vh * r0.h], g = Vp(lastAi.grip), tp = Vp(lastAi.tip);
-    oc.strokeStyle = 'rgba(255,214,10,.9)'; oc.lineWidth = lw * 1.6; oc.beginPath(); oc.moveTo(g[0], g[1]); oc.lineTo(tp[0], tp[1]); oc.stroke();
-    for (let i = 0; i <= 4; i++) { const p = [g[0] + (tp[0] - g[0]) * i / 4, g[1] + (tp[1] - g[1]) * i / 4]; oc.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; oc.beginPath(); oc.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); oc.fill(); }
+    c.strokeStyle = 'rgba(255,214,10,.9)'; c.lineWidth = lw * 1.6; c.beginPath(); c.moveTo(g[0], g[1]); c.lineTo(tp[0], tp[1]); c.stroke();
+    for (let i = 0; i <= 4; i++) { const p = [g[0] + (tp[0] - g[0]) * i / 4, g[1] + (tp[1] - g[1]) * i / 4]; c.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; c.beginPath(); c.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); c.fill(); }
     return;
   }
   const S = eng.samples, s = S.length ? S[S.length - 1] : null; if (!s || s.ang == null || !s.tip || !s.len) return; // 竹刀(今のコマで見つけたときだけ)
@@ -857,11 +861,11 @@ function drawAnno(r0, P) {
   const a = pts[0], b = pts[4]; let tx = 1; // 手元→剣先の線のうち、画面の中の部分(はみ出す所で切る)
   for (const [lo, hi, d0, d1] of [[r0.x, r0.x + r0.w, a[0], b[0]], [r0.y, r0.y + r0.h, a[1], b[1]]]) { if (d1 > hi && d1 !== d0) tx = Math.min(tx, (hi - d0) / (d1 - d0)); if (d1 < lo && d1 !== d0) tx = Math.min(tx, (lo - d0) / (d1 - d0)); }
   tx = Math.max(0, tx); const e = [a[0] + (b[0] - a[0]) * tx, a[1] + (b[1] - a[1]) * tx];
-  oc.strokeStyle = 'rgba(255,214,10,.9)'; oc.lineWidth = lw * 1.6; oc.beginPath(); oc.moveTo(a[0], a[1]); oc.lineTo(e[0], e[1]); oc.stroke();
-  pts.forEach((p, i) => { if (!inside(p)) return; oc.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; oc.beginPath(); oc.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); oc.fill(); });
+  c.strokeStyle = 'rgba(255,214,10,.9)'; c.lineWidth = lw * 1.6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(e[0], e[1]); c.stroke();
+  pts.forEach((p, i) => { if (!inside(p)) return; c.fillStyle = i === 4 ? '#ff3b30' : '#ffd60a'; c.beginPath(); c.arc(p[0], p[1], i === 4 ? dotR * 1.6 : dotR * 1.2, 0, 7); c.fill(); });
   if (tx < 1) { // 剣先が画面の外: 外へ出る所に矢印
-    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), z = dotR * 3.2; oc.fillStyle = '#ff3b30'; oc.beginPath();
-    oc.moveTo(e[0], e[1]); oc.lineTo(e[0] - z * Math.cos(ang - 0.5), e[1] - z * Math.sin(ang - 0.5)); oc.lineTo(e[0] - z * Math.cos(ang + 0.5), e[1] - z * Math.sin(ang + 0.5)); oc.closePath(); oc.fill();
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), z = dotR * 3.2; c.fillStyle = '#ff3b30'; c.beginPath();
+    c.moveTo(e[0], e[1]); c.lineTo(e[0] - z * Math.cos(ang - 0.5), e[1] - z * Math.sin(ang - 0.5)); c.lineTo(e[0] - z * Math.cos(ang + 0.5), e[1] - z * Math.sin(ang + 0.5)); c.closePath(); c.fill();
   }
 }
 function vidRect() { // 映像が実際に映っている場所(object-fit: contain)
