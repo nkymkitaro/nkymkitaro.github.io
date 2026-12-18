@@ -193,7 +193,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button type="button" id="toastUndo">取り消す</button></div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js?v=20261215e';
+import * as K from './js/kensoku-log.js?v=20261218a';
 
 const $ = (id) => document.getElementById(id);
 // ?demo=1: 見本の記録で見た目を確かめる(端末の記録は読まず、書きもしない。中山さん 2026-11-23「モックページ作って」)
@@ -271,6 +271,13 @@ function render() {
     const parts = []; if (r.shot && (r.typed || r.fixed)) parts.push(`撮影${r.shot}`); if (r.typed) parts.push(r.shot || r.fixed ? `手入力${r.typed}` : '手入力'); if (r.fixed) parts.push(`直し${sgn(r.fixed)}`); if (s && s.old) parts.push('古い測り方');
     return `<tr${r.hn ? ` class="tap" data-day="${r.d}" tabindex="0" role="button"` : ''}><td>${dd.getMonth() + 1}/${dd.getDate()}(${wk})${r.hn ? '<span class="go"> ›</span>' : ''}${parts.length ? `<span class="old">${parts.join('・')}</span>` : ''}</td><td>${r.n}</td><td>${s ? (s.sum / s.n).toFixed(1) : '—'}</td><td class="${isPb ? 'pbv' : ''}">${s ? s.best.toFixed(1) : '—'}</td></tr>`;
   }).join('')}</tbody></table>${all.length > 7 ? `<div class="more"><button class="btn sm" id="btnAll" type="button" aria-expanded="${showAll}">${showAll ? '最近7日だけにする' : `すべて見る(${all.length}日)`}</button></div>` : ''}${oldOnly && showAll ? '<p class="note" style="margin:10px 0 0">「古い測り方」は 11/23 より前の記録で、高めに出ます(グラフ・自己ベストには入れていません)。</p>' : ''}${all.some((r) => r.hn) ? '<p class="note" style="margin:10px 0 0">手で入れた日・直した日は、押すと中身を見て消せます。</p>' : ''}</section>`;
+
+  // 撮った回の数え(2026-12-16): AI の数えと、本人が決めた本数のずれ(AI を良くするため。端末の外には出さない)。確かめた回(本数を確かめて残した回)だけで、ずれの割合を出す
+  let sess = []; try { sess = JSON.parse(localStorage.getItem(K.SESS_KEY) || '[]'); } catch (e) { sess = []; }
+  if (sess.length) {
+    const cf = sess.filter((x) => x.confirmed), dif = cf.reduce((m, x) => m + Math.abs(x.ai - x.n), 0), tot = cf.reduce((m, x) => m + x.n, 0);
+    h += `<section class="sec"><h2><span class="lb">AIの数え</span></h2><p class="note" style="margin:0 0 10px">${cf.length ? `本数を確かめた${cf.length}回で、AIの数えのずれは 合わせて${dif}本(${tot ? Math.round(dif / tot * 100) : 0}%)でした。` : 'ケンソク！で止めたあと、本数を確かめて残すと、AIの数えのずれがここに出ます。'}</p><table><thead><tr><th>日時</th><th>AI</th><th>本人</th><th>ずれ</th></tr></thead><tbody>${sess.slice(-10).reverse().map((x) => { const dt = new Date(x.at); return `<tr><td>${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}</td><td>${x.ai}</td><td>${x.confirmed ? x.n : '未確認'}</td><td>${x.confirmed ? sgn(x.n - x.ai) : '—'}</td></tr>`; }).join('')}</tbody></table></section>`;
+  }
 
   $('main').innerHTML = h;
   drawChart(span === 'day' ? K.lastDays(allDays, tool, today, 14) : K.lastWeeks(allDays, tool, today, 12));
