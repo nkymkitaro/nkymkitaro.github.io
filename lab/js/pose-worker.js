@@ -17,7 +17,11 @@ onmessage = async (ev) => {
   if (H > 512) { W = Math.floor(W * 512 / H / 32) * 32 || 128; sc = W / r.w; ch = Math.round(r.h * sc); H = Math.ceil(ch / 32) * 32; }
   if (!cv) { cv = new OffscreenCanvas(W, H); cx = cv.getContext('2d', { willReadFrequently: true }); }
   cv.width = W; cv.height = H; cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
-  cx.drawImage(bitmap, r.x, r.y, r.w, r.h, 0, 0, W, ch); bitmap.close();
+  { // 映像の外にはみ出す部分は描かない(Safari ははみ出した切り出しを丸ごと描かないため。2026-12-19)
+    const ax = Math.max(0, r.x), ay = Math.max(0, r.y), bx = Math.min(VW, r.x + r.w), by = Math.min(VH, r.y + r.h);
+    if (bx > ax && by > ay) cx.drawImage(bitmap, ax, ay, bx - ax, by - ay, (ax - r.x) * sc, (ay - r.y) * sc, (bx - ax) * sc, (by - ay) * sc);
+  }
+  bitmap.close();
   const px = cx.getImageData(0, 0, W, H).data, d = new Int32Array(W * H * 3);
   for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
   const o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data;
