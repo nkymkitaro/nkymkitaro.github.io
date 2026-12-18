@@ -39,7 +39,13 @@ onmessage = async (ev) => {
   const { bm, crop, t } = ev.data;
   if (!sess) { bm.close(); postMessage({ t, busy: true }); return; }
   const [x0, y0, side] = crop;
-  cx.fillStyle = '#777'; cx.fillRect(0, 0, S, S); cx.drawImage(bm, x0, y0, side, side, 0, 0, S, S); bm.close();
+  cx.fillStyle = '#777'; cx.fillRect(0, 0, S, S);
+  // 切り出しが映像の外にはみ出すときは、映像の中の部分だけを、その位置に描く(外は灰色のまま。学習と同じ)。
+  // 2026-12-19: Safari(iPhone)は、はみ出した切り出しを丸ごと描かない(Chrome は中だけ描く)。手元のまわり胴×6 はほぼ毎回はみ出すので、
+  // iPhone では AI に灰色の絵しか届かず、竹刀が一度も見つからなかった
+  const ax = Math.max(0, x0), ay = Math.max(0, y0), bx = Math.min(bm.width, x0 + side), by = Math.min(bm.height, y0 + side), k0 = S / side;
+  if (bx > ax && by > ay) cx.drawImage(bm, ax, ay, bx - ax, by - ay, (ax - x0) * k0, (ay - y0) * k0, (bx - ax) * k0, (by - ay) * k0);
+  bm.close();
   const d = cx.getImageData(0, 0, S, S).data; for (let i = 0, o = 0; i < d.length; i += 4) { buf[o++] = d[i]; buf[o++] = d[i + 1]; buf[o++] = d[i + 2]; }
   const r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3]) }); const h = r.heat.data;
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;

@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261218b';
+const PAGE_VER = '20261219a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -312,7 +312,7 @@ const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let po
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
 function startWorker() {
   if (worker) return;
-  try { worker = new Worker('./js/pose-worker.js?v=20261212c'); } catch (e) { worker = null; return; }
+  try { worker = new Worker('./js/pose-worker.js?v=20261219a'); } catch (e) { worker = null; return; }
   worker.onmessage = (ev) => {
     const d = ev.data; if (d.ready || d.error) { if (d.error) stat.textContent = '骨格の読み込みに失敗(道具だけで測ります)'; return; }
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); }
@@ -412,7 +412,7 @@ const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
   for (let i = 0; i < AI_W; i++) {
-    let w; try { w = new Worker(`./js/sword-worker.js?v=20261216b&m=${AI_MODEL}`); } catch (e) { break; }
+    let w; try { w = new Worker(`./js/sword-worker.js?v=20261219a&m=${AI_MODEL}`); } catch (e) { break; }
     const W = { w, ready: false, busy: false, dead: false }; swWs.push(W);
     w.onmessage = (ev) => {
       const d = ev.data; if (d.ready) { W.ready = true; return; }
