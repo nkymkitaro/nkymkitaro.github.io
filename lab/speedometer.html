@@ -246,10 +246,10 @@
 </footer>
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261215f'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261217b';
+import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261217b';
+const PAGE_VER = '20261218a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -407,7 +407,7 @@ const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
 const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
-const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
