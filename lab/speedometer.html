@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261218a';
+const PAGE_VER = '20261218b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -466,7 +466,7 @@ function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経�
 }
 // ---- 1コマごと ----
 function onFrame(now, md) {
-  const t = md.mediaTime, t0 = performance.now(); recTick(t);
+  const t = md.mediaTime, t0 = performance.now(); try { recTick(t); } catch (e) { recBad = true; recClear(); } // 録画の失敗で検出まで止めない
   if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
@@ -598,17 +598,20 @@ function recDraw(src, ai) {
 }
 // 2026-12-17 中山さん「黄色い線が1コマ前な気がする」: AI の答えは数コマ遅れて返るので、今の映像に重ねると線が遅れて見える。
 // 録画では映像のコマをしばらく取っておき、そのコマの AI の答えが返ってから、同じコマに線を描いて録画に出す(録画が0.1〜0.3秒ほど遅れるだけ)
-let recBuf = [];
-function recClear() { for (const f of recBuf) f.bm.close(); recBuf = []; }
+// 2026-12-18: 取っておくコマは ImageBitmap(縮小オプション)ではなく、使い回すキャンバスに描く(iPhone の Safari で createImageBitmap の縮小が効かない・投げると、1コマの処理ごと止まり人も竹刀も見つからなくなる疑いがあったため)
+let recBuf = [], recPool = [], recBad = false;
+function recClear() { for (const f of recBuf) recPool.push(f.cv); recBuf = []; }
 function aiAt(t) { let b = null; for (const a of aiRec) if (Math.abs(a.t - t) < 0.12 && (!b || Math.abs(a.t - t) < Math.abs(b.t - t))) b = a; return b; }
 function recTick(t) {
   if (!recCv || !recCx) { if (recBuf.length) recClear(); return; }
-  if (!aiOn() || $('recAnno').value !== 'on' || typeof createImageBitmap === 'undefined') { if (recBuf.length) recClear(); recDraw(); return; }
-  // 古い順に1コマ出す: そのコマの答えが返った(最後の答えの時刻を過ぎた)か、0.6秒以上待った
+  if (recBad || !aiOn() || $('recAnno').value !== 'on') { if (recBuf.length) recClear(); recDraw(); return; }
+  // 古い順に1コマ出す: そのコマの答えが返った(最後の答えの時刻を過ぎた)か、0.5秒以上待った
   const aT = aiRec.length ? aiRec[aiRec.length - 1].t : -1;
-  if (recBuf.length > 20) { recBuf.shift().bm.close(); } // 詰まったら古いのを捨てる
-  if (recBuf.length && (recBuf[0].t <= aT || t - recBuf[0].t > 0.6)) { const f = recBuf.shift(); recDraw(f.bm, aiAt(f.t) || { ok: false }); f.bm.close(); }
-  createImageBitmap(v, { resizeWidth: recCv.width, resizeHeight: recCv.height }).then((bm) => { if (recCv) recBuf.push({ t, bm }); else bm.close(); }).catch(() => { /* このコマは録らない */ });
+  while (recBuf.length > 12) recPool.push(recBuf.shift().cv); // 詰まったら古いのを捨てる(取っておくのは最大12コマ)
+  if (recBuf.length && (recBuf[0].t <= aT || t - recBuf[0].t > 0.5)) { const f = recBuf.shift(); recDraw(f.cv, aiAt(f.t) || { ok: false }); recPool.push(f.cv); }
+  let cv = recPool.pop();
+  if (!cv || cv.width !== recCv.width || cv.height !== recCv.height) { cv = document.createElement('canvas'); cv.width = recCv.width; cv.height = recCv.height; }
+  cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); recBuf.push({ t, cv });
 }
 function recDraw0(src, ai) {
   const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
