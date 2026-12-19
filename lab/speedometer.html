@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219c';
+const PAGE_VER = '20261219d';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -354,6 +354,7 @@ const KSLOGO = $('band').innerHTML; // ロゴ「ケンソク！」(案A 一太�
 function setGo(on) { const b = $('btnCam'); b.textContent = on ? 'とめる' : 'はじめる'; b.classList.toggle('stop', on); $('band').dataset.state = on ? 'on' : 'idle'; $('band').innerHTML = on ? '計測中' : KSLOGO; }
 $('btnCam').onclick = () => { if (running) stopAll(); else openCamera(); };
 async function openCamera() {
+  rawMT = null; liveClk = false; // 新しいカメラの映像では、コマの時刻の扱いを決め直す
   try {
     voiceUnlock(); stat.textContent = ''; discardRec();
     if (v.srcObject) v.srcObject.getTracks().forEach((tr) => tr.stop());
@@ -472,8 +473,16 @@ function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経�
   draw();
 }
 // ---- 1コマごと ----
+// 2026-12-19: iPhone の Safari では、カメラの映像のコマの時刻(mediaTime)が進まなかった(処理 0.0ms・骨格が最初の1回だけ・録画が1コマ)。
+// 時刻が進まないコマが来たら、それ以降は画面に出た時刻(now)をつなげて使う(ファイルの再生は今までどおり mediaTime)
+let rawMT = null, liveClk = false, clkOff = 0;
+function frameTime(now, md) {
+  if (isFile) return md.mediaTime;
+  if (!liveClk && rawMT != null && md.mediaTime <= rawMT) { liveClk = true; clkOff = (lastT != null ? lastT : 0) + 1 / 60 - now / 1000; }
+  rawMT = md.mediaTime; return liveClk ? now / 1000 + clkOff : md.mediaTime;
+}
 function onFrame(now, md) {
-  const t = md.mediaTime, t0 = performance.now(); try { recTick(t); } catch (e) { recBad = true; recClear(); } // 録画の失敗で検出まで止めない
+  const t = frameTime(now, md), t0 = performance.now(); try { recTick(t); } catch (e) { recBad = true; recClear(); } // 録画の失敗で検出まで止めない
   if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
