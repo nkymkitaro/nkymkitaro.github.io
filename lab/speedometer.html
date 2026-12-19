@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219a';
+const PAGE_VER = '20261219b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -575,10 +575,10 @@ function startRec() {
   const m = pickMime(); if (m === null) return;
   discardRec();
   const st = recStream() || v.srcObject; // 本数と速さを焼き込んだ映像。作れない端末は、カメラの映像そのまま
-  try { recMime = m; rec = new MediaRecorder(st, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; recCv = null; return; }
+  try { recMime = m; rec = new MediaRecorder(st, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; recDrop(); return; }
   const r = rec;
   r.ondataavailable = (e) => { if (e.data && e.data.size) { recChunks.push(e.data); recBytes += e.data.size; if (recBytes > REC_MAX && r.state === 'recording') { try { r.stop(); } catch (x) { /* そのまま */ } } } };
-  r.onstop = () => { if (rec === r) { rec = null; if (recCv && recCv.__st) recCv.__st.getTracks().forEach((k) => k.stop()); recCv = null; } recDur = Math.round((performance.now() - recT0) / 1000); showSave(); };
+  r.onstop = () => { if (rec === r) { rec = null; if (recCv && recCv.__st) recCv.__st.getTracks().forEach((k) => k.stop()); recDrop(); } recDur = Math.round((performance.now() - recT0) / 1000); showSave(); };
   recT0 = performance.now(); try { r.start(2000); } catch (e) { rec = null; }
 }
 // ---- 録画に本数と速さを焼き込む(2026-12-14 中山さん「出力される動画にも本数と速度を表示して、FBできるように」) ----
@@ -589,12 +589,19 @@ function recStream() {
     const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh || !HTMLCanvasElement.prototype.captureStream) return null;
     const sc = Math.min(1, 960 / Math.max(vw, vh)), cv = document.createElement('canvas'); // 960まで(1280の約半分の画素。描き直しを軽く)
     cv.width = Math.round(vw * sc / 2) * 2; cv.height = Math.round(vh * sc / 2) * 2;
-    recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw(); cv.__st = cv.captureStream(30); return cv.__st;
-  } catch (e) { recCv = null; return null; }
+    // 2026-12-19: iPhone の Safari は、ページに置いていないキャンバスからは最初の1コマしか録らなかった(19秒録って中身1コマ)。
+    // キャンバスを見えない小ささでページに置き、描くたびに requestFrame で「このコマを録って」と渡す(使えない端末は今までどおり 30コマ/秒)
+    cv.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:0'; document.body.appendChild(cv);
+    recCv = cv; recCx = cv.getContext('2d'); recLast = null; recDraw();
+    let st = cv.captureStream(0), tk = st.getVideoTracks()[0];
+    if (!tk || typeof tk.requestFrame !== 'function') { st.getTracks().forEach((k) => k.stop()); st = cv.captureStream(30); tk = null; }
+    cv.__st = st; cv.__tk = tk; if (tk) tk.requestFrame(); return st;
+  } catch (e) { recDrop(); return null; }
 }
+function recDrop() { if (recCv) { try { recCv.remove(); } catch (e) { /* そのまま */ } } recCv = null; }
 function recBox(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function recDraw(src, ai) {
-  if (!recCv || !recCx) return; const r0 = performance.now(); try { recDraw0(src, ai); } finally { perf.rec += performance.now() - r0; perf.recN++; }
+  if (!recCv || !recCx) return; const r0 = performance.now(); try { recDraw0(src, ai); if (recCv.__tk) recCv.__tk.requestFrame(); } finally { perf.rec += performance.now() - r0; perf.recN++; }
 }
 // 2026-12-17 中山さん「黄色い線が1コマ前な気がする」: AI の答えは数コマ遅れて返るので、今の映像に重ねると線が遅れて見える。
 // 録画では映像のコマをしばらく取っておき、そのコマの AI の答えが返ってから、同じコマに線を描いて録画に出す(録画が0.1〜0.3秒ほど遅れるだけ)
