@@ -224,6 +224,7 @@
     <label class="devonly">骨格 <select id="pose"><option value="on">使う(1秒10回)</option><option value="off">使わない</option></select></label>
     <h4 class="devonly">試験用</h4>
     <div class="row devonly"><button id="diagSave" type="button" class="file">診断を保存(数字だけ・映像なし)</button></div>
+    <div class="row devonly"><button id="btnDiagCopy" type="button" class="file">数字をコピー(今回の計測)</button></div>
     <div class="row devonly"><label class="file">動画で試す<input id="file" type="file" accept="video/*"></label></div>
     <label class="devonly">再生 <select id="rate"><option value="1">そのまま</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
@@ -260,7 +261,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219m';
+const PAGE_VER = '20261220a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -362,7 +363,7 @@ const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (ON
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
-  aiW = new Worker(`./js/ai-worker.js?v=20261219m&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
+  aiW = new Worker(`./js/ai-worker.js?v=20261220a&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
   aiW.onmessage = (ev) => { const d = ev.data; if (!d) return; if (d.kind === 'pose' || 'kp' in d) poseMsg(d); else if (swWs[0] && swWs[0].onMsg) swWs[0].onMsg(d); };
   aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.n = 0; } };
   return aiW;
@@ -371,7 +372,7 @@ function startWorker() {
   if (worker) return;
   poseReady = false; poseGot = 0;
   if (ONE) { try { worker = aiShared(); } catch (e) { worker = null; return; } poseReady = aiPoseReady; return; }
-  try { worker = new Worker(`./js/pose-worker.js?v=20261219m&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
+  try { worker = new Worker(`./js/pose-worker.js?v=20261220a&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
   worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
   worker.onmessage = (ev) => poseMsg(ev.data);
 }
@@ -483,7 +484,7 @@ function startSword() {
 }
 // 竹刀の計算役を立ち上げる。読み込みに失敗したら(メモリ不足など)、4秒待って1回だけ読み直す(2026-12-19)
 function swordUp(W) {
-  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261219m&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
+  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261220a&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
   Object.assign(W, { w, ready: false, n: 0, dead: false });
   const fail = (msg) => {
     wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.n = 0; if (ONE) { toast('AIの読み込みに失敗しました'); return; } try { w.terminate(); } catch (e) { /* そのまま */ } if (IOS_DEV) { aiFallback('竹刀のAI'); return; }
@@ -617,7 +618,7 @@ setInterval(() => {
   if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→測りながら覚える' : '覚えた') : '測りながら覚える'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'} ・ AI ${swWs.filter((W) => W.ready).length}/${AI_W}${poseRestarts ? ` ・ 骨格の立て直し ${poseRestarts}回` : ''}${wErr ? ` ・ エラー ${wErr.slice(0, 80)}` : ''}`;
-  if (running && !isFile && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す)
+  if (running && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す。2026-12-20 動画でも)
     if (st.width) camInfo = st; sessFps.push(frames); const ms = (k) => perf[k + 'N'] ? +(perf[k] / perf[k + 'N']).toFixed(1) : 0;
     sessFr += frames; sessRows.push([frames, camFps, ms('eng'), ms('rec'), ms('draw'), ms('pose'), +poseFps.toFixed(1), poseLat.length ? Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1]) : 0, aiOn() && lastAi ? 1 : 0]);
   }
@@ -857,7 +858,7 @@ function startPrep() {
   }
   /* 以下、いつもの準備 */
   prepOkShow = false;
-  if (isFile) { prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; applyBody(); return; }
+  if (isFile) { prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; applyBody(); return; } // 2026-12-20: 動画でも「数字をコピー」の数字を最初から数える(Safari と Chrome で同じ動画を流して比べる)
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() };
   applyBody(); prepRender([], PREP[0].msg, false); say(PREP[0].say);
 }
