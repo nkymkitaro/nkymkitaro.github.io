@@ -33,7 +33,7 @@ async function run(ev) {
     const q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
     const b = [q[52] * W / sc + r.x, q[51] * H / sc + r.y, q[54] * W / sc + r.x, q[53] * H / sc + r.y]; boxes.push(b);
     let a = (q[54] - q[52]) * (q[53] - q[51]);
-    if (prefer) { const pw = prefer[2] - prefer[0], ph = prefer[3] - prefer[1], dc = Math.hypot((b[0] + b[2] - prefer[0] - prefer[2]) / 2, (b[1] + b[3] - prefer[1] - prefer[3]) / 2) / Math.max(1, ph), hr = (b[3] - b[1]) / Math.max(1, ph); a = 1 / (1 + dc * 3 + Math.abs(Math.log(Math.max(0.05, hr))) * 2); void pw; } // 近くて大きさが同じほど高い
+    if (prefer) { const pw = prefer[2] - prefer[0], ph = prefer[3] - prefer[1], dc = Math.hypot((b[0] + b[2] - prefer[0] - prefer[2]) / 2, (b[1] + b[3] - prefer[1] - prefer[3]) / 2) / Math.max(1, ph), hr = (b[3] - b[1]) / Math.max(1, ph); if (dc > 1 || hr < 0.5 || hr > 2) continue; a = 1 / (1 + dc * 3 + Math.abs(Math.log(Math.max(0.05, hr))) * 2); void pw; } // 2026-12-19: 前の人から体の高さ1つ分より離れた人・大きさが倍以上違う人には移らない(通りがかった人・カメラの前の顔に移っていた) // 近くて大きさが同じほど高い
     if (a <= area) continue; area = a; bbox = b;
     best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
   }

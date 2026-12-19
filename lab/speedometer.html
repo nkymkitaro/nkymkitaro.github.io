@@ -249,7 +249,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219e';
+const PAGE_VER = '20261219f';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -310,18 +310,27 @@ addEventListener('resize', resize);
 // ---- 骨格(別の処理)。1秒10回まで。前の結果のまわりを切り出して読む ----
 const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let poseScale = 1;
 let wErr = '', poseRestarts = 0, poseReady = false, poseGot = 0; // poseGot: 今の計算役が答えた回数 // 計算役の最後のエラーと、骨格の計算役を立て直した回数(診断用。2026-12-19)
+let prevBoxAt = 0;
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
+// 2026-12-19: 骨格の読み込みに失敗したら(iPhone SE2 でメモリ不足になった)、少し待ってから2回まで読み直す。だめなら画面に出す
+let poseTries = 0;
+function poseRetry() {
+  try { worker && worker.terminate(); } catch (e) { /* そのまま */ } worker = null; poseBusy = false;
+  if (poseTries < 2) { poseTries++; setTimeout(() => { if (!worker && running) startWorker(); }, 4000); }
+  else { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません。ほかのタブやアプリを閉じて、開き直してください)'; toast('骨格の読み込みに失敗しました'); }
+}
 function startWorker() {
   if (worker) return;
-  poseReady = false; poseGot = 0; try { worker = new Worker('./js/pose-worker.js?v=20261219c'); } catch (e) { worker = null; return; }
+  poseReady = false; poseGot = 0; try { worker = new Worker('./js/pose-worker.js?v=20261219f'); } catch (e) { worker = null; return; }
   worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
   worker.onmessage = (ev) => {
-    const d = ev.data; if (d.ready) poseReady = true; if (d.ready || d.error) { if (d.error) { wErr = '骨格: ' + d.error; stat.textContent = '骨格の読み込みに失敗(道具だけで測ります)'; } return; }
+    const d = ev.data; if (d.ready) poseReady = true; if (d.ready || d.error) { if (d.error) { wErr = '骨格: ' + d.error; poseRetry(); } return; }
     if (d.err) wErr = '骨格: ' + d.err; else poseGot++;
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); }
     if (DEV && !isFile && diag.pose.length < 8000) diag.pose.push([d.t == null ? null : +d.t.toFixed(3), d.kp ? 1 : 0]);
     lastPoseMsgAt = performance.now(); if (d.kp) lastKpAt = performance.now(); annoKp = d.kp ? { kp: d.kp, W: pcv.width, H: pcv.height, at: performance.now() } : annoKp;
-    if (d.kp) { eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; } else prevBox = null; // 座標は縮めた画像のもの
+    if (d.kp) { eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; prevBoxAt = performance.now(); } else if (performance.now() - prevBoxAt > 1500) prevBox = null; // 座標は縮めた画像のもの
+    // 2026-12-19: 測っていた人を見失っても1.5秒は前の箱を覚えておく(すぐ忘れると、次のコマで一番大きく写った別の人・カメラの前の顔に移っていた)
   };
 }
 async function maybePose(t) {
@@ -419,17 +428,23 @@ const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.a
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
-  for (let i = 0; i < AI_W; i++) {
-    let w; try { w = new Worker(`./js/sword-worker.js?v=20261219c&m=${AI_MODEL}`); } catch (e) { break; }
-    const W = { w, ready: false, busy: false, dead: false }; swWs.push(W);
-    w.onerror = (e) => { wErr = '竹刀: ' + (e.message || 'error'); W.ready = false; W.dead = true; W.busy = false; };
-    w.onmessage = (ev) => {
-      const d = ev.data; if (d.ready) { W.ready = true; return; }
-      if (d.err) wErr = '竹刀: ' + d.err;
-      if (d.error) { wErr = '竹刀: ' + d.error; W.ready = false; W.dead = true; W.busy = false; if (swWs.every((x) => x.dead)) toast('AIの読み込みに失敗しました'); return; }
-      W.busy = false; aiDone(d);
-    };
-  }
+  for (let i = 0; i < AI_W; i++) { const W = { w: null, ready: false, busy: false, dead: false, tries: 0 }; swWs.push(W); swordUp(W); }
+}
+// 竹刀の計算役を立ち上げる。読み込みに失敗したら(メモリ不足など)、4秒待って1回だけ読み直す(2026-12-19)
+function swordUp(W) {
+  let w; try { w = new Worker(`./js/sword-worker.js?v=20261219c&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
+  Object.assign(W, { w, ready: false, busy: false, dead: false });
+  const fail = (msg) => {
+    wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.busy = false; try { w.terminate(); } catch (e) { /* そのまま */ }
+    if (W.tries < 1) { W.tries++; setTimeout(() => { if (W.dead) swordUp(W); }, 4000); } else if (swWs.every((x) => x.dead)) toast('AIの読み込みに失敗しました');
+  };
+  w.onerror = (e) => fail(e.message || 'error');
+  w.onmessage = (ev) => {
+    const d = ev.data; if (d.ready) { W.ready = true; return; }
+    if (d.err) wErr = '竹刀: ' + d.err;
+    if (d.error) { fail(d.error); return; }
+    W.busy = false; aiDone(d);
+  };
 }
 function aiCropFromPose() { // 骨格から切り出し: 手首の中点を中心に、一辺 = 胴の長さ×6(学習と同じ決め方)
   if (!annoKp || performance.now() - annoKp.at > 1500) return null;
@@ -824,7 +839,10 @@ let faceHist = [], slowHist = []; const PREP_LUMA = 70; // 明るさの基準(0�
 // ---- 表示 ----
 const downs = () => { const ds = eng.downSign(); return eng.swings.filter((s) => s.sign === ds); }; // 向きは1回だけ決める(本数が多いと、1本ごとに決め直すのが重い)
 // 打った直後の本数(2026-12-12 中山さん「振り下ろした後に読み上げて」): 骨格を待って決まる前の振り下ろし(pending)も含める。決まる前に外れたら、次のコマで減る
-const countNow = () => { const ds = eng.downSign(); return downs().length + eng.pending.filter((q) => q.sign === ds).length; };
+// 2026-12-19: 画面・読み上げ・録画の本数は、決まった振りだけを数え、減らさない。
+// (前は決まる前の1本も足していて、あとで数えないと決まったり、振り下ろしの向きの判断が入れ替わったりすると、1→0、7→6 のように減って見えた。決まるまでは0.2〜0.6秒)
+let shownN = 0;
+const countNow = () => { if (!eng.swings.length) shownN = 0; const n = downs().length; if (n > shownN) shownN = n; return shownN; };
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
 // 振り下ろし中の最大(打突の瞬間より少し前に来る)。打突の瞬間より小さくならないようにする
 const pkOf = (s) => { if (!s) return 0; const m = { tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
