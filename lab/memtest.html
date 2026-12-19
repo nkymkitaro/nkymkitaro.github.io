@@ -38,6 +38,8 @@
     <button id="bMany">何個まで入るか</button>
     <button id="bCap" class="danger">メモリの上限(落ちるかも)</button>
     <button id="bGpu">GPU で計算(試し)</button>
+    <button id="bChk">このブラウザのチェック</button>
+    <button id="bOneOff" class="sub">「軽い形」の印を消す</button>
     <button id="bStop" class="sub" disabled>止める</button>
   </div>
   <div id="now"></div>
@@ -49,7 +51,7 @@
   <pre id="out"></pre>
 </main>
 <script>
-const KEY = 'kensoku-memtest-v1', VER = '20261219b';
+const KEY = 'kensoku-memtest-v1', VER = '20261220a';
 const $ = (id) => document.getElementById(id);
 const st = JSON.parse(localStorage.getItem(KEY) || '{"log":[],"run":null}');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* いっぱい */ } };
@@ -164,7 +166,25 @@ async function tGpu() { // 同じモデル・同じ入力で、CPU(wasm)と GPU(
   w.terminate(); unmark();
 }
 
-const btns = ['bAll', 'bOne', 'bTwo', 'bMany', 'bCap', 'bGpu'];
+// 2026-12-20 中山さん: iPhone でも Chrome・Edge だと Pixel 並みに取れる(Safari だけ悪い)。iPhone のブラウザは中身がみな Safari と同じ(WebKit)なので、
+// 違いは Safari だけにある物: (1) 前に読み込みに失敗したときの「軽い形(計算役1つ)」の印(ブラウザごとに別に残る) (2) 絵の読み取りに混ぜられるゆらぎ(のぞき見よけ)
+const PAT = (W, H) => { const c = new OffscreenCanvas(W, H), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = 'rgb(100,150,200)'; x.fillRect(0, 0, W, H); x.fillStyle = 'rgb(30,60,90)'; x.fillRect(0, 0, W / 2, H / 2); return c; };
+const NOISE_SRC = `self.onmessage = () => { const c = new OffscreenCanvas(192, 192), x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = 'rgb(100,150,200)'; x.fillRect(0, 0, 192, 192); x.fillStyle = 'rgb(30,60,90)'; x.fillRect(0, 0, 96, 96);
+  const d = x.getImageData(0, 0, 192, 192).data; let bad = 0, mx = 0; for (let i = 0; i < d.length; i += 4) { const p = i / 4, X = p % 192, Y = (p / 192) | 0, e = X < 96 && Y < 96 ? [30, 60, 90] : [100, 150, 200]; const m = Math.max(Math.abs(d[i] - e[0]), Math.abs(d[i + 1] - e[1]), Math.abs(d[i + 2] - e[2])); if (m) { bad++; mx = Math.max(mx, m); } } postMessage({ bad, mx, n: d.length / 4 }); };`;
+function noiseOf(d, W) { let bad = 0, mx = 0; for (let i = 0; i < d.length; i += 4) { const p = i / 4, X = p % W, Y = (p / W) | 0, e = X < W / 2 && Y < W / 2 ? [30, 60, 90] : [100, 150, 200]; const m = Math.max(Math.abs(d[i] - e[0]), Math.abs(d[i + 1] - e[1]), Math.abs(d[i + 2] - e[2])); if (m) { bad++; mx = Math.max(mx, m); } } return { bad, mx, n: d.length / 4 }; }
+const nf = (r) => r.bad ? `ゆらぎあり(${(r.bad / r.n * 100).toFixed(1)}% の点が違う・最大 ${r.mx})` : 'ゆらぎなし(ぴったり同じ)';
+async function tChk() {
+  log('-- このブラウザのチェック');
+  let one = '?'; try { one = localStorage.getItem('kensoku-ai-one') === '1' ? 'あり(本番の画面は計算役1つの軽い形で動く)' : 'なし(骨格と竹刀を別々に計算)'; } catch (e) { one = '読めない'; }
+  log(`  「軽い形」の印: ${one}`);
+  { const c = document.createElement('canvas'); c.width = c.height = 192; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(PAT(192, 192), 0, 0); log(`  画面の板の読み取り: ${nf(noiseOf(x.getImageData(0, 0, 192, 192).data, 192))}`); }
+  { const c = PAT(192, 192); log(`  画面側の見えない板の読み取り: ${nf(noiseOf(c.getContext('2d').getImageData(0, 0, 192, 192).data, 192))}`); }
+  const u = URL.createObjectURL(new Blob([NOISE_SRC], { type: 'text/javascript' })), w = new Worker(u);
+  const r = await new Promise((res) => { const tm = setTimeout(() => res(null), 5000); w.onmessage = (e) => { clearTimeout(tm); res(e.data); }; w.onerror = () => { clearTimeout(tm); res(null); }; w.postMessage(1); });
+  w.terminate(); URL.revokeObjectURL(u); log(`  計算役の中の板の読み取り: ${r ? nf(r) : '調べられなかった'}`);
+}
+
+const btns = ['bAll', 'bOne', 'bTwo', 'bMany', 'bCap', 'bGpu', 'bChk'];
 async function go(list) {
   stop = false; btns.forEach((b) => { $(b).disabled = true; }); $('bStop').disabled = false;
   log(env()); await camOn();
@@ -177,6 +197,8 @@ $('bTwo').onclick = () => go([tTwo]);
 $('bMany').onclick = () => go([tMany]);
 $('bCap').onclick = () => go([tCap]);
 $('bGpu').onclick = () => go([tGpu]);
+$('bChk').onclick = () => go([tChk]);
+$('bOneOff').onclick = () => { try { localStorage.removeItem('kensoku-ai-one'); } catch (e) { /* そのまま */ } log('-- 「軽い形」の印を消しました(次に本番の画面を開くと、骨格と竹刀を別々に計算します)'); };
 $('bStop').onclick = () => { stop = true; now('止めています…'); };
 $('bClear').onclick = () => { st.log = []; save(); show(); $('crash').style.display = 'none'; };
 $('bCopy').onclick = async () => { const t = st.log.join('\n');
