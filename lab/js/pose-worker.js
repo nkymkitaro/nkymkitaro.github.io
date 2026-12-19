@@ -9,6 +9,10 @@ let sess = null;
 const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_lightning_1.onnx', self.location.href).href, { executionProviders: ['wasm'] })
   .then((s) => { sess = s; postMessage({ ready: true, kind: 'pose' }); })
   .catch((e) => postMessage({ error: String(e), kind: 'pose' }));
+// 2026-12-19: 1人用(SinglePose Lightning、192×192)。一度見つけた人のまわりだけを追うときに使う(?pm=single)。Chrome で 1回30ms(複数人用の幅192は74ms)
+const PM = new URLSearchParams(self.location.search).get('pm') || 'multi';
+let sp = null;
+if (PM === 'single') ort.InferenceSession.create(new URL('../models/movenet_singlepose_lightning_4.onnx', self.location.href).href, { executionProviders: ['wasm'] }).then((s) => { sp = s; }).catch(() => { /* 複数人用だけで動く */ });
 let cv = null, cx = null;
 const PW = Math.max(96, Math.min(320, Math.round((+new URLSearchParams(self.location.search).get('pw') || 256) / 32) * 32)); // AI に入れる絵の幅(標準256。計算の時間は画素の数にほぼ比例する)
 const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
@@ -17,6 +21,7 @@ const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事�
 async function run(ev) {
   const { bitmap, t, crop, prefer } = ev.data, q0 = performance.now(), npx = bitmap.width * bitmap.height; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
   await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
+  if (sp && crop && prefer) { await runSingle(bitmap, t, crop, q0, npx); return; }
   const VW = bitmap.width, VH = bitmap.height, r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: VW, h: VH };
   let W = PW, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
   if (H > 512) { W = Math.floor(W * 512 / H / 32) * 32 || 128; sc = W / r.w; ch = Math.round(r.h * sc); H = Math.ceil(ch / 32) * 32; }
@@ -42,5 +47,21 @@ async function run(ev) {
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
 }
 let chain = Promise.resolve(); const onMsgQ = (ev) => { chain = chain.then(() => onMsg(ev)); }; // 預けられたコマは届いた順に1つずつ計算する(同時に2つ預けるため。2026-12-19)
+async function runSingle(bitmap, t, crop, q0, npx) { // 前の人のまわり(crop)を正方形に広げて 192×192 に。外は黒(複数人用と同じ)
+  const S = 192, VW = bitmap.width, VH = bitmap.height, side = Math.max(crop[2], crop[3]), r = { x: crop[0] + crop[2] / 2 - side / 2, y: crop[1] + crop[3] / 2 - side / 2, w: side, h: side }, sc = S / side;
+  if (!cv) { cv = new OffscreenCanvas(S, S); cx = cv.getContext('2d', { willReadFrequently: true }); }
+  cv.width = S; cv.height = S; cx.fillStyle = '#000'; cx.fillRect(0, 0, S, S);
+  const ax = Math.max(0, r.x), ay = Math.max(0, r.y), bx = Math.min(VW, r.x + r.w), by = Math.min(VH, r.y + r.h);
+  if (bx > ax && by > ay) cx.drawImage(bitmap, ax, ay, bx - ax, by - ay, (ax - r.x) * sc, (ay - r.y) * sc, (bx - ax) * sc, (by - ay) * sc);
+  bitmap.close();
+  const px = cx.getImageData(0, 0, S, S).data, d = new Int32Array(S * S * 3);
+  for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
+  const q1 = performance.now(), o = (await sp.run({ input: new ort.Tensor('int32', d, [1, S, S, 3]) })).output_0.data, q2 = performance.now();
+  const kp = []; for (let k = 0; k < 17; k++) kp.push([o[k * 3 + 1] * side + r.x, o[k * 3] * side + r.y, o[k * 3 + 2]]);
+  // 肩・腰の自信が低い = 見失った(ページは1.5秒後に複数人用で探し直す)
+  const core = [5, 6, 11, 12].reduce((m, k) => m + kp[k][2], 0) / 4, vis = kp.filter((p) => p[2] > 0.2);
+  const ok = core > 0.2 && vis.length >= 5, box = ok ? [Math.min(...vis.map((p) => p[0])), Math.min(...vis.map((p) => p[1])), Math.max(...vis.map((p) => p[0])), Math.max(...vis.map((p) => p[1]))] : null;
+  postMessage({ t, kp: ok ? kp : null, box, others: [], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, S * S] });
+}
 (self.__ai || (self.__ai = {})).pose = onMsgQ; if (!self.__COMBINED) self.onmessage = onMsgQ;
 })();
