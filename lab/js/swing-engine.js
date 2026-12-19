@@ -27,6 +27,15 @@ export function aiSpan(rads, step = 40) {
   return best;
 }
 
+// 2次の最小二乗(ang = a0 + a1*dt + a2*dt^2)。[傾き a1 = 回る速さ, a0]。解けなければ null
+function quadFit(pts) {
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
+  for (const [x, y] of pts) { const x2 = x * x; s0++; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2; y0 += y; y1 += x * y; y2 += x2 * y; }
+  const det3 = (a, b, cc, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + cc * (d * h - e * g);
+  const D = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4); if (Math.abs(D) < 1e-18) return null;
+  return [det3(s0, y0, s2, s1, y1, s3, s2, y2, s4) / D, det3(y0, s1, s2, y1, s2, s3, y2, s3, s4) / D];
+}
+
 export class SwingEngine {
   constructor({ lengthCm = 101.5, color = 'wood', width = 320 } = {}) {
     this.W = width; this.H = 0; this.targetPx = 30000; this.lengthCm = lengthCm; this.color = color; // targetPx: 処理する画素の数(約230×130)。5.8万では実機で1コマ28msかかり60コマに間に合わなかった。答え合わせで3万でも精度は同じ(2026-11-23)
@@ -42,7 +51,7 @@ export class SwingEngine {
     this.signStats = { 1: [], '-1': [] };
     this.faceVotes = []; this.torsoHist = []; this.rejects = 0; this.pending = [];
     this.debug = null; // { mask, comp, a, p0, p1 }
-    this.lowFpsDt = 0.2; /* コマの間隔(中央)がこれを超える1本は数えない(2026-12-14: 0.07 だと、スマホの処理が追いつかないとき黙って捨てていた。72本/115本) */ this.raiseSeenDeg = 40; /* 振り上げがあり、見えた角度が40度以上なら、一番上(55度)が見えなくても振りかぶったとみなす(2026-12-12 案B) */ this.splitNear = 0.25; this.splitMax = 0.3; /* 同じ1本の割れとみなす間隔(2026-12-12: 0.33/0.45 から短く。速く続けて振ると、間の振りかぶりの山が取れず2本目を割れとして捨てていた) */ this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; /* 振り下ろしは、55度以上の振りかぶりのあとだけ数える(2026-12-12 中山さん「55度はそのままでOK」) */ 
+    this.aiLite = false; this.aiTip = null; this.winMin1 = false; this.win1Cap = 1.8; /* コマが少ない(18コマ/秒未満)とき、速さをならす幅を前後1コマまで狭める(2026-12-20 iPhone で1秒13〜15コマになると、前後2コマ=±0.13秒で振り半分をならしてしまい、速い小さな打ちが 5〜7m/秒 → 2〜4m/秒 に出て数え落ちていた。試験101本を1コマおきに流すと 間違い10本→3本、毎コマでは1本のまま、構えたまま3本は 0・0・0 のまま)。30・60コマ/秒では変わらない */ this.lowFpsDt = 0.2; /* コマの間隔(中央)がこれを超える1本は数えない(2026-12-14: 0.07 だと、スマホの処理が追いつかないとき黙って捨てていた。72本/115本) */ this.raiseSeenDeg = 40; /* 振り上げがあり、見えた角度が40度以上なら、一番上(55度)が見えなくても振りかぶったとみなす(2026-12-12 案B) */ this.splitNear = 0.25; this.splitMax = 0.3; /* 同じ1本の割れとみなす間隔(2026-12-12: 0.33/0.45 から短く。速く続けて振ると、間の振りかぶりの山が取れず2本目を割れとして捨てていた) */ this.toolMinRatio = 1.4; this.trustTool = true; /* 竹刀を持っているかは、使う人が選んだ道具を信じる(2026-12-12 中山さん「カメラで判定できない。ユーザーが入力するように」)。false にすると、長さが胴の1.4倍に満たないとき数えない(11/27 の腕だけ対策) */ this.movT = 18; this.fanOn = true; this.fanR = [0.6, 1.05]; this.gapMin = 0.05; this.extU = [1.5, 1.2]; this.gapNoFan = false; this.gapScale = 0.82; this.winSec = 0.07; this.recalcOn = true; this.recalcWait = 0.12; this.recalcMax = 0.6; this.recalcGapScale = 1; this.recalcGapHand = false; this.recalcSpan = 0.15; this.roi = null; this.roiOn = true; this.menOnly = true; /* 振り下ろしは、55度以上の振りかぶりのあとだけ数える(2026-12-12 中山さん「55度はそのままでOK」) */ 
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
@@ -205,13 +214,14 @@ export class SwingEngine {
     if (this.needPerson && !this.personSeen(t) && !(this.aiKeep && this.aiAng != null && this.pose.length && t - this.pose[this.pose.length - 1].t < 1.5)) { ST.noPerson++; this.lastAng = null; this.samples.push({ t, ang: null }); if (this.samples.length > 240) this.samples.shift(); this._update(); return null; }
     ST.measured++;
     const angBefore = this.lastAng, angBeforeT = this.lastAngT; // このコマで色の経路が向きを書き換える前(AI の向きは、前のコマの向きと比べる)
-    if (hand) { // 手元のまわり(幅の25%)に、道具の色の動く画素がどれだけあるか(色が合っていないと、ほぼ0)
+    const lite = this.aiLite && this.aiAng != null; // 2026-12-20: AI が竹刀を見つけたコマでは、色で竹刀を探さない(どうせ AI の向きを使う。iPhone で判定が1コマ10〜40ms かかり、処理できるコマが減っていた)。長さは AI の剣先から
+    if (hand && !lite) { // 手元のまわり(幅の25%)に、道具の色の動く画素がどれだけあるか(色が合っていないと、ほぼ0)
       const rr = W * 0.25, x0 = Math.max(0, Math.floor(hand[0] - rr)), x1 = Math.min(W, Math.ceil(hand[0] + rr)), y0 = Math.max(0, Math.floor(hand[1] - rr)), y1 = Math.min(H, Math.ceil(hand[1] + rr));
       let cnt = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) cnt += mask[y * W + x]; if (cnt > 20) ST.colorNear++;
     }
     // 細いすき間をつなぐ(2026-12-12 中山さんの実機「竹刀が見えません」がずっと出る): 竹刀に巻いたテープ・ひも・握った手で、色が途切れて
     // 竹刀が短い切れ端に分かれると、「短い」として捨てていた。縦・横・斜めの4方向で、両側に道具の色があるすき間(合わせて6画素まで)を埋める
-    { const src = mask.slice(), D = [1, W, W + 1, W - 1], G = 6;
+    if (!lite) { const src = mask.slice(), D = [1, W, W + 1, W - 1], G = 6;
       for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) { const p = y * W + x; if (src[p]) continue;
         for (let di = 0; di < 4 && !mask[p]; di++) { const d = D[di]; let a = 0, b = 0;
           for (let k = 1; k <= G - 1; k++) { const q = p - k * d; if (q < 0) break; if (src[q]) { a = k; break; } }
@@ -219,7 +229,7 @@ export class SwingEngine {
           if (b) mask[p] = 1; } } }
     // かたまりに分け、いちばん「細長く大きい」もの(手元に近ければ加点)を道具とする
     // ほかの人の場所を消す: 箱を上(振りかぶった竹刀)に半分、左右に1/4広げた範囲。ただし測る人の箱の中は消さない
-    if (this.others && this.others.length && this.othersT != null && t - this.othersT < 0.6) {
+    if (!lite && this.others && this.others.length && this.othersT != null && t - this.othersT < 0.6) {
       const tb = this.tgtBox;
       for (const b of this.others) {
         const bh = b[3] - b[1], x0 = Math.max(0, Math.floor(b[0] - bh * 0.25)), x1 = Math.min(W - 1, Math.ceil(b[2] + bh * 0.25)), y0 = Math.max(0, Math.floor(b[1] - bh * 0.5)), y1 = Math.min(H - 1, Math.ceil(b[3]));
@@ -229,8 +239,8 @@ export class SwingEngine {
         }
       }
     }
-    const lab = new Int32Array(N), stack = new Int32Array(N); let best = null, bestScore = 0, nlab = 0, shortNear = false;
-    for (let p0 = 0; p0 < N; p0++) {
+    const lab = new Int32Array(lite ? 1 : N), stack = new Int32Array(lite ? 1 : N); let best = null, bestScore = 0, nlab = 0, shortNear = false;
+    for (let p0 = 0; p0 < (lite ? 0 : N); p0++) {
       if (!mask[p0] || lab[p0]) continue;
       nlab++; let sp = 0; stack[sp++] = p0; lab[p0] = nlab;
       let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; const pts = [];
@@ -311,8 +321,13 @@ export class SwingEngine {
     // 道具のかたまりが取れないコマ(速い振りで、ぶれた竹刀がちぎれ・色が薄くなる)は、手元から道具1本ぶん離れた輪の中の
     // 「背景と違う画素」の向きの山を道具の向きとする(ぶれの扇の真ん中 = 露出の真ん中の向き)。輪は腕・頭より外なので、人の動きは入りにくい
     // (2026-11-22 緑ネットの120コマ答え合わせ: 速い振りの半分以上を「短い」で捨て、メーターが半分の速さしか出ていなかった)
+    if (lite && this.aiTip) { // 剣先が映像の端で見切れたか・長さ(画素。両手の真ん中から AI の剣先まで)。色の経路と同じ測り方(処理の画像の座標に直す)
+      const tx = (this.aiTip[0] - R.x * vw) * W / sw, ty = (this.aiTip[1] - R.y * vh) * H / sh;
+      edge = (tx < 2 && R.x <= 0.001) || (ty < 2 && R.y <= 0.001) || (tx > W - 3 && R.x + R.w >= 0.999) || (ty > H - 3 && R.y + R.h >= 0.999); if (edge) ST.edge++;
+      if (hand) { len = Math.hypot(tx - hand[0], ty - hand[1]); if (!edge && len < H * 0.85) { this.lenHist.push(len); if (this.lenHist.length > 600) this.lenHist.shift(); } }
+    }
     let fp = null;
-    if (ang == null && this.fanOn && hand && this.lenPx && this.lenHist.length > 30) {
+    if (!lite && ang == null && this.fanOn && hand && this.lenPx && this.lenHist.length > 30) {
       // 動く画素を、手元のずれを見込んで広めに取っておく(後で、遅れて届いた骨格の手元で向きを出し直すため)
       const Lp = this.lenPx, rr1 = Lp * (this.fanR[1] + 0.4), rr0 = Math.max(0, Lp * (this.fanR[0] - 0.4));
       const x0 = Math.max(0, Math.floor(hand[0] - rr1)), x1 = Math.min(W - 1, Math.ceil(hand[0] + rr1)), y0 = Math.max(0, Math.floor(hand[1] - rr1)), y1 = Math.min(H - 1, Math.ceil(hand[1] + rr1));
@@ -391,23 +406,19 @@ export class SwingEngine {
     // コマ数で固定していると、30コマのカメラでは0.3秒もならして速い振りがつぶれ、欠けたコマで数えられなかった(2026-11-22 実機「取りこぼしが多い」)
     const S = this.samples, n = S.length; if (n < 8) return;
     const dts = []; for (let k = n - 6; k < n; k++) if (S[k] && S[k - 1]) dts.push(S[k].t - S[k - 1].t);
-    const dtm = dts.sort((x, y) => x - y)[dts.length >> 1] || 1 / 60, m = Math.max(2, Math.min(4, Math.round(this.winSec / dtm)));
+    const dtm = dts.sort((x, y) => x - y)[dts.length >> 1] || 1 / 60, m = this.winMin1 && dtm > 0.055 ? 1 : Math.max(2, Math.min(4, Math.round(this.winSec / dtm)));
     if (n < 2 * m + 2) return;
     const c = n - 1 - m, t0 = S[c].t, pts = [];
     for (let k = -m; k <= m; k++) { const s = S[c + k]; if (s && s.ang != null) pts.push([s.t - t0, s.ang]); }
     const left = pts.filter((q) => q[0] < 0).length, right = pts.filter((q) => q[0] > 0).length, need = Math.ceil((2 * m + 1) * 0.6);
-    if (pts.length < Math.max(4, need) || left < 1 || right < 1) {
+    if (pts.length < Math.max(m === 1 ? 3 : 4, need) || left < 1 || right < 1) {
       this.speed *= 0.85; for (const k in this.speeds) this.speeds[k] *= 0.85;
       if (this._peak && t0 - this._peak.t > 0.25) this._finishPeak(); // 長く見えなければ、その1本は区切る
       return;
     }
     // 2次の最小二乗(ang = a0 + a1*dt + a2*dt^2)。傾き a1 が回る速さ
-    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
-    for (const [x, y] of pts) { const x2 = x * x; s0++; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2; y0 += y; y1 += x * y; y2 += x2 * y; }
-    const det3 = (a, b, cc, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + cc * (d * h - e * g);
-    const D = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4); if (Math.abs(D) < 1e-18) return;
-    const omega = det3(s0, y0, s2, s1, y1, s3, s2, y2, s4) / D;
-    const a0 = det3(y0, s1, s2, y1, s2, s3, y2, s3, s4) / D;
+    const fit = quadFit(pts); if (!fit) return; let omega = fit[0]; const a0 = fit[1];
+    if (m === 1) omega = this._win1Cap(omega, S, c, t0, -2, 1); // 前後1コマの速さが、前後2コマ(後ろは届いた所まで)の速さの1.8倍を超えるなら、そこまでにする(1コマの読み違いで「速すぎ」にしない)
     if (this.guardOn && Math.abs(omega) * 180 / Math.PI > this.omegaMax) { const Wg = this.why || (this.why = {}); Wg.omegaFit = (Wg.omegaFit || 0) + 1; this.speed *= 0.85; for (const k in this.speeds) this.speeds[k] *= 0.85; return; } // 人に出せない回り方 = 向きの取り違えが窓に入った
     const win = [], H = []; let sk2 = 0, skx = 0, sky = 0, nh = 0;
     for (let k = -m; k <= m; k++) { const s = S[c + k]; win.push(s); sk2 += (s.t - t0) * (s.t - t0); }
@@ -432,6 +443,11 @@ export class SwingEngine {
   // 見えないコマをはさんで速さを出してよい穴か。ふだんは0.13秒未満。それより長くても、見えないコマが3つまでで0.3秒未満ならよい
   // (2026-12-14 kensoku-20261214-0848.mp4、約14コマ/秒: 振り下ろしの速いところが2〜3コマ続けてぶれて見えず、穴が約0.24秒になって0.13秒を超え、速さも打つ瞬間も出せずに数え落としていた。
   // 30コマ/秒で見えないコマ3つは約0.13秒なので、これまでとほぼ同じ。60コマ/秒はこれまでどおり0.13秒まで)
+  _win1Cap(omega, S, c, t0, k0, k1) {
+    const p2 = []; for (let k = k0; k <= k1; k++) { const q = S[c + k]; if (q && q.ang != null) p2.push([q.t - t0, q.ang]); }
+    const f2 = p2.length >= 4 ? quadFit(p2) : null, lim = f2 ? this.win1Cap * Math.abs(f2[0]) : null;
+    return lim != null && Math.abs(omega) > lim ? Math.sign(omega) * lim : omega;
+  }
   _gapOk(gap, missing) { return gap >= this.gapMin && (gap < 0.13 || (this.gapAdapt && gap < 0.3 && missing <= (this.gapMissMax || 3))); }
   _finishPeak() {
     const pk = this._peak; this._peak = null; if (!pk) return;
@@ -573,7 +589,7 @@ export class SwingEngine {
       A[i] = a; last = a; lastT = s.t;
     }
     const dts = []; for (let i = 1; i < S.length; i++) dts.push(S[i].t - S[i - 1].t);
-    const dtm = dts.sort((x, y) => x - y)[dts.length >> 1] || 1 / 60, m = Math.max(2, Math.min(4, Math.round(this.winSec / dtm)));
+    const dtm = dts.sort((x, y) => x - y)[dts.length >> 1] || 1 / 60, m = this.winMin1 && dtm > 0.055 ? 1 : Math.max(2, Math.min(4, Math.round(this.winSec / dtm)));
     const L = this.effM, Lm = Math.max(0.1, (this.lengthCm * 0.75 - 13) / 100); let best = null;
     const cands = [];
     const put = (t0, omega, a, vh, span) => {
@@ -587,12 +603,9 @@ export class SwingEngine {
     for (let c = m; c < S.length - m; c++) {
       const t0 = S[c].t, pts = []; for (let k = -m; k <= m; k++) if (A[c + k] != null) pts.push([S[c + k].t - t0, A[c + k]]);
       const left = pts.filter((q) => q[0] < 0).length, right = pts.filter((q) => q[0] > 0).length;
-      if (pts.length < Math.max(4, Math.ceil((2 * m + 1) * 0.6)) || !left || !right) continue;
-      let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
-      for (const [x, y] of pts) { const x2 = x * x; s0++; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2; y0 += y; y1 += x * y; y2 += x2 * y; }
-      const det3 = (a, b, cc, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + cc * (d * h - e * g);
-      const D = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4); if (Math.abs(D) < 1e-18) continue;
-      put(t0, det3(s0, y0, s2, s1, y1, s3, s2, y2, s4) / D, det3(y0, s1, s2, y1, s2, s3, y2, s3, s4) / D, this._handVel(t0));
+      if (pts.length < Math.max(m === 1 ? 3 : 4, Math.ceil((2 * m + 1) * 0.6)) || !left || !right) continue;
+      const fit = quadFit(pts); if (!fit) continue;
+      put(t0, m === 1 ? this._win1Cap(fit[0], S.map((q, i) => ({ t: q.t, ang: A[i] })), c, t0, -2, 2) : fit[0], fit[1], this._handVel(t0));
     }
     // ②見えないコマをはさんだ2つの向きの差(その間の平均の速さ)
     let pj = -1;

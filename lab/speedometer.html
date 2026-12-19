@@ -258,10 +258,10 @@
 </footer>
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261220b'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261220a';
+const PAGE_VER = '20261220b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -363,7 +363,7 @@ const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (ON
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
-  aiW = new Worker(`./js/ai-worker.js?v=20261220a&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
+  aiW = new Worker(`./js/ai-worker.js?v=20261220b&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
   aiW.onmessage = (ev) => { const d = ev.data; if (!d) return; if (d.kind === 'pose' || 'kp' in d) poseMsg(d); else if (swWs[0] && swWs[0].onMsg) swWs[0].onMsg(d); };
   aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.n = 0; } };
   return aiW;
@@ -372,7 +372,7 @@ function startWorker() {
   if (worker) return;
   poseReady = false; poseGot = 0;
   if (ONE) { try { worker = aiShared(); } catch (e) { worker = null; return; } poseReady = aiPoseReady; return; }
-  try { worker = new Worker(`./js/pose-worker.js?v=20261220a&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
+  try { worker = new Worker(`./js/pose-worker.js?v=20261220b&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
   worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
   worker.onmessage = (ev) => poseMsg(ev.data);
 }
@@ -476,7 +476,7 @@ const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
 const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
-const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.aiSpanStep = 90; /* 2026-12-19: 隣の向きとの差40度までを「つながっている」としていたため、コマが少ない・竹刀が見えないコマがあると振っていても「構えたまま」とされた(iPhone SE2 の32本で数えたのは2本、うち31本がこの理由)。90度に: 同じ動画を30コマ/秒で流すと 16→33本、試験101本の間違い 1本のまま、構えたまま3本は 0・0・0 のまま(140度だと構えたままを1本数えた) */ eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.aiSpanStep = 90; { const q = new URLSearchParams(location.search); eng.aiLite = AI_NEW && q.get('lite') === '1'; eng.winMin1 = q.get('win1') !== '0'; } /* 2026-12-20: コマが少ない(18コマ/秒未満)ときは速さをならす幅を前後1コマに(1秒13〜15コマで試験101本の間違い 10→3本、毎コマでは1本のまま。?win1=0 で前のまま)。?lite=1: AI が竹刀を見つけたコマでは色で探さない(試し。判定が約3割軽くなるが、ブラウザで「速すぎ」が 12→24 に増えたので、ふだんは切る) */ /* 2026-12-19: 隣の向きとの差40度までを「つながっている」としていたため、コマが少ない・竹刀が見えないコマがあると振っていても「構えたまま」とされた(iPhone SE2 の32本で数えたのは2本、うち31本がこの理由)。90度に: 同じ動画を30コマ/秒で流すと 16→33本、試験101本の間違い 1本のまま、構えたまま3本は 0・0・0 のまま(140度だと構えたままを1本数えた) */ eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
@@ -484,7 +484,7 @@ function startSword() {
 }
 // 竹刀の計算役を立ち上げる。読み込みに失敗したら(メモリ不足など)、4秒待って1回だけ読み直す(2026-12-19)
 function swordUp(W) {
-  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261220a&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
+  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261220b&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
   Object.assign(W, { w, ready: false, n: 0, dead: false });
   const fail = (msg) => {
     wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.n = 0; if (ONE) { toast('AIの読み込みに失敗しました'); return; } try { w.terminate(); } catch (e) { /* そのまま */ } if (IOS_DEV) { aiFallback('竹刀のAI'); return; }
@@ -526,7 +526,7 @@ function aiFrame(t, t0, md) {
   if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.n = Math.max(0, (P.W.n || 0) - 1); aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
   const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
   const crop = aiCrop();
-  if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
+  if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
   W.n = (W.n || 0) + 1; const P = { t, t0, md, bm: null, d: null, W, at: now }; aiQ.push(P);
   createImageBitmap(v).then((bm) => { P.bm = bm; return createImageBitmap(swCut(bm, crop)); }) // 竹刀の AI には、切り出して192×192にした絵だけを送る
     .then((bm2) => { P.s1 = performance.now(); W.w.postMessage({ bm: bm2, crop, t, pre: 1 }, [bm2]); })
@@ -540,7 +540,7 @@ function aiUse(P) {
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight, t: P.t };
   aiRec.push(lastAi); while (aiRec.length && aiRec[0].t < P.t - 2) aiRec.shift();
   aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++; aiTL.push([P.t, ok ? 1 : 0]); while (aiTL.length && aiTL[0][0] < P.t - 10) aiTL.shift();
-  eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
+  eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; eng.aiTip = ok ? d.tip : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
   const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
   if (lastT == null || P.t > lastT) { eng.process(bm, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; }
   bm.close(); afterProcess(P.t, P.t0, P.md);
