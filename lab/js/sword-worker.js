@@ -35,7 +35,10 @@ function tipPick(h, a) {
   }
   return [best.t[0], best.t[1], best.cf];
 }
-onmessage = async (ev) => {
+onmessage = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(返事が無いとページが待ち続ける)
+  try { await run(ev); } catch (e) { try { ev.data.bm.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, busy: true, err: String(e && e.message || e) }); }
+};
+async function run(ev) {
   const { bm, crop, t } = ev.data;
   if (!sess) { bm.close(); postMessage({ t, busy: true }); return; }
   const [x0, y0, side] = crop;
@@ -50,4 +53,4 @@ onmessage = async (ev) => {
   const r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3]) }); const h = r.heat.data;
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
   postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]] });
-};
+}
