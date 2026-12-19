@@ -1,15 +1,16 @@
 // pose-worker.js: 骨格(MoveNet multipose lightning)を、画面の処理とは別に動かす(lab/speedometer.html 用の試作)
 // 受け取る: { bitmap: ImageBitmap, t, crop:[x,y,w,h]|null }  返す: { t, kp:[[x,y,score]×17]|null, box, others:[box…] }(元の映像の座標)
 /* global ort */
-importScripts('../../js/vendor/ort/ort.wasm.min.js');
+(() => { // 名前がぶつからないよう包む(ai-worker.js で骨格と竹刀を1つの計算役にまとめるため。2026-12-19)
+if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); // まとめた計算役(ai-worker.js)では1回だけ読む
 ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href;
 ort.env.wasm.numThreads = 1;
 let sess = null;
 const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_lightning_1.onnx', self.location.href).href, { executionProviders: ['wasm'] })
-  .then((s) => { sess = s; postMessage({ ready: true }); })
-  .catch((e) => postMessage({ error: String(e) }));
+  .then((s) => { sess = s; postMessage({ ready: true, kind: 'pose' }); })
+  .catch((e) => postMessage({ error: String(e), kind: 'pose' }));
 let cv = null, cx = null;
-onmessage = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
+const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
   try { await run(ev); } catch (e) { try { ev.data.bitmap.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, kp: null, err: String(e && e.message || e) }); }
 };
 async function run(ev) {
@@ -39,3 +40,5 @@ async function run(ev) {
   }
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox) });
 }
+(self.__ai || (self.__ai = {})).pose = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
+})();

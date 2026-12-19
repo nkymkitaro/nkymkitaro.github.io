@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>メモリしらべ(試験)</title>
+<!-- lab/memtest.html: 実機で、AI の計算役(骨格・竹刀)がメモリにいくつ入るか、どれだけ使うかを調べる(2026-12-19)。
+     iPhone SE2 で計算役を立て直したときに「Out of memory」になったため。途中でページが落ちても、どこで落ちたかが次に開いたとき分かるよう、進み具合をこの端末に書いておく(外には送らない) -->
+<style>
+  html, body { margin: 0; background: #111; color: #eee; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 14px 40px; }
+  h1 { font-size: 1.2rem; margin: 4px 0 6px; }
+  p { margin: 6px 0; line-height: 1.5; font-size: .92rem; color: #ccc; }
+  .warn { background: #4a2a10; color: #ffd9a8; padding: 8px 10px; border-radius: 8px; display: none; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  button { font: inherit; font-size: .95rem; padding: 12px 8px; border: 0; border-radius: 10px; background: #2d5a8c; color: #fff; }
+  button.sub { background: #333; }
+  button.danger { background: #8c2d2d; }
+  button:disabled { opacity: .4; }
+  label { display: flex; align-items: center; gap: 8px; font-size: .92rem; margin: 6px 0; }
+  #now { font-weight: 700; min-height: 1.4em; margin: 8px 0; color: #9fd0ff; }
+  pre { background: #000; color: #cfe; padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; font-size: .78rem; line-height: 1.45; min-height: 6em; }
+  video { width: 120px; border-radius: 6px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>メモリしらべ(試験)</h1>
+  <p>AI の計算役(骨格・竹刀)を実際に立ち上げて、読み込みの時間・1回の計算の時間・使うメモリを測ります。映像は使いません(作り物の絵で計算します)。結果はこの端末の中だけに残ります。</p>
+  <p class="warn" id="crash"></p>
+  <label><input type="checkbox" id="cam"> カメラを付けたまま測る(本番に近い状態)</label>
+  <video id="v" playsinline muted></video>
+  <div class="btns">
+    <button id="bAll">ぜんぶ順に</button>
+    <button id="bOne">まとめた1つ</button>
+    <button id="bTwo">別々に2つ</button>
+    <button id="bMany">何個まで入るか</button>
+    <button id="bCap" class="danger">メモリの上限(落ちるかも)</button>
+    <button id="bStop" class="sub" disabled>止める</button>
+  </div>
+  <div id="now"></div>
+  <div class="btns">
+    <button id="bCopy" class="sub">結果をコピー</button>
+    <button id="bShare" class="sub">結果を送る(共有)</button>
+    <button id="bClear" class="sub">結果を消す</button>
+  </div>
+  <pre id="out"></pre>
+</main>
+<script>
+const KEY = 'kensoku-memtest-v1', VER = '20261219a';
+const $ = (id) => document.getElementById(id);
+const st = JSON.parse(localStorage.getItem(KEY) || '{"log":[],"run":null}');
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* いっぱい */ } };
+const show = () => { $('out').textContent = st.log.join('\n'); };
+const log = (s) => { st.log.push(s); if (st.log.length > 400) st.log.splice(0, st.log.length - 400); save(); show(); };
+const now = (s) => { $('now').textContent = s; };
+const mark = (s) => { st.run = { what: s, at: new Date().toLocaleTimeString() }; save(); }; // ここで落ちたら、次に開いたとき分かる
+const unmark = () => { st.run = null; save(); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MB = (b) => (b / 1048576).toFixed(0);
+let stop = false;
+
+if (st.run) { // 前回、途中で落ちた
+  $('crash').style.display = 'block';
+  $('crash').textContent = `前回は「${st.run.what}」の途中でページが落ちたようです(${st.run.at})。メモリ不足でページが立て直されたと考えられます。`;
+  log(`!! 前回「${st.run.what}」の途中で落ちた(${st.run.at})`); unmark();
+}
+show();
+
+function env() {
+  const n = navigator, s = screen, pm = performance.memory;
+  return [`== ${new Date().toLocaleString()} 版 ${VER}`, `端末: ${n.userAgent}`,
+    `画面 ${s.width}×${s.height} ×${devicePixelRatio} ・ CPU ${n.hardwareConcurrency || '?'} ・ メモリ表示 ${n.deviceMemory || '?'}GB` + (pm ? ` ・ JS ${MB(pm.usedJSHeapSize)}/${MB(pm.jsHeapSizeLimit)}MB` : '') + ` ・ カメラ ${$('cam').checked ? 'あり' : 'なし'}`].join('\n');
+}
+
+// 作り物の絵(1280×720。人の形を描いておく)
+const pic = document.createElement('canvas'); pic.width = 1280; pic.height = 720;
+{ const c = pic.getContext('2d'); const g = c.createLinearGradient(0, 0, 0, 720); g.addColorStop(0, '#9ab'); g.addColorStop(1, '#654'); c.fillStyle = g; c.fillRect(0, 0, 1280, 720);
+  c.strokeStyle = '#222'; c.lineWidth = 26; c.lineCap = 'round'; c.beginPath(); c.arc(640, 170, 45, 0, 7); c.fillStyle = '#222'; c.fill();
+  c.moveTo(640, 220); c.lineTo(640, 430); c.moveTo(640, 260); c.lineTo(560, 360); c.lineTo(620, 300); c.moveTo(640, 260); c.lineTo(700, 330);
+  c.moveTo(640, 430); c.lineTo(580, 620); c.moveTo(640, 430); c.lineTo(700, 620); c.stroke(); c.strokeStyle = '#eed'; c.lineWidth = 8; c.moveTo(640, 300); c.lineTo(860, 80); c.stroke(); }
+
+class W { // 計算役1つ(memtest-worker.js 越しに、本物の計算役を動かす)
+  constructor(kind) {
+    this.kind = kind; this.q = []; this.ready = {}; this.err = null; this.t0 = performance.now();
+    this.w = new Worker(`./js/memtest-worker.js?w=${kind}&v=${VER}`);
+    this.w.onmessage = (e) => { const d = e.data || {};
+      if (d.ready) { this.ready[d.kind || kind] = performance.now() - this.t0; return; }
+      if (d.error) { this.err = d.error; return; }
+      const f = this.q.shift(); if (f) f(d); };
+    this.w.onerror = (e) => { this.err = 'worker: ' + (e.message || 'error'); e.preventDefault && e.preventDefault(); };
+  }
+  ask(msg, tr, ms = 30000) { return new Promise((res) => { const tm = setTimeout(() => { const i = this.q.indexOf(f); if (i >= 0) this.q.splice(i, 1); res({ timeout: true }); }, ms);
+    const f = (d) => { clearTimeout(tm); res(d); }; this.q.push(f); this.w.postMessage(msg, tr || []); }); }
+  async waitReady(names, ms = 90000) { const t = performance.now(); while (performance.now() - t < ms) { if (this.err) return false; if (names.every((n) => this.ready[n] != null)) return true; await sleep(50); } this.err = this.err || '読み込みが時間切れ'; return false; }
+  async mem() { const d = await this.ask({ memq: 1 }, null, 5000); return d.memr || 0; }
+  async pose() { const bm = await createImageBitmap(pic); const t = performance.now(); const d = await this.ask({ bitmap: bm, t: 1, crop: null }, [bm]); return { ms: performance.now() - t, ok: !d.timeout && !d.err, err: d.err || (d.timeout ? '時間切れ' : '') }; }
+  async sword() { const bm = await createImageBitmap(pic); const t = performance.now(); const d = await this.ask({ bm, crop: [400, 40, 480], t: 1 }, [bm]); return { ms: performance.now() - t, ok: !d.timeout && !d.err, err: d.err || (d.timeout ? '時間切れ' : '') }; }
+  end() { try { this.w.terminate(); } catch (e) { /* 済み */ } }
+}
+const runs = async (f, n) => { const ms = []; let err = ''; for (let i = 0; i < n; i++) { const r = await f(); if (!r.ok) { err = r.err; break; } ms.push(r.ms); } return { ms, err }; };
+const fmt = (r) => r.ms.length ? `1回目 ${r.ms[0].toFixed(0)}ms・その後 平均 ${(r.ms.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, r.ms.length - 1)).toFixed(0)}ms` + (r.err ? ` ・失敗 ${r.err}` : '') : `失敗 ${r.err}`;
+
+async function tOne() {
+  log('-- まとめた1つ(骨格+竹刀を1つの計算役で)'); mark('まとめた1つ・読み込み'); now('まとめた1つ: 読み込み中…');
+  const w = new W('ai'); const ok = await w.waitReady(['pose', 'sword']);
+  if (!ok) { log(`  読み込み失敗: ${w.err}`); w.end(); unmark(); return; }
+  log(`  読み込み 骨格 ${w.ready.pose.toFixed(0)}ms ・ 竹刀 ${w.ready.sword.toFixed(0)}ms`);
+  mark('まとめた1つ・計算'); now('まとめた1つ: 計算中…');
+  log(`  骨格 ${fmt(await runs(() => w.pose(), 5))}`); log(`  竹刀 ${fmt(await runs(() => w.sword(), 5))}`);
+  log(`  AI のメモリ ${MB(await w.mem())}MB`); w.end(); unmark();
+}
+async function tTwo() {
+  log('-- 別々に2つ(骨格の計算役+竹刀の計算役)'); mark('別々に2つ・読み込み'); now('別々に2つ: 読み込み中…');
+  const p = new W('pose'), s = new W('sword'); const ok = (await p.waitReady(['pose'])) & (await s.waitReady(['sword']));
+  if (!ok) { log(`  読み込み失敗: 骨格 ${p.err || 'OK'} ・ 竹刀 ${s.err || 'OK'}`); p.end(); s.end(); unmark(); return; }
+  log(`  読み込み 骨格 ${p.ready.pose.toFixed(0)}ms ・ 竹刀 ${s.ready.sword.toFixed(0)}ms`);
+  mark('別々に2つ・計算'); now('別々に2つ: 計算中…');
+  log(`  骨格 ${fmt(await runs(() => p.pose(), 5))}`); log(`  竹刀 ${fmt(await runs(() => s.sword(), 5))}`);
+  log(`  AI のメモリ 骨格 ${MB(await p.mem())}MB ・ 竹刀 ${MB(await s.mem())}MB`); p.end(); s.end(); unmark();
+}
+async function tMany() { // 骨格の計算役を1つずつ増やす(1つ約95MB+α)。どこで読めなくなるか
+  log('-- 何個まで入るか(骨格の計算役を1つずつ増やす。最大8)'); const ws = []; let total = 0;
+  for (let i = 1; i <= 8 && !stop; i++) {
+    mark(`何個まで入るか・${i}個目`); now(`何個まで入るか: ${i}個目…`);
+    const w = new W('pose'); ws.push(w); const ok = await w.waitReady(['pose']);
+    if (!ok) { log(`  ${i}個目: 読み込み失敗 ${w.err}`); break; }
+    const r = await w.pose(); if (!r.ok) { log(`  ${i}個目: 計算失敗 ${r.err}`); break; }
+    const m = await w.mem(); total += m;
+    log(`  ${i}個目: OK 読み込み ${w.ready.pose.toFixed(0)}ms ・ 計算 ${r.ms.toFixed(0)}ms ・ AI のメモリ ${MB(m)}MB(合計 ${MB(total)}MB)`);
+  }
+  ws.forEach((w) => w.end()); unmark();
+}
+async function tCap() { // 画面側で 16MB ずつ確保して書き込み、どこまで取れるか(iPhone はここでページごと落ちることがある)
+  log('-- メモリの上限(画面側で16MBずつ確保。最大3GB)'); const keep = []; let got = 0, last = 0; mark('メモリの上限・0MB から');
+  try {
+    for (let i = 0; i < 192 && !stop; i++) {
+      if (got - last >= 64) { mark(`メモリの上限・${got}MB まで取れた所`); last = got; now(`メモリの上限: ${got}MB…`); await sleep(0); }
+      const a = new Uint8Array(16 << 20); a.fill(1); keep.push(a); got += 16;
+    }
+    log(`  ${got}MB まで取れた${got >= 3072 ? '(上限まで行かず。3GB で打ち切り)' : '(止めた)'}`);
+  } catch (e) { log(`  ${got}MB まで取れた。次で失敗: ${e && e.message || e}`); }
+  keep.length = 0; unmark();
+}
+
+let cam = null;
+async function camOn() {
+  if (!$('cam').checked || cam) return;
+  try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    $('v').srcObject = cam; $('v').style.display = 'block'; await $('v').play(); const s = cam.getVideoTracks()[0].getSettings(); log(`  カメラ ${s.width}×${s.height}`);
+  } catch (e) { log(`  カメラ失敗: ${e && e.message || e}`); }
+}
+function camOff() { if (cam) { cam.getTracks().forEach((t) => t.stop()); cam = null; $('v').style.display = 'none'; } }
+
+const btns = ['bAll', 'bOne', 'bTwo', 'bMany', 'bCap'];
+async function go(list) {
+  stop = false; btns.forEach((b) => { $(b).disabled = true; }); $('bStop').disabled = false;
+  log(env()); await camOn();
+  for (const f of list) { if (stop) break; try { await f(); } catch (e) { log(`  エラー: ${e && e.message || e}`); unmark(); } await sleep(1500); } // 間に少し待つ(前の計算役のメモリが返るまで)
+  camOff(); log('== おわり'); now('おわり'); btns.forEach((b) => { $(b).disabled = false; }); $('bStop').disabled = true;
+}
+$('bAll').onclick = () => go([tOne, tTwo, tMany, tCap]);
+$('bOne').onclick = () => go([tOne]);
+$('bTwo').onclick = () => go([tTwo]);
+$('bMany').onclick = () => go([tMany]);
+$('bCap').onclick = () => go([tCap]);
+$('bStop').onclick = () => { stop = true; now('止めています…'); };
+$('bClear').onclick = () => { st.log = []; save(); show(); $('crash').style.display = 'none'; };
+$('bCopy').onclick = async () => { const t = st.log.join('\n');
+  try { await navigator.clipboard.writeText(t); now('コピーしました'); } catch (e) { const r = document.createRange(); r.selectNodeContents($('out')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); now('コピーしました(選択して)'); } };
+$('bShare').onclick = async () => { const t = st.log.join('\n'); if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) { /* やめた */ } } else now('この端末では共有が使えません。コピーしてください'); };
+</script>
+</body>
+</html>
