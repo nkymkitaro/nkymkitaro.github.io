@@ -39,7 +39,7 @@ if (AI && !swSess) { console.error('--ai には onnxruntime-node が要ります
 
 const info = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'json', FILE]));
 const VW = info.streams[0].width, VH = info.streams[0].height;
-const pts = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', FILE]).toString().trim().split('\n').map(Number);
+const pts = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', FILE]).toString().trim().split('\n').map((s) => parseFloat(s)); // parseFloat: ffprobe が「0.000,」のように後ろに , を付けることがある(iPhone の録画)
 
 // pose-worker.js と同じ
 async function pose(bitmap, crop, prefer) {
@@ -134,7 +134,7 @@ function aiCrop(t) {
 }
 
 // ページと同じ設定
-const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true; if (args.includes('--old-eng')) { eng.aiKeep = false; eng.unwrapGap = false; eng.aiFlip = false; } if (args.includes('--no-aikeep')) eng.aiKeep = false; if (args.includes('--no-unwrap')) eng.unwrapGap = false; if (args.includes('--ai-flip')) eng.aiFlip = true; if (opt('--gap-miss')) eng.gapMissMax = parseInt(opt('--gap-miss'), 10); if (opt('--ai-move')) eng.aiMoveMin = parseFloat(opt('--ai-move')); if (opt('--vcount')) eng.vCount = parseFloat(opt('--vcount'));
+const eng = new SwingEngine({ lengthCm: 101.5, color: 'wood', width: 320 }); eng.needPerson = !!sess; if (args.includes('--ai-only')) eng.aiOnly = true; if (args.includes('--ai-guard')) eng.aiGuard = true; if (args.includes('--old-eng')) { eng.aiKeep = false; eng.unwrapGap = false; eng.aiFlip = false; } if (args.includes('--no-aikeep')) eng.aiKeep = false; if (args.includes('--no-unwrap')) eng.unwrapGap = false; if (args.includes('--ai-flip')) eng.aiFlip = true; if (opt('--gap-miss')) eng.gapMissMax = parseInt(opt('--gap-miss'), 10); if (opt('--ai-move')) eng.aiMoveMin = parseFloat(opt('--ai-move')); if (opt('--vcount')) eng.vCount = parseFloat(opt('--vcount')); if (opt('--ai-step')) eng.aiSpanStep = parseFloat(opt('--ai-step'));
 let cur = 0; const rej = []; { const r0 = eng._rej.bind(eng); eng._rej = (why) => { r0(why); rej.push([+cur.toFixed(3), why]); }; }
 const ps = Math.min(1, 480 / Math.max(VW, VH)), PW = Math.round(VW * ps), PH = Math.round(VH * ps);
 let lastPose = -1e9, prevBox = null, fi = 0; const poseQ = [];

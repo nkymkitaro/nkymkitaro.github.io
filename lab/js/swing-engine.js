@@ -46,7 +46,7 @@ export class SwingEngine {
     // 大きなはずれの防ぎ(2026-12-02 中山さん「大きなハズレを減らす・入っても測定に影響させない」): 人には出せない回る速さ(2500度/秒超。強い人でも約1400度/秒)の向きの変わり方は使わない。
     // 1本の剣先が25m/秒を超えたら数えない(以前は30で頭打ちにして、そのまま1本にしていた)。1本の最高は、その振り下ろしの平均の回る速さの1.4倍で頭打ち(取り違えの1コマで最高だけ飛び出すのを抑える)
     this.guardOn = true; this.omegaMax = 2500; this.vMax = 25; this.capK = 1.4; this.guardLog = []; this.raiseDeg = 55; this.raisedAt = null; this.raiseWin = 2.0; this.speedAt = 'hit'; this.hitDeg = 60; this.cubicOn = false; // cubicOn: 3次の曲線(試験台では1.16〜1.20倍に出すぎた。2026-11-24。直すまで切る) // 打つ瞬間 = 振り下ろしで竹刀が前60度まで下りた時刻の速さ(中山さん 2026-11-23)。'peak' で最速 // 振りかぶりから振り下ろしまでの待ち(中山さん 2026-11-23「1.2秒は短い」)
-    this.aiGuard = false; /* 試し: AI の向きの飛び・取り違えを除く(2026-12-15。AI だけで数える試しでは「速すぎる」は消えたが本数は増えず。ふだんは切る) */ this.aiKeep = true; /* AI の答えのあるコマは「ゆれ」「人なし(骨格が1.5秒以内にあれば)」でも捨てない(2026-12-15) */ this.unwrapGap = true; /* 見えないコマのあとも向きをそろえる(2026-12-15) */ this.aiFlip = false; this.vCount = 4; /* m/秒。振り下ろしの速さがこれ未満なら数えない */ this.aiMoveMin = 0; /* 度。>0 のとき、1本の前後(1秒前〜0.3秒後)で AI 自身が見た向きの幅がこれ未満なら数えない(構えたまま・色のぶれで数えるのを防ぐ。2026-12-15 中山さん: 画面の中の構えた人を撮ると数えた)。AI がその前3秒に答えていないときは使わない */ /* AI の半回転の取り違えを裏返す(2026-12-15。学習し直したモデル用。v1 は振りかぶりの頂点で前向きと答えるので、裏返すと悪くなる: 0055+0916 で 15→17 本) */ this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
+    this.aiGuard = false; /* 試し: AI の向きの飛び・取り違えを除く(2026-12-15。AI だけで数える試しでは「速すぎる」は消えたが本数は増えず。ふだんは切る) */ this.aiKeep = true; /* AI の答えのあるコマは「ゆれ」「人なし(骨格が1.5秒以内にあれば)」でも捨てない(2026-12-15) */ this.unwrapGap = true; /* 見えないコマのあとも向きをそろえる(2026-12-15) */ this.aiFlip = false; this.vCount = 4; /* m/秒。振り下ろしの速さがこれ未満なら数えない */ this.aiMoveMin = 0; this.aiSpanStep = 40; /* aiSpan で「つながっている」とみなす、隣の向きとの差(度) */ /* 度。>0 のとき、1本の前後(1秒前〜0.3秒後)で AI 自身が見た向きの幅がこれ未満なら数えない(構えたまま・色のぶれで数えるのを防ぐ。2026-12-15 中山さん: 画面の中の構えた人を撮ると数えた)。AI がその前3秒に答えていないときは使わない */ /* AI の半回転の取り違えを裏返す(2026-12-15。学習し直したモデル用。v1 は振りかぶりの頂点で前向きと答えるので、裏返すと悪くなる: 0055+0916 で 15→17 本) */ this.gapAdapt = true; /* コマが少ないとき、長めの穴でも速さを出す(_gapOk) */ this.wrapOn = true; // 手元を囲むかたまり(腕・袖)を竹刀にしない(2026-12-14)。false で元の動き
     // gapScale: 穴の両端の向きは、骨格の手元の遅れで外側へずれ、2割ほど出すぎる(2026-11-22 120コマの答え合わせ。白テープ・緑ネットの2本とも約1.2倍)
   }
   setLength(cm) { this.lengthCm = cm; }
@@ -525,7 +525,7 @@ export class SwingEngine {
     const vc = (pk.span || pk.lowFps) && pk.pv ? Math.max(pk.v, pk.pv) : pk.v;
     if (this.aiMoveMin > 0 && this.frames > 30) { // AI が見た向きの幅(振りかぶり〜振り下ろし)。構えたままなら小さい
       const A = this.samples.filter((q) => q.ai && q.t >= pk.t - 1.0 && q.t <= pk.t + 0.3), recent = this.samples.filter((q) => q.ai && q.t >= pk.t - 3 && q.t <= pk.t + 0.3).length;
-      if (recent >= 10) { const w = aiSpan(A.map((q) => q.aiRaw)); if (w < this.aiMoveMin) { if (pk.sign === this.downSign()) this._rej('aiStill'); return; } }
+      if (recent >= 10) { const w = aiSpan(A.map((q) => q.aiRaw), this.aiSpanStep); if (w < this.aiMoveMin) { if (pk.sign === this.downSign()) this._rej('aiStill'); return; } }
     }
     if (vc < this.vCount && pk.sign === this.downSign() && this.frames > 30) this._rej('slow'); // 数えなかった理由を画面に出す用
     if (vc >= this.vCount && this.frames > 30) { this.signStats[pk.sign].push(pk.v); this.swings.push(pk); if (this.swings.length > 6000) this.swings.shift(); /* 2026-12-14: 200(約100本)で古い順に捨てていて、本数が100本前後で止まっていた。6000(振り下ろし約3000本)まで持つ */ if (this.onSwing) this.onSwing(pk); }

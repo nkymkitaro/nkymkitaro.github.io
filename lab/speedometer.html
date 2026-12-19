@@ -185,9 +185,13 @@
   .sumfix { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .sumfix .v { min-width: 4.2em; text-align: center; font-weight: 900; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
   .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
   /* 横向きの結果(2026-12-19 中山さん「横向きにした時にGUIが崩壊しがち」): 画面全体の真ん中に置くと、上のボタン列・下の保存ボタンと重なっていた → 左側(右の列を除く)に置き、上下の余白を取り、はみ出したら中で上下に動かせるように */
+  /* 縦向きも(2026-12-19 iPhone SE2 のスクショ: 「この本数で残す」が保存ボタンに重なった)。結果は中で上下に動かせるようにし、保存ボタンの分だけ下をあける */
+  .help:has(.sum) { align-items: safe center; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
+  body:has(#saveBar[style*="flex"]) .help:has(.sum) { bottom: 72px; } /* 結果は保存ボタンの上で止め、はみ出した分は中で動かす(下に潜らせない) */
+  .stage:has(.sum) .wip { opacity: 0; } /* 結果の見出しと重なるので隠す */
+  .help:has(.sum) .sum { margin: auto 0; }
   @media (orientation: landscape) {
     .help:has(.sum) { right: var(--rc); align-items: safe center; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; pointer-events: auto; }
-    body:has(#saveBar[style*="flex"]) .help:has(.sum) { padding-bottom: 76px; }
     body:has(#saveBar[style*="flex"]) .wip { opacity: 0; } /* 保存ボタンと重なるので、そのあいだは隠す */
     .help:has(.sum) .sum { margin: auto 0; }
   }
@@ -256,7 +260,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219j';
+const PAGE_VER = '20261219l';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -330,32 +334,43 @@ let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, po
 // 2026-12-19: 骨格の読み込みに失敗したら(iPhone SE2 でメモリ不足になった)、少し待ってから2回まで読み直す。だめなら画面に出す
 let poseTries = 0;
 function poseRetry() {
-  poseBusy = false; if (ONE) { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません)'; toast('骨格の読み込みに失敗しました'); return; }
+  poseBusy = false; if (!ONE && IOS_DEV) { try { worker && worker.terminate(); } catch (e) { /* そのまま */ } worker = null; aiFallback('骨格'); return; } if (ONE) { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません)'; toast('骨格の読み込みに失敗しました'); return; }
   try { worker && worker.terminate(); } catch (e) { /* そのまま */ } worker = null;
   if (poseTries < 2) { poseTries++; setTimeout(() => { if (!worker && running) startWorker(); }, 4000); }
   else { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません。ほかのタブやアプリを閉じて、開き直してください)'; toast('骨格の読み込みに失敗しました'); }
 }
 // 2026-12-19: iPhone・iPad では、骨格と竹刀を1つの計算役(ai-worker.js)で動かす。計算役ごとに AI の実行部品を丸ごと読み込み、1つ約95MB かかるため
 // (iPhone SE2 でメモリ不足になった)。?one=1 / ?one=0 で切り替えて試せる
-const ONE = (() => { const q = new URLSearchParams(location.search).get('one'); return q === '1' ? true : q === '0' ? false : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); })();
+const IOS_DEV = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// 2026-12-19 中山さん「iPhoneのCPU使っていいよ」: iPhone でも骨格と竹刀を別々の計算役で同時に計算する(SE2 の内訳: 1つにまとめると竹刀が骨格の計算 136ms を待ち、送って返るまで 56ms)。
+// メモリしらべ(SE2)では計算役は3つまで入った。前のメモリ不足は、骨格の計算役を立て直したとき一時的に3つ目ができたため → iPhone では立て直さない。
+// それでも読み込みに失敗したら、この端末に印を残し、次に開いたときから1つにまとめる(?one=1 / ?one=0 で選べる)
+const ONE_KEY = 'kensoku-ai-one';
+const ONE = (() => { const q = new URLSearchParams(location.search).get('one'); if (q === '1') return true; if (q === '0') return false; try { return IOS_DEV && localStorage.getItem(ONE_KEY) === '1'; } catch (e) { return false; } })();
+function aiFallback(what) { // iPhone で別々の計算役が読めなかった: 次から1つにまとめる
+  try { localStorage.setItem(ONE_KEY, '1'); } catch (e) { /* 残せない */ }
+  stat.textContent = what + 'の読み込みに失敗しました。ページを開き直すと、軽い形で動きます'; toast('読み込みに失敗しました。開き直してください');
+}
 // 2026-12-19: 計算役が1つ(iPhone)だと、骨格と竹刀が同じ列に並ぶ。骨格を0.1秒ごとに送ると列をほぼ骨格が占め、竹刀は骨格と同じ 1秒8回ほどしか計算できなかった(Chrome で測定。別々なら27回)。
 // 骨格は竹刀を探す範囲を決めるだけなので、まとめたときは間隔を空けて竹刀を優先する(?pgap= で変えられる)
 // 骨格の AI に入れる絵の幅(2026-12-19 測定: 計算の時間は画素の数にほぼ比例。256→192 で 112→70ms、手首のずれは胴の長さの約1割で、竹刀を探す範囲(胴×6)にはほぼ影響しない)。?pw= で変えられる
 const POSE_W = +(new URLSearchParams(location.search).get('pw') || 0) || 192;
+// 竹刀の計算役に、同時に預けておくコマの数(2026-12-19 iPhone SE2 の内訳: 1回の計算 20ms に対し、送って返るまで 56ms。1つずつだと返事を待つあいだ計算役が遊ぶ → 次のコマを先に1つ預ける)。?aiq= で変えられる
+const AI_DEPTH = +(new URLSearchParams(location.search).get('aiq') || 0) || 2;
 const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (ONE ? 300 : 100);
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
-  aiW = new Worker(`./js/ai-worker.js?v=20261219j&m=${AI_MODEL}&pw=${POSE_W}`);
+  aiW = new Worker(`./js/ai-worker.js?v=20261219l&m=${AI_MODEL}&pw=${POSE_W}`);
   aiW.onmessage = (ev) => { const d = ev.data; if (!d) return; if (d.kind === 'pose' || 'kp' in d) poseMsg(d); else if (swWs[0] && swWs[0].onMsg) swWs[0].onMsg(d); };
-  aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.busy = false; } };
+  aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.n = 0; } };
   return aiW;
 }
 function startWorker() {
   if (worker) return;
   poseReady = false; poseGot = 0;
   if (ONE) { try { worker = aiShared(); } catch (e) { worker = null; return; } poseReady = aiPoseReady; return; }
-  try { worker = new Worker(`./js/pose-worker.js?v=20261219j&pw=${POSE_W}`); } catch (e) { worker = null; return; }
+  try { worker = new Worker(`./js/pose-worker.js?v=20261219l&pw=${POSE_W}`); } catch (e) { worker = null; return; }
   worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
   worker.onmessage = (ev) => poseMsg(ev.data);
 }
@@ -372,7 +387,7 @@ async function maybePose(t) {
   const now = performance.now();
   // 2026-12-19: 骨格の計算役が、一度答えたあと10秒答えないときだけ作り直す。
   // 3秒だと、最初の計算に5秒ほどかかる iPhone SE2 で遅いだけの計算役を止めてしまい、作り直した計算役がメモリ不足(Out of memory)で動かなかった
-  if (worker && poseReady && poseGot > 0 && poseBusy && poseSentAt && now - poseSentAt > 10000) { if (ONE) { poseBusy = false; poseRestarts++; return; } try { worker.terminate(); } catch (e) { /* そのまま */ } worker = null; poseBusy = false; poseRestarts++; startWorker(); return; }
+  if (worker && poseReady && poseGot > 0 && poseBusy && poseSentAt && now - poseSentAt > 10000) { if (ONE || IOS_DEV) { poseBusy = false; poseRestarts++; return; } try { worker.terminate(); } catch (e) { /* そのまま */ } worker = null; poseBusy = false; poseRestarts++; startWorker(); return; }
   if ($('pose').value !== 'on' || !worker || poseBusy) return; if (now - poseLast < POSE_GAP) return;
   poseBusy = true; poseLast = now; const ps0 = performance.now();
   // 骨格には、縮めた画像(長い辺480)を送る(元の大きさのまま送ると重く、1秒2回しか回らなかった)
@@ -459,18 +474,18 @@ const AI_CONF = 0.3;
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
 const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
-const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.aiSpanStep = 90; /* 2026-12-19: 隣の向きとの差40度までを「つながっている」としていたため、コマが少ない・竹刀が見えないコマがあると振っていても「構えたまま」とされた(iPhone SE2 の32本で数えたのは2本、うち31本がこの理由)。90度に: 同じ動画を30コマ/秒で流すと 16→33本、試験101本の間違い 1本のまま、構えたまま3本は 0・0・0 のまま(140度だと構えたままを1本数えた) */ eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
-  for (let i = 0; i < AI_W; i++) { const W = { w: null, ready: false, busy: false, dead: false, tries: 0 }; swWs.push(W); swordUp(W); }
+  for (let i = 0; i < AI_W; i++) { const W = { w: null, ready: false, n: 0, dead: false, tries: 0 }; swWs.push(W); swordUp(W); }
 }
 // 竹刀の計算役を立ち上げる。読み込みに失敗したら(メモリ不足など)、4秒待って1回だけ読み直す(2026-12-19)
 function swordUp(W) {
-  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261219j&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
-  Object.assign(W, { w, ready: false, busy: false, dead: false });
+  let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=20261219l&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
+  Object.assign(W, { w, ready: false, n: 0, dead: false });
   const fail = (msg) => {
-    wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.busy = false; if (ONE) { toast('AIの読み込みに失敗しました'); return; } try { w.terminate(); } catch (e) { /* そのまま */ }
+    wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.n = 0; if (ONE) { toast('AIの読み込みに失敗しました'); return; } try { w.terminate(); } catch (e) { /* そのまま */ } if (IOS_DEV) { aiFallback('竹刀のAI'); return; }
     if (W.tries < 1) { W.tries++; setTimeout(() => { if (W.dead) swordUp(W); }, 4000); } else if (swWs.every((x) => x.dead)) toast('AIの読み込みに失敗しました');
   };
   if (!ONE) w.onerror = (e) => fail(e.message || 'error');
@@ -478,7 +493,7 @@ function swordUp(W) {
     if (d.ready) { W.ready = true; return; }
     if (d.err) wErr = '竹刀: ' + d.err;
     if (d.error) { fail(d.error); return; }
-    W.busy = false; aiDone(d);
+    W.n = Math.max(0, (W.n || 0) - 1); aiDone(d);
   };
   if (!ONE) w.onmessage = (ev) => W.onMsg(ev.data);
 }
@@ -506,14 +521,14 @@ function swCut(src, crop) {
 }
 function aiFrame(t, t0, md) {
   const now = performance.now();
-  if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.busy = false; aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
-  const W = swWs.find((x) => x.ready && !x.busy); if (!W) return; // 全部計算中: このコマは飛ばす
+  if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.n = Math.max(0, (P.W.n || 0) - 1); aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
+  const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
   const crop = aiCrop();
   if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
-  W.busy = true; const P = { t, t0, md, bm: null, d: null, W, at: now }; aiQ.push(P);
+  W.n = (W.n || 0) + 1; const P = { t, t0, md, bm: null, d: null, W, at: now }; aiQ.push(P);
   createImageBitmap(v).then((bm) => { P.bm = bm; return createImageBitmap(swCut(bm, crop)); }) // 竹刀の AI には、切り出して192×192にした絵だけを送る
     .then((bm2) => { P.s1 = performance.now(); W.w.postMessage({ bm: bm2, crop, t, pre: 1 }, [bm2]); })
-    .catch(() => { W.busy = false; P.d = { busy: true }; aiFlush(); });
+    .catch(() => { W.n = Math.max(0, (W.n || 0) - 1); P.d = { busy: true }; aiFlush(); });
 }
 function aiDone(d) { const P = aiQ.find((q) => q.t === d.t && !q.d); if (!P) return; P.d = d; if (P.s1) profAdd('s', d, P.s1 - P.at, performance.now() - P.s1); aiFlush(); }
 function aiFlush() { while (aiQ.length && aiQ[0].d) aiUse(aiQ.shift()); } // 渡した順に使う
@@ -1161,7 +1176,7 @@ draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
-  return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}(${ONE ? '骨格と1つにまとめる' : '骨格と別々'}・預け${AI_DEPTH}・骨格の間隔${POSE_GAP}ms・骨格の幅${POSE_W})・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 AIの数え ${D.length} / 確かな振り ${D.filter(isRel).length} / 本人の本数 ${selfDone ? fixN : '未確認'} / 遅かった振り ${eng.lowFpsN || 0} / 平均(確かな振り) ${D.filter(isRel).length ? trimMean(D.filter(isRel).map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     profText(),
