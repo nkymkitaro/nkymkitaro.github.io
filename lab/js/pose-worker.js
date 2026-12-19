@@ -9,7 +9,10 @@ const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_l
   .then((s) => { sess = s; postMessage({ ready: true }); })
   .catch((e) => postMessage({ error: String(e) }));
 let cv = null, cx = null;
-onmessage = async (ev) => {
+onmessage = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
+  try { await run(ev); } catch (e) { try { ev.data.bitmap.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, kp: null, err: String(e && e.message || e) }); }
+};
+async function run(ev) {
   const { bitmap, t, crop, prefer } = ev.data; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
   await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
   const VW = bitmap.width, VH = bitmap.height, r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: VW, h: VH };
@@ -35,4 +38,4 @@ onmessage = async (ev) => {
     best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
   }
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox) });
-};
+}
