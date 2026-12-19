@@ -2,7 +2,8 @@
 // 受け取る: { bm: ImageBitmap(1コマ), crop:[x0,y0,一辺](元の映像の画素), t }  返す: { t, grip:[x,y], tip:[x,y], conf:[手元側, 剣先] }(元の映像の座標)
 // モデル: 人のまわり192×192 → 竹刀の2点(手元側の端・剣先)の地図48×48。学習はキム兄(本人の了承あり)・中山さん・ほかの人の素振り
 /* global ort */
-importScripts('../../js/vendor/ort/ort.wasm.min.js');
+(() => { // 名前がぶつからないよう包む(ai-worker.js で骨格と竹刀を1つの計算役にまとめるため。2026-12-19)
+if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); // まとめた計算役(ai-worker.js)では1回だけ読む
 ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href;
 ort.env.wasm.numThreads = 1;
 const S = 192, G = 48; let sess = null;
@@ -10,7 +11,7 @@ const oc = new OffscreenCanvas(S, S), cx = oc.getContext('2d', { willReadFrequen
 const buf = new Float32Array(S * S * 3);
 const MODEL = 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[new URLSearchParams(self.location.search).get('m')] || 'v5'); // ページの ?model=(標準 v5)
 ort.InferenceSession.create(new URL(`../models/${MODEL}.onnx`, self.location.href).href, { executionProviders: ['wasm'] })
-  .then((s) => { sess = s; postMessage({ ready: true }); }).catch((e) => postMessage({ error: String(e) }));
+  .then((s) => { sess = s; postMessage({ ready: true, kind: 'sword' }); }).catch((e) => postMessage({ error: String(e), kind: 'sword' }));
 function peak(h, k) { // 地図の山の位置(やわらかい最大。学習のときと同じ)と、確からしさ(最大値のsigmoid)
   let mx = -1e9; const o = k * G * G; for (let i = 0; i < G * G; i++) if (h[o + i] > mx) mx = h[o + i];
   let sw = 0, sx = 0, sy = 0; for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const w = Math.exp((h[o + y * G + x] - mx) * 8); sw += w; sx += w * x; sy += w * y; }
@@ -35,7 +36,7 @@ function tipPick(h, a) {
   }
   return [best.t[0], best.t[1], best.cf];
 }
-onmessage = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(返事が無いとページが待ち続ける)
+const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(返事が無いとページが待ち続ける)
   try { await run(ev); } catch (e) { try { ev.data.bm.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, busy: true, err: String(e && e.message || e) }); }
 };
 async function run(ev) {
@@ -54,3 +55,5 @@ async function run(ev) {
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
   postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]] });
 }
+(self.__ai || (self.__ai = {})).sword = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
+})();
