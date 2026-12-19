@@ -41,5 +41,6 @@ async function run(ev) {
   }
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
 }
-(self.__ai || (self.__ai = {})).pose = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
+let chain = Promise.resolve(); const onMsgQ = (ev) => { chain = chain.then(() => onMsg(ev)); }; // 預けられたコマは届いた順に1つずつ計算する(同時に2つ預けるため。2026-12-19)
+(self.__ai || (self.__ai = {})).pose = onMsgQ; if (!self.__COMBINED) self.onmessage = onMsgQ;
 })();

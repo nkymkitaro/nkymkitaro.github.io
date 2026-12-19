@@ -57,5 +57,6 @@ async function run(ev) {
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
   postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数)
 }
-(self.__ai || (self.__ai = {})).sword = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
+let chain = Promise.resolve(); const onMsgQ = (ev) => { chain = chain.then(() => onMsg(ev)); }; // 預けられたコマは届いた順に1つずつ計算する(同時に2つ預けるため。2026-12-19)
+(self.__ai || (self.__ai = {})).sword = onMsgQ; if (!self.__COMBINED) self.onmessage = onMsgQ;
 })();
