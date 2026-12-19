@@ -40,20 +40,22 @@ const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事�
   try { await run(ev); } catch (e) { try { ev.data.bm.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, busy: true, err: String(e && e.message || e) }); }
 };
 async function run(ev) {
-  const { bm, crop, t } = ev.data;
+  const { bm, crop, t } = ev.data, q0 = performance.now(), npx = bm.width * bm.height;
   if (!sess) { bm.close(); postMessage({ t, busy: true }); return; }
   const [x0, y0, side] = crop;
+  if (ev.data.pre) { cx.drawImage(bm, 0, 0, S, S); } else { // pre: 画面側で切り出し済み(192×192。2026-12-19 映像のコマを丸ごと送ると、iPhone の縦の映像で1コマ3.7MBを毎回写していた)
   cx.fillStyle = '#777'; cx.fillRect(0, 0, S, S);
   // 切り出しが映像の外にはみ出すときは、映像の中の部分だけを、その位置に描く(外は灰色のまま。学習と同じ)。
   // 2026-12-19: Safari(iPhone)は、はみ出した切り出しを丸ごと描かない(Chrome は中だけ描く)。手元のまわり胴×6 はほぼ毎回はみ出すので、
   // iPhone では AI に灰色の絵しか届かず、竹刀が一度も見つからなかった
   const ax = Math.max(0, x0), ay = Math.max(0, y0), bx = Math.min(bm.width, x0 + side), by = Math.min(bm.height, y0 + side), k0 = S / side;
   if (bx > ax && by > ay) cx.drawImage(bm, ax, ay, bx - ax, by - ay, (ax - x0) * k0, (ay - y0) * k0, (bx - ax) * k0, (by - ay) * k0);
+  }
   bm.close();
   const d = cx.getImageData(0, 0, S, S).data; for (let i = 0, o = 0; i < d.length; i += 4) { buf[o++] = d[i]; buf[o++] = d[i + 1]; buf[o++] = d[i + 2]; }
-  const r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3]) }); const h = r.heat.data;
+  const q1 = performance.now(), r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3]) }), q2 = performance.now(); const h = r.heat.data;
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
-  postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]] });
+  postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数)
 }
 (self.__ai || (self.__ai = {})).sword = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
 })();
