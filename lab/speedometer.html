@@ -185,9 +185,13 @@
   .sumfix { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .sumfix .v { min-width: 4.2em; text-align: center; font-weight: 900; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
   .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
   /* 横向きの結果(2026-12-19 中山さん「横向きにした時にGUIが崩壊しがち」): 画面全体の真ん中に置くと、上のボタン列・下の保存ボタンと重なっていた → 左側(右の列を除く)に置き、上下の余白を取り、はみ出したら中で上下に動かせるように */
+  /* 縦向きも(2026-12-19 iPhone SE2 のスクショ: 「この本数で残す」が保存ボタンに重なった)。結果は中で上下に動かせるようにし、保存ボタンの分だけ下をあける */
+  .help:has(.sum) { align-items: safe center; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
+  body:has(#saveBar[style*="flex"]) .help:has(.sum) { bottom: 72px; } /* 結果は保存ボタンの上で止め、はみ出した分は中で動かす(下に潜らせない) */
+  .stage:has(.sum) .wip { opacity: 0; } /* 結果の見出しと重なるので隠す */
+  .help:has(.sum) .sum { margin: auto 0; }
   @media (orientation: landscape) {
     .help:has(.sum) { right: var(--rc); align-items: safe center; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; pointer-events: auto; }
-    body:has(#saveBar[style*="flex"]) .help:has(.sum) { padding-bottom: 76px; }
     body:has(#saveBar[style*="flex"]) .wip { opacity: 0; } /* 保存ボタンと重なるので、そのあいだは隠す */
     .help:has(.sum) .sum { margin: auto 0; }
   }
