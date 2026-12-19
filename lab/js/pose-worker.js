@@ -10,14 +10,15 @@ const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_l
   .then((s) => { sess = s; postMessage({ ready: true, kind: 'pose' }); })
   .catch((e) => postMessage({ error: String(e), kind: 'pose' }));
 let cv = null, cx = null;
+const PW = Math.max(96, Math.min(320, Math.round((+new URLSearchParams(self.location.search).get('pw') || 256) / 32) * 32)); // AI に入れる絵の幅(標準256。計算の時間は画素の数にほぼ比例する)
 const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
   try { await run(ev); } catch (e) { try { ev.data.bitmap.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, kp: null, err: String(e && e.message || e) }); }
 };
 async function run(ev) {
-  const { bitmap, t, crop, prefer } = ev.data; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
+  const { bitmap, t, crop, prefer } = ev.data, q0 = performance.now(), npx = bitmap.width * bitmap.height; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
   await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
   const VW = bitmap.width, VH = bitmap.height, r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: VW, h: VH };
-  let W = 256, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
+  let W = PW, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
   if (H > 512) { W = Math.floor(W * 512 / H / 32) * 32 || 128; sc = W / r.w; ch = Math.round(r.h * sc); H = Math.ceil(ch / 32) * 32; }
   if (!cv) { cv = new OffscreenCanvas(W, H); cx = cv.getContext('2d', { willReadFrequently: true }); }
   cv.width = W; cv.height = H; cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
@@ -28,7 +29,7 @@ async function run(ev) {
   bitmap.close();
   const px = cx.getImageData(0, 0, W, H).data, d = new Int32Array(W * H * 3);
   for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
-  const o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data;
+  const q1 = performance.now(), o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data, q2 = performance.now();
   let best = null, area = 0, bbox = null; const boxes = [];
   for (let p = 0; p < 6; p++) {
     const q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
@@ -38,7 +39,7 @@ async function run(ev) {
     if (a <= area) continue; area = a; bbox = b;
     best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
   }
-  postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox) });
+  postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
 }
 (self.__ai || (self.__ai = {})).pose = onMsg; if (!self.__COMBINED) self.onmessage = onMsg;
 })();
