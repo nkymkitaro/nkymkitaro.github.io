@@ -184,6 +184,13 @@
   .sumlog p { margin: 12px 0 0; color: #fff; } .sumlog b { font-size: 1.1rem; }
   .sumfix { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .sumfix .v { min-width: 4.2em; text-align: center; font-weight: 900; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
   .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
+  /* 横向きの結果(2026-12-19 中山さん「横向きにした時にGUIが崩壊しがち」): 画面全体の真ん中に置くと、上のボタン列・下の保存ボタンと重なっていた → 左側(右の列を除く)に置き、上下の余白を取り、はみ出したら中で上下に動かせるように */
+  @media (orientation: landscape) {
+    .help:has(.sum) { right: var(--rc); align-items: safe center; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; pointer-events: auto; }
+    body:has(#saveBar[style*="flex"]) .help:has(.sum) { padding-bottom: 76px; }
+    body:has(#saveBar[style*="flex"]) .wip { opacity: 0; } /* 保存ボタンと重なるので、そのあいだは隠す */
+    .help:has(.sum) .sum { margin: auto 0; }
+  }
   .sumlink { display: inline-flex; align-items: center; min-height: 48px; margin-top: 4px; color: #fff; font-weight: 900; text-decoration: none; }
   .wip { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); padding: 3px 12px; border-radius: 999px; background: rgba(7,13,34,.62); color: rgba(255,255,255,.92); font-size: .72rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; pointer-events: none; } .stage:has(#prep[style*="block"]) .wip, .stage:has(#prep[style*="flex"]) .wip { opacity: 0; } /* 準備の案内の間だけ隠す(一言と重なる) */ @media (orientation: landscape) { .wip { top: auto; bottom: 8px; left: 10px; transform: none; } } /* 開発中の小さな札(静かに。2026-12-09 中山さん「ただいま開発中！ときどきズレます」) */
   .wip .ver { display: block; text-align: center; font-size: .62rem; font-weight: 500; opacity: .75; } /* 最終更新日と版(2026-12-15 中山さん) */
@@ -249,7 +256,7 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261218a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261219g';
+const PAGE_VER = '20261219h';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -623,7 +630,10 @@ function startRec() {
   if (rec || isFile || $('recSel').value !== 'on' || !v.srcObject) return;
   const m = pickMime(); if (m === null) return;
   discardRec();
-  const st = recStream() || v.srcObject; // 本数と速さを焼き込んだ映像。作れない端末は、カメラの映像そのまま
+  // 2026-12-19: iPhone の Safari は、キャンバスを置いても requestFrame で渡しても、キャンバスの録画が最初の1コマだけだった(実機 2秒で1コマ)。
+  // iPhone ではひとまずカメラの映像をそのまま録る(本数・速さ・線は入らない)。?recov=1 でキャンバスの録画を試せる
+  const ov = !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || new URLSearchParams(location.search).get('recov') === '1';
+  const st = (ov && recStream()) || v.srcObject; // 本数と速さを焼き込んだ映像。作れない端末は、カメラの映像そのまま
   try { recMime = m; rec = new MediaRecorder(st, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; recDrop(); return; }
   const r = rec;
   r.ondataavailable = (e) => { if (e.data && e.data.size) { recChunks.push(e.data); recBytes += e.data.size; if (recBytes > REC_MAX && r.state === 'recording') { try { r.stop(); } catch (x) { /* そのまま */ } } } };
