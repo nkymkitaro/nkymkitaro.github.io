@@ -37,6 +37,7 @@
     <button id="bTwo">別々に2つ</button>
     <button id="bMany">何個まで入るか</button>
     <button id="bCap" class="danger">メモリの上限(落ちるかも)</button>
+    <button id="bGpu">GPU で計算(試し)</button>
     <button id="bStop" class="sub" disabled>止める</button>
   </div>
   <div id="now"></div>
@@ -48,7 +49,7 @@
   <pre id="out"></pre>
 </main>
 <script>
-const KEY = 'kensoku-memtest-v1', VER = '20261219a';
+const KEY = 'kensoku-memtest-v1', VER = '20261219b';
 const $ = (id) => document.getElementById(id);
 const st = JSON.parse(localStorage.getItem(KEY) || '{"log":[],"run":null}');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* いっぱい */ } };
@@ -153,7 +154,17 @@ async function camOn() {
 }
 function camOff() { if (cam) { cam.getTracks().forEach((t) => t.stop()); cam = null; $('v').style.display = 'none'; } }
 
-const btns = ['bAll', 'bOne', 'bTwo', 'bMany', 'bCap'];
+async function tGpu() { // 同じモデル・同じ入力で、CPU(wasm)と GPU(WebGPU)の時間と答えのずれを比べる。本番のページは変えない
+  log('-- GPU で計算(試し): 同じモデル・同じ入力で、CPU と GPU を比べる'); mark('GPU で計算・準備'); now('GPU で計算: 準備中…');
+  const w = new Worker(`./js/gpu-test-worker.js?v=${VER}`), bm = await createImageBitmap(pic);
+  await new Promise((res) => { const tm = setTimeout(() => { log('  時間切れ(3分)'); res(); }, 180000);
+    w.onmessage = (e) => { const d = e.data || {}; if (d.log) log(d.log); if (d.mark) mark(d.mark); if (d.now) now('GPU で計算: ' + d.now); if (d.done) { clearTimeout(tm); res(); } };
+    w.onerror = (e) => { log(`  計算役のエラー: ${e.message || 'error'}`); e.preventDefault && e.preventDefault(); clearTimeout(tm); res(); };
+    w.postMessage({ bitmap: bm, n: 15 }, [bm]); });
+  w.terminate(); unmark();
+}
+
+const btns = ['bAll', 'bOne', 'bTwo', 'bMany', 'bCap', 'bGpu'];
 async function go(list) {
   stop = false; btns.forEach((b) => { $(b).disabled = true; }); $('bStop').disabled = false;
   log(env()); await camOn();
@@ -165,6 +176,7 @@ $('bOne').onclick = () => go([tOne]);
 $('bTwo').onclick = () => go([tTwo]);
 $('bMany').onclick = () => go([tMany]);
 $('bCap').onclick = () => go([tCap]);
+$('bGpu').onclick = () => go([tGpu]);
 $('bStop').onclick = () => { stop = true; now('止めています…'); };
 $('bClear').onclick = () => { st.log = []; save(); show(); $('crash').style.display = 'none'; };
 $('bCopy').onclick = async () => { const t = st.log.join('\n');
