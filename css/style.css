@@ -1257,7 +1257,7 @@ html.needs-prep .prep-area { display: flex; flex-direction: column; }
 /* ヘルプの一番上から、このページを開く */
 .help-sheet .prep-link { margin: 0 0 14px; }
 /* 使い方の上の2つの入口(はじめる前に・使い方 / MITORIとは)。同じ幅で横に並べる。
-   メリハリ: 左(そのシートの主役)は青地に白文字、右(紹介ページ。外へ出る)は線だけ。下の設定のボタン(灰色)とは見た目を分ける */
+   メリハリ: 左(そのシートの主役)は青地に白文字、右(紹介ページ。外へ出る)は線だけ。下の灰色のボタンとは見た目を分ける */
 .help-links { display: flex; gap: 10px; margin: 0 0 22px; }
 .help-links > .help-link { margin: 0; }
 .help-link {
