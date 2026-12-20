@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 検索エンジンに知らせるページの一覧。lab/ の試作ページは載せない。ページを足したらここにも足す -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://kendovar.jp/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://kendovar.jp/about/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://kendovar.jp/privacy/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+</urlset>

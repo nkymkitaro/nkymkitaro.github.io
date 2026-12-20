@@ -38,3 +38,5 @@ Disallow: /
 
 User-agent: *
 Allow: /
+
+Sitemap: https://kendovar.jp/sitemap.xml
