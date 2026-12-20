@@ -1256,6 +1256,7 @@ html.needs-prep .prep-area { display: flex; flex-direction: column; }
 }
 /* ヘルプの一番上から、このページを開く */
 .help-sheet .prep-link { margin: 0 0 14px; }
+.help-sheet a.prep-link { display: table; } /* 紹介ページへのリンク。「はじめる前に」と同じ幅の決め方にそろえる */
 
 @media (orientation: landscape) and (max-height: 540px) {
   .prep-area { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
