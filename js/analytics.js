@@ -35,6 +35,8 @@ const ALLOWED_EVENTS = {
   help_open: [], // 「?」を押して、ヘルプが開いた
   delay_start: ['delay_sec'], // ディレイ表示が実際に始まった(準備中のまま終わったときは送らない)。delay_sec: 選んだ秒数(10・20・30)。2026-11-14 依頼、中山さん承認 11-13
   line_open: [],
+  joined_sheet: ['action'], // カメラとして参加し終えた人に「この1台でも使えます」を出した(action: shown / try / home / close)。2026-12-20 yuta 承認
+  joined_convert: [], // カメラとして参加したことのある端末が、初めて自分で撮影画面を開いた(端末ごとに1回)。2026-12-20 yuta 承認
   speedo_start: [], // ケンソク！(lab/speedometer.html)で計測が実際に始まった(準備が終わったとき。準備中に止めたときは送らない)。付ける値なし(回数だけ)。2026-12-09 中山さん承認
 };
 const MAX_STRING_LENGTH = 40; // 万一、長い文字が混ざっても送らない
@@ -59,6 +61,7 @@ export function initAnalytics({ userRole } = {}) {
     window.gtag('config', MEASUREMENT_ID, GA_CONFIG);
     enabled = true;
     if (userRole) setUserRole(userRole);
+    setFirstVia();
 
     // 読み込みは非同期。失敗(広告ブロッカーなど)しても何も起きない
     const script = document.createElement('script');
@@ -92,6 +95,31 @@ export function track(eventName, params) {
     if (!allowedNames) return;
     window.gtag('event', eventName, cleanParams(allowedNames, params));
   } catch (err) { /* 送れなくても使える */ }
+}
+
+// 最初に来た入口(first_via)。端末に初めて来たときの入口を覚え、ユーザーの属性として毎回付ける(2026-12-20 yuta 承認)
+// join(QR・送られたリンクでカメラとして参加) / utm_source の値(app_invite・clip_share・coach_invite・joined・home など) / direct
+// この仕組みより前から使っていた端末は before(入口が分からない)
+const FIRST_VIA_KEY = 'kendo-var-first-via';
+const EARLIER_KEYS = ['kendo-var-role', 'kendo-var-var-used', 'kendo-var-prep-seen', 'kendo-var-last-role', 'kendo-var-home-nudge-done'];
+export function viaFromUrl(search) {
+  try {
+    const q = new URLSearchParams(search);
+    if (q.has('join')) return 'join';
+    const src = q.get('utm_source');
+    if (src && /^[a-z0-9_]{1,30}$/.test(src)) return src;
+  } catch (err) { /* 下へ */ }
+  return 'direct';
+}
+function setFirstVia() {
+  try {
+    let via = localStorage.getItem(FIRST_VIA_KEY);
+    if (!via) {
+      via = EARLIER_KEYS.some((k) => localStorage.getItem(k) !== null) ? 'before' : viaFromUrl(window.location.search);
+      localStorage.setItem(FIRST_VIA_KEY, via);
+    }
+    window.gtag('set', 'user_properties', { first_via: via.slice(0, MAX_STRING_LENGTH) });
+  } catch (err) { /* 覚えられなくても使える */ }
 }
 
 // 「立場」を、以後の出来事に付くユーザーの属性(user_role)として設定する

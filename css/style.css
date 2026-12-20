@@ -465,6 +465,20 @@ input[type="range"]:disabled::-moz-range-thumb { background: var(--text-dim); }
 .role-thanks[hidden] { display: none; }
 .role-thanks-title { font-size: 1.625rem; font-weight: 900; }
 .role-sheet .role-thanks-text { margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--text-soft); }
+/* --- カメラとして参加し終えた人への「この1台でも使えます」(js/joined-invite.js)。立場の問いと同じシート --- */
+.joined-try {
+  display: block; width: 100%; min-height: 56px; margin: 0; padding: 0 16px;
+  border: none; border-radius: 999px; background: var(--text); color: #000;
+  font-family: inherit; font-size: 1.0625rem; font-weight: 900; cursor: pointer;
+}
+.joined-home { margin-top: 10px; text-align: center; }
+.joined-home[hidden], .joined-home-btn[hidden], .joined-home-hint[hidden] { display: none; }
+.joined-home-btn {
+  display: block; width: 100%; min-height: 48px; margin: 0; padding: 0 16px;
+  border: 2px solid var(--surface-2); border-radius: 999px; background: var(--surface); color: var(--text);
+  font-family: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer;
+}
+.role-sheet .joined-home-hint { margin: 0; font-size: 0.8125rem; font-weight: 700; color: var(--text-soft); }
 @media (orientation: landscape) and (max-height: 540px) {
   .role-sheet { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .role-head { margin-bottom: 8px; }
