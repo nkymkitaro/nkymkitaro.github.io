@@ -366,6 +366,11 @@
   <div id="settingsSheet" class="help-sheet">
     <div class="help-sheet-handle"></div>
     <h3>設定</h3>
+    <!-- 撮影画面(ディレイ・VAR・録画)には「?」がないので、⚙からも使い方と紹介ページを開けるようにする(yuta 2026-12-21) -->
+    <div class="help-links">
+      <button id="btnSettingsHelp" class="help-link" type="button"><span class="help-link-icon" aria-hidden="true">?</span>使い方</button>
+      <a id="linkAboutSettings" class="help-link" href="about/" target="_blank" rel="noopener"><span class="help-link-icon" aria-hidden="true">i</span>MITORIとは<span class="help-link-out" aria-hidden="true">↗</span></a>
+    </div>
     <button id="btnLefty" class="lefty-toggle" type="button" role="switch" aria-checked="false"><span>左手で使う</span><span class="lefty-knob" aria-hidden="true"></span></button>
     <button id="btnOpenRecList" class="link-btn prep-link" type="button">録画の一覧と設定</button>
     <a id="linkKensoku" class="link-btn prep-link" style="width:fit-content;align-self:flex-start;text-decoration:none" href="lab/speedometer.html">素振りを測る(開発中)</a>
@@ -407,9 +412,12 @@
     <div class="help-now help-now-cam">
       <p>撮影中です。画面を消さないでください。</p>
     </div>
-    <button id="btnOpenPrep" class="link-btn prep-link" type="button">はじめる前に</button>
-    <!-- 紹介ページ(about/)への入口。yuta の希望で「?」の使い方の上の方に置く(2026-12-21) -->
-    <a id="linkAbout" class="link-btn prep-link" href="about/" target="_blank" rel="noopener">MITORIとは</a>
+    <!-- 「はじめる前に」と紹介ページ(about/)への入口を1列に並べる。紹介ページは yuta の希望(2026-12-21)。
+         この「?」は、はじめの画面でも撮影画面(ディレイ・VAR・録画)でも同じものが開く -->
+    <div class="help-links">
+      <button id="btnOpenPrep" class="help-link" type="button"><span class="help-link-icon" aria-hidden="true">✓</span>はじめる前に</button>
+      <a id="linkAbout" class="help-link" href="about/" target="_blank" rel="noopener"><span class="help-link-icon" aria-hidden="true">i</span>MITORIとは<span class="help-link-out" aria-hidden="true">↗</span></a>
+    </div>
 
     <details class="help-more" id="helpMore">
     <summary>くわしく</summary>

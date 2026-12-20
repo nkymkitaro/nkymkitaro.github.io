@@ -1206,6 +1206,11 @@ document.getElementById('btnOpenRole').addEventListener('click', () => {
   openRoleSurveyFromHelp();
 });
 document.getElementById('btnLineContact').addEventListener('click', () => track('line_open'));
+// ⚙の「使い方」。撮影画面には「?」がないため、設定を閉じて使い方を出す
+document.getElementById('btnSettingsHelp').addEventListener('click', () => {
+  closeSettings();
+  openHelp();
+});
 document.getElementById('btnHelpInline').addEventListener('click', openHelp); // 横向き時の親機用
 document.getElementById('btnCloseHelp').addEventListener('click', closeHelp);
 helpOverlay.addEventListener('click', closeHelp);

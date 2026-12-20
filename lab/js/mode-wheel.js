@@ -365,7 +365,7 @@ function init() {
       tg.innerHTML = '<span>ズーム・自撮りのボタン</span><span class="lefty-knob" aria-hidden="true"></span>';
       const apply = () => { tg.setAttribute('aria-checked', String(on)); document.body.classList.toggle('mw-no-camtools', !on); };
       tg.addEventListener('click', () => { on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (err) { /* 覚えられない端末は、今だけ */ } apply(); });
-      bar.after(tg); tg.after(mk('mwPause', '撮影を一時停止', '#btnPauseAll'), mk('mwHelp', '使い方', '#btnHelpInline')); apply(); // 並び: 左手で使う・ズームと自撮り(切り替え2つ)→ 一時停止・使い方
+      bar.after(tg); tg.after(mk('mwPause', '撮影を一時停止', '#btnPauseAll')); apply(); // 並び: 左手で使う・ズームと自撮り(切り替え2つ)→ 一時停止。使い方は⚙の一番上の「使い方 / MITORIとは」(index.html、2026-12-21)
     } }
 
   // ---- 本番の状態を見て、合わせる ----

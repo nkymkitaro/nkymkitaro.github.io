@@ -1256,7 +1256,21 @@ html.needs-prep .prep-area { display: flex; flex-direction: column; }
 }
 /* ヘルプの一番上から、このページを開く */
 .help-sheet .prep-link { margin: 0 0 14px; }
-.help-sheet a.prep-link { display: table; } /* 紹介ページへのリンク。「はじめる前に」と同じ幅の決め方にそろえる */
+/* 使い方の上の2つの入口(はじめる前に / MITORIとは)。同じ幅で横に並べる */
+.help-links { display: flex; gap: 8px; margin: 0 0 14px; }
+.help-links > .help-link { margin: 0; }
+.help-link {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 10px; font: inherit; font-size: 0.95rem; font-weight: 800; color: var(--text); text-decoration: none;
+  background: var(--glass); border: 1px solid var(--hairline); border-radius: var(--radius-md); cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.help-link:active { opacity: 0.6; transform: scale(0.97); }
+.help-link-icon {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: #000;
+  font-size: 13px; font-weight: 900; line-height: 22px; text-align: center;
+}
+.help-link-out { opacity: 0.6; font-size: 0.85em; }
 
 @media (orientation: landscape) and (max-height: 540px) {
   .prep-area { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
