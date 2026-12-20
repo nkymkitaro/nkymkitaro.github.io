@@ -1257,23 +1257,23 @@ html.needs-prep .prep-area { display: flex; flex-direction: column; }
 /* ヘルプの一番上から、このページを開く */
 .help-sheet .prep-link { margin: 0 0 14px; }
 /* 使い方の上の2つの入口(はじめる前に・使い方 / MITORIとは)。同じ幅で横に並べる。
-   メリハリ: 左(そのシートの主役)は白地に黒文字、右(紹介ページ。外へ出る)は線だけ。下の設定のボタン(灰色)とは見た目を分ける */
+   メリハリ: 左(そのシートの主役)は青地に白文字、右(紹介ページ。外へ出る)は線だけ。下の設定のボタン(灰色)とは見た目を分ける */
 .help-links { display: flex; gap: 10px; margin: 0 0 22px; }
 .help-links > .help-link { margin: 0; }
 .help-link {
   flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 12px 10px; font: inherit; font-size: 1rem; font-weight: 900; text-decoration: none; cursor: pointer;
   border-radius: var(--radius-md);
-  color: #000; background: #fff; border: 2px solid #fff;
+  color: #fff; background: #2f5bd3; border: 2px solid #2f5bd3; /* 青。白地は「選んでいる項目」(15秒など)の色なので使わない。白文字と 5.9:1 */
   transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .help-link:active { opacity: 0.6; transform: scale(0.97); }
 .help-link-icon {
-  flex: none; width: 22px; height: 22px; border-radius: 50%; background: #000; color: #fff;
+  flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #2f5bd3;
   font-size: 13px; font-weight: 900; line-height: 22px; text-align: center;
 }
 a.help-link { color: #fff; background: transparent; border-color: rgba(255,255,255,.75); }
-a.help-link .help-link-icon { background: #fff; color: #000; }
+a.help-link .help-link-icon { color: #000; }
 .help-link-out { font-size: 0.9em; font-weight: 900; }
 
 @media (orientation: landscape) and (max-height: 540px) {
