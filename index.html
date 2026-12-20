@@ -407,7 +407,12 @@
     <div class="help-now help-now-cam">
       <p>撮影中です。画面を消さないでください。</p>
     </div>
-    <button id="btnOpenPrep" class="link-btn prep-link" type="button">はじめる前に</button>
+    <!-- 「はじめる前に」と紹介ページ(about/)への入口を1列に並べる。紹介ページは yuta の希望(2026-12-21)。
+         この「?」は、はじめの画面でも撮影画面(ディレイ・VAR・録画)でも同じものが開く -->
+    <div class="help-links">
+      <button id="btnOpenPrep" class="help-link" type="button"><span class="help-link-icon" aria-hidden="true">✓</span>はじめる前に</button>
+      <a id="linkAbout" class="help-link" href="about/" target="_blank" rel="noopener"><span class="help-link-icon" aria-hidden="true">i</span>MITORIとは<span class="help-link-out" aria-hidden="true">↗</span></a>
+    </div>
 
     <details class="help-more" id="helpMore">
     <summary>くわしく</summary>
