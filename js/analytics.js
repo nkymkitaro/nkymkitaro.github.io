@@ -37,6 +37,7 @@ const ALLOWED_EVENTS = {
   line_open: [],
   joined_sheet: ['action'], // カメラとして参加し終えた人に「この1台でも使えます」を出した(action: shown / try / home / close)。2026-12-20 yuta 承認
   joined_convert: [], // カメラとして参加したことのある端末が、初めて自分で撮影画面を開いた(端末ごとに1回)。2026-12-20 yuta 承認
+  coach_share: ['action'], // 説明ページ(guide/)の「指導者の方へ」で押した(action: send = 部員に送る / poster = ポスターを印刷)。2026-12-20 yuta 承認
   speedo_start: [], // ケンソク！(lab/speedometer.html)で計測が実際に始まった(準備が終わったとき。準備中に止めたときは送らない)。付ける値なし(回数だけ)。2026-12-09 中山さん承認
 };
 const MAX_STRING_LENGTH = 40; // 万一、長い文字が混ざっても送らない
