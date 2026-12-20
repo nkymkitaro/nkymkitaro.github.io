@@ -258,10 +258,10 @@
 </footer>
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
-import { SwingEngine } from './js/swing-engine.js?v=20261220b'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
+import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261220b';
+const PAGE_VER = '20261221a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -516,7 +516,7 @@ function aiCrop() {
 // 2026-12-19: 前は映像のコマを丸ごと写して送っていた(iPhone の縦の映像 720×1280 で1コマ3.7MB、1秒20回)。Safari ははみ出した切り出しを描かないので、中の部分だけを描く
 const swCv = document.createElement('canvas'); swCv.width = swCv.height = 192; const swCx = swCv.getContext('2d');
 function swCut(src, crop) {
-  const [x0, y0, side] = crop, S = 192, k0 = S / side, ax = Math.max(0, x0), ay = Math.max(0, y0), bx = Math.min(src.width, x0 + side), by = Math.min(src.height, y0 + side);
+  const [x0, y0, side] = crop, S = 192, k0 = S / side, sW = src.videoWidth || src.width, sH = src.videoHeight || src.height, ax = Math.max(0, x0), ay = Math.max(0, y0), bx = Math.min(sW, x0 + side), by = Math.min(sH, y0 + side);
   swCx.fillStyle = '#777'; swCx.fillRect(0, 0, S, S);
   if (bx > ax && by > ay) swCx.drawImage(src, ax, ay, bx - ax, by - ay, (ax - x0) * k0, (ay - y0) * k0, (bx - ax) * k0, (by - ay) * k0);
   return swCv;
@@ -527,23 +527,25 @@ function aiFrame(t, t0, md) {
   const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
   const crop = aiCrop();
   if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
-  W.n = (W.n || 0) + 1; const P = { t, t0, md, bm: null, d: null, W, at: now }; aiQ.push(P);
-  createImageBitmap(v).then((bm) => { P.bm = bm; return createImageBitmap(swCut(bm, crop)); }) // 竹刀の AI には、切り出して192×192にした絵だけを送る
+  W.n = (W.n || 0) + 1; const P = { t, t0, md, g: null, d: null, W, at: now }; aiQ.push(P);
+  // 2026-12-21: このコマのうちに、本数・速さの計算に使う絵(約3万画素)を読み取り、竹刀の AI に渡す192×192を映像から直接切り出す。
+  // 前は映像のコマを丸ごと写して(iPhone の縦の映像で1コマ3.7MB)答えが返るまで持ち、そこから切り出していた
+  try { P.g = eng.grab(v); } catch (e) { P.g = null; }
+  createImageBitmap(swCut(v, crop))
     .then((bm2) => { P.s1 = performance.now(); W.w.postMessage({ bm: bm2, crop, t, pre: 1 }, [bm2]); })
     .catch(() => { W.n = Math.max(0, (W.n || 0) - 1); P.d = { busy: true }; aiFlush(); });
 }
 function aiDone(d) { const P = aiQ.find((q) => q.t === d.t && !q.d); if (!P) return; P.d = d; if (P.s1) profAdd('s', d, P.s1 - P.at, performance.now() - P.s1); aiFlush(); }
 function aiFlush() { while (aiQ.length && aiQ[0].d) aiUse(aiQ.shift()); } // 渡した順に使う
 function aiUse(P) {
-  const d = P.d; if (d.busy || !P.bm) { if (P.bm) P.bm.close(); return; }
+  const d = P.d; if (d.busy || !P.g) return;
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight, t: P.t };
   aiRec.push(lastAi); while (aiRec.length && aiRec[0].t < P.t - 2) aiRec.shift();
   aiOkHist.push(ok); if (aiOkHist.length > 30) aiOkHist.shift(); sessAi++; if (ok) sessAiOk++; aiTL.push([P.t, ok ? 1 : 0]); while (aiTL.length && aiTL[0][0] < P.t - 10) aiTL.shift();
   eng.aiAng = ok ? Math.atan2(d.tip[1] - d.grip[1], d.tip[0] - d.grip[0]) : null; eng.aiTip = ok ? d.tip : null; // 向きは手元→剣先(映像の座標。処理の画像も同じ縦横比なので角度は同じ)
-  const bm = P.bm; bm.videoWidth = bm.width; bm.videoHeight = bm.height; // 計算したコマそのもので、残りの処理(本数・速さ)をする
-  if (lastT == null || P.t > lastT) { eng.process(bm, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; }
-  bm.close(); afterProcess(P.t, P.t0, P.md);
+  if (lastT == null || P.t > lastT) { eng.process(P.g, P.t, { keepDebug: $('dbg').value === 'on' }); lastT = P.t; } // 計算したコマそのもの(読み取っておいた絵)で、残りの処理(本数・速さ)をする
+  P.g = null; afterProcess(P.t, P.t0, P.md);
 }
 function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経路と同じ)
   diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick();
@@ -716,7 +718,7 @@ function recTick(t) {
   if (recBuf.length && (recBuf[0].t <= aT || t - recBuf[0].t > 0.5)) { const f = recBuf.shift(); recDraw(f.cv, aiAt(f.t) || { ok: false }); recPool.push(f.cv); }
   let cv = recPool.pop();
   if (!cv || cv.width !== recCv.width || cv.height !== recCv.height) { cv = document.createElement('canvas'); cv.width = recCv.width; cv.height = recCv.height; }
-  cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); recBuf.push({ t, cv });
+  const c0 = performance.now(); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); recBuf.push({ t, cv }); perf.rec += performance.now() - c0; // 取っておく1コマの写しも、録画の重さに入れる(2026-12-21)
 }
 function recDraw0(src, ai) {
   const c = recCx, W = recCv.width, H = recCv.height, u = Math.min(W, H) / 720, F = '"Murecho", "Noto Sans JP", sans-serif';
