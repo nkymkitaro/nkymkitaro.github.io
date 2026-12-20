@@ -7,6 +7,9 @@
 //   実際に使えた形式(MediaRecorder.mimeType)に合わせて拡張子を決める
 import { showToast } from './toast.js';
 import { tapFeedback } from './haptics.js';
+import { preloadBrandMark, drawBrandMark } from './brand-mark.js';
+
+preloadBrandMark(); // 右下の「MITORI kendovar.jp」(js/brand-mark.js)。保存を押す前に読み込んでおく
 
 const DB_NAME = 'kendo-var-clips';
 const STORE_NAME = 'clips';
@@ -106,6 +109,7 @@ function drawContained(ctx, img, boxW, boxH) {
 // (録画バッファの長さぶん、実時間と同じだけ時間がかかる。動画の長さは実際に撮った長さと一致させる)
 async function encodeFramesToVideo(frames, fps) {
   if (!window.MediaRecorder || frames.length === 0) return null;
+  await preloadBrandMark(); // 読めなかったときは文字で代わりにする(止めない)
 
   const first = await blobToDrawable(frames[0].blob);
   const width = first.width || first.videoWidth;
@@ -174,6 +178,7 @@ async function encodeFramesToVideo(frames, fps) {
     }
     if (drawable) {
       drawContained(ctx, drawable, width, height);
+      drawBrandMark(ctx, width, height);
       if (drawable.close) drawable.close();
     }
   }
