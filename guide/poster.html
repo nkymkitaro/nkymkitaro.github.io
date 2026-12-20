@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ポスター | MITORI</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../icons/icon-192.png">
+  <!-- 道場・部室に貼るA4のポスター(2026-12-20 yuta。施策C)。QRを読むと、すぐ撮影画面が開く(utm_source=poster)。
+       QRはアプリと同じ js/vendor/qrcode.mjs で、この場で作る(外部サービスは使わない)。計測は送らない -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Murecho:wght@500;800;900&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #d9d9d9; font-family: "Murecho", -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #000; }
+    .bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; justify-content: center; align-items: center; padding: 12px; background: #000; }
+    .bar button, .bar a { min-height: 44px; padding: 0 22px; border-radius: 999px; border: 2px solid #fff; font: 800 16px "Murecho", sans-serif; display: inline-flex; align-items: center; text-decoration: none; cursor: pointer; }
+    .bar button { background: #fff; color: #000; }
+    .bar a { background: transparent; color: #fff; }
+    .sheet { width: 210mm; height: 297mm; margin: 16px auto; padding: 18mm 16mm 14mm; background: #fff; display: flex; flex-direction: column; align-items: center; text-align: center; overflow: hidden; }
+    .logo { height: 18mm; width: auto; filter: invert(1); }
+    h1 { margin: 8mm 0 0; font-size: 21mm; line-height: 1.2; font-weight: 900; letter-spacing: -0.02em; }
+    .sub { margin: 5mm 0 0; font-size: 6.4mm; font-weight: 800; }
+    .qr { margin-top: 8mm; width: 96mm; height: 96mm; }
+    .qr svg { width: 100%; height: 100%; display: block; }
+    .read { margin: 4mm 0 0; font-size: 7mm; font-weight: 900; }
+    .uses { margin: 9mm 0 0; padding: 0; list-style: none; display: flex; gap: 5mm; width: 100%; }
+    .uses li { flex: 1; padding: 4mm 3mm; border: 0.7mm solid #000; border-radius: 4mm; font-size: 4.2mm; line-height: 1.5; word-break: keep-all; font-weight: 800; }
+    .uses b { display: block; font-size: 5.4mm; font-weight: 900; margin-bottom: 1mm; }
+    .tag { display: inline-block; margin-bottom: 2mm; padding: 0.6mm 3mm; border-radius: 99mm; background: #000; color: #fff; font-style: normal; font-size: 4mm; font-weight: 900; }
+    .url { margin-top: auto; padding-top: 6mm; font-size: 6mm; font-weight: 900; letter-spacing: 0.02em; }
+    @media print {
+      html, body { background: #fff; }
+      .bar { display: none; }
+      .sheet { margin: 0; }
+    }
+    @media screen and (max-width: 840px) {
+      .sheet { zoom: 0.45; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button type="button" id="btnPrint">印刷する</button>
+    <a href="./#coach">戻る</a>
+  </div>
+  <div class="sheet">
+    <img class="logo" src="../icons/logo-mitori-white.png" alt="MITORI">
+    <h1>打ったら、<br>すぐ見返せる。</h1>
+    <p class="sub">剣道用カメラアプリ。インストール不要。</p>
+    <div class="qr" id="qr"></div>
+    <p class="read">スマホのカメラで読むと、すぐ撮影できます</p>
+    <ul class="uses">
+      <li><i class="tag">VAR</i><b>見返す</b>直前の場面へ<br>ボタン1つで</li>
+      <li><i class="tag">ディレイ</i><b>遅れて流す</b>数秒遅れの映像で<br>自分の一本を</li>
+      <li><i class="tag">カメラを追加</i><b>別の角度</b>もう1台のスマホを<br>カメラに</li>
+    </ul>
+    <div class="url">kendovar.jp</div>
+  </div>
+<script type="module">
+import { qrcode } from '../js/vendor/qrcode.mjs';
+// LINEのQR読み取りで読んでも、標準のブラウザで開く(openExternalBrowser=1。js/join-qr.js と同じ)
+const URL_ = 'https://kendovar.jp/?utm_source=poster&openExternalBrowser=1';
+const qr = qrcode(0, 'M');
+qr.addData(URL_, 'Byte');
+qr.make();
+const n = qr.getModuleCount(); const q = 4; const size = n + q * 2;
+let path = '';
+for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += `M${c + q} ${r + q}h1v1h-1z`;
+document.getElementById('qr').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="MITORIを開くQRコード"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+document.getElementById('btnPrint').addEventListener('click', () => window.print());
+</script>
+</body>
+</html>
