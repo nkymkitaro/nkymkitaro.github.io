@@ -2108,6 +2108,12 @@ body.mode-camera .help-now-cam { display: block; }
 .help-mode span { word-break: auto-phrase; display: block; font-size: 0.9rem; font-weight: 700; color: var(--text-soft); line-height: 1.45; }
 .help-sheet p.help-modes-hint { margin: 0; padding: 8px 0 8px 42px; border-top: 1px solid var(--hairline); font-size: 0.82rem; color: var(--text-dim); }
 body.mode-camera .help-modes { display: none; }
+/* 横向き(低い画面)では、モードの名前は右の列に縦に並ぶ(lab/js/mode-wheel.js の landMq と同じ条件) */
+.help-modes-hint .hint-land { display: none; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .help-modes-hint .hint-port { display: none; }
+  .help-modes-hint .hint-land { display: inline; }
+}
 /* 困ったとき: 問いを太字1行、答えを1〜2行 */
 .help-faq { margin: 0 0 8px; padding: 0 4px; }
 .help-faq dt { margin: 12px 0 2px; font-size: 0.92rem; font-weight: 800; color: var(--text); }
