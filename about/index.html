@@ -55,7 +55,7 @@
     }
     a { color: var(--text); text-underline-offset: 3px; }
     a:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; border-radius: 4px; }
-    .page { max-width: 560px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 32px; }
+    .page { max-width: 560px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 24px; }
     .head { display: flex; flex-direction: column; gap: 14px; }
     .logo { width: 150px; height: auto; }
     .eyebrow { font-size: 14px; font-weight: 800; color: var(--text-dim); letter-spacing: 0.04em; }
@@ -100,92 +100,33 @@
 
   <header class="head">
     <img class="logo" src="../icons/logo-mitori-white.png" alt="MITORI">
-    <div class="eyebrow">剣道用カメラアプリ</div>
     <h1>打ったら、見取る。</h1>
-    <p class="lead">MITORI(ミトリ)は、剣道の稽古や試合をスマホで撮って、その場ですぐ見返せるアプリです。スマホ2台で別の角度から撮れば、速い打突も、さかのぼってコマ送りで確かめられます。</p>
-    <p class="lead">アプリストアからのインストールは要りません。ブラウザで開くだけで使えます。</p>
+    <p class="lead">剣道の稽古をスマホで撮って、すぐ見返すアプリ。インストール不要。</p>
     <a class="cta" href="/?utm_source=about&amp;utm_medium=web">MITORIを開く</a>
-    <p class="cta-sub">開くとカメラの画面になります。カメラの許可を求められたら「許可」を押してください。</p>
   </header>
 
   <section aria-labelledby="h-what">
     <h2 class="label strong" id="h-what">できること</h2>
     <div class="cards">
-      <div class="card">
-        <div class="card-title">⏪ VARで見返す</div>
-        <div class="card-body">つないだ全カメラの映像を裏で撮り続けています。ボタンを押すと15秒前などにさかのぼり、スロー・1コマ送り・拡大で、打突の瞬間を確かめられます。</div>
-      </div>
-      <div class="card">
-        <div class="card-title">⏯ ディレイ</div>
-        <div class="card-body">数秒遅れの映像を流し続けます。打った直後に振り返ると、いまの自分の動きが画面に映ります。一人稽古や素振りの確認に。</div>
-      </div>
-      <div class="card">
-        <div class="card-title">⏺ 録画</div>
-        <div class="card-body">始めから終わりまで残します。見返した場面だけを保存して、LINEなどですぐ送ることもできます。</div>
-      </div>
-      <div class="card">
-        <div class="card-title">📷 最大4台のスマホ</div>
-        <div class="card-body">1台目に、ほかのスマホを最大3台までカメラとしてつなげます。正面と横など、別アングルを並べて見られます。</div>
-      </div>
+      <div class="card"><div class="card-title">⏪ VAR</div><div class="card-body">さかのぼって、スロー・コマ送り</div></div>
+      <div class="card"><div class="card-title">⏯ ディレイ</div><div class="card-body">数秒遅れで、自分の動きを見る</div></div>
+      <div class="card"><div class="card-title">📷 最大4台</div><div class="card-body">別アングルを並べて見る</div></div>
     </div>
   </section>
 
   <section aria-labelledby="h-steps">
-    <h2 class="label" id="h-steps">道場で2台で使う手順</h2>
+    <h2 class="label" id="h-steps">2台で使う</h2>
     <ol class="steps">
-      <li><b>2台を同じWi‑Fiにつなぐ。</b>Wi‑Fiがない道場では、1台目のテザリング(iPhoneは「インターネット共有」)にもう1台をつなぎます。</li>
-      <li><b>1台目で kendovar.jp を開く。</b>手元で操作して見返すスマホです。このスマホのカメラが「カメラ1」になります。</li>
-      <li><b>1台目で「カメラを追加」(カメラに＋の絵)を押す。</b>QRコードが出ます。</li>
-      <li><b>2台目のカメラでQRを読む。</b>2台目の映像が1台目に届きます。読めないときは、2台目で「カメラで参加」を選び、1台目に出ている4桁の番号を入れます。LINEで参加用のリンクを送ることもできます。</li>
-      <li><b>2台目を置く。</b>三脚やスマホスタンドで、2人の打ち合いを<b>真横</b>から撮れる位置(審判から見るような位置)に、2〜3mほど離して、胸から面の高さに置くのがおすすめです。1台目は正面や斜めから。横からは打突の当たりと間合いが、正面からは竹刀の通り道が見えます。<span class="guess">推測: 距離・高さ・角度の数字</span></li>
-      <li><b>打ったら、1台目でVARを押す。</b>2つの角度から、その打突を見返せます。見終わったら「LIVEに戻る」。</li>
+      <li><b>同じWi‑Fiにつなぐ</b>(なければテザリング)</li>
+      <li><b>1台目で「カメラを追加」</b>→ QRが出る</li>
+      <li><b>2台目でQRを読む</b></li>
+      <li><b>2台目を真横に置く</b><span class="guess">推測</span></li>
     </ol>
-    <p class="note">撮影中は画面が消えないようにしています。電池を使うので、できれば電源につないでおいてください。</p>
   </section>
-
-  <section aria-labelledby="h-who">
-    <h2 class="label" id="h-who">こんなときに <span class="guess">推測</span></h2>
-    <div class="cards">
-      <div class="card"><div class="card-body">道場の稽古で、打った本人がすぐ自分の打ちを見る(見取り稽古)</div></div>
-      <div class="card"><div class="card-body">先生や指導者が、子どもに映像を見せながら教える</div></div>
-      <div class="card"><div class="card-body">試合や審判講習で、際どい打突を別アングルから確かめる</div></div>
-      <div class="card"><div class="card-body">保護者が、試合を撮ってその場で子どもに見せる</div></div>
-    </div>
-  </section>
-
-  <section aria-labelledby="h-faq">
-    <h2 class="label" id="h-faq">よくある質問</h2>
-    <dl class="faq">
-      <div>
-        <dt>どのスマホで使えますか?</dt>
-        <dd>iPhone でも Android でも、ブラウザで開けば使えます(Safari・Chrome など)。カメラが使えるスマホなら、1台目にもカメラ側にもなれます。</dd>
-      </div>
-      <div>
-        <dt>映像はどこかに送られますか?</dt>
-        <dd>送りません。映像はスマホどうしで直接やり取りし、スマホの中にだけ残ります。くわしくは<a href="/privacy/">プライバシー</a>へ。</dd>
-      </div>
-      <div>
-        <dt>通信量はかかりますか?</dt>
-        <dd>映像はスマホどうしで直接やり取りするので、携帯の通信量はほとんど使いません。ただし、つなぐ番号を受け渡すため、インターネットにはつながっている必要があります。</dd>
-      </div>
-      <div>
-        <dt>会場のWi‑Fiでつながりません。</dt>
-        <dd>会場のWi‑Fiは、スマホどうしの通信を止めていることがあります。そのときは1台目のテザリングにもう1台をつないでください。</dd>
-      </div>
-      <div>
-        <dt>ホーム画面に置けますか?</dt>
-        <dd>はい。ブラウザの「ホーム画面に追加」で、アプリのように開けます。</dd>
-      </div>
-    </dl>
-  </section>
-
-  <a class="cta" href="/?utm_source=about&amp;utm_medium=web">MITORIを開く</a>
 
   <footer class="foot">
-    <div>ベータ版です。</div>
-    <div><a href="/privacy/">プライバシー</a></div>
-    <div>ご意見・お問い合わせ: <a href="https://lin.ee/VP2gCS6" target="_blank" rel="noopener">公式LINE</a></div>
-    <div>お知らせ: <a href="https://x.com/MITORIAPP" target="_blank" rel="noopener">X(@MITORIAPP)</a></div>
+    <div>映像はスマホの中だけ。<a href="/privacy/">プライバシー</a></div>
+    <div><a href="https://lin.ee/VP2gCS6" target="_blank" rel="noopener">公式LINE</a> ・ <a href="https://x.com/MITORIAPP" target="_blank" rel="noopener">X(@MITORIAPP)</a></div>
   </footer>
 
 </main>
