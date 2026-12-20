@@ -24,6 +24,7 @@ import { initJoinQr, closeJoinQr, parseJoinParam, parseJoinMethod, removeJoinPar
 import { initStartScreen, rememberRole } from './start-screen.js';
 import { initPrepPage, openPrep, isPrepSeen } from './prep-page.js';
 import { initAnalytics, track, getDisplayMode } from './analytics.js';
+import { initJoinedInvite, maybeShowJoinedSheet, markJoined, markOwnUse } from './joined-invite.js';
 import { createZoomControl } from './zoom-control.js';
 import { initRoleSurvey, maybeAskRole, dismissRoleSurvey, openRoleSurveyFromHelp, getSavedRole } from './role-survey.js';
 import { readLocal, writeLocal } from './safe-storage.js';
@@ -148,7 +149,7 @@ function startMonitor() {
       facingMode = f === 'user' || f === 'environment' ? f : cameraLink.monitorFacing;
     }
     if (btnFlipCam && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) initFlipCam(); // 許可のあとは、カメラの数が正しく分かる
-    if (!liveStartSent) { liveStartSent = true; track('live_start'); } // 撮影の画面に着いた(許可が通り、映像が出た)。1回だけ
+    if (!liveStartSent) { liveStartSent = true; track('live_start'); markOwnUse(); } // 撮影の画面に着いた(許可が通り、映像が出た)。1回だけ
     player.startLiveLoop(() => cameraLink.getActiveVideoElement());
     // 親機自身のカメラ(カメラ1)のズーム。対応していない端末では出さない
     if (!hostZoom) hostZoom = createZoomControl({
@@ -358,6 +359,7 @@ async function connectToMonitor(targetId, method = 'code') {
   if (method !== 'code') removeJoinParam(); // 結果が出たら、URLから ?join= を消す(再読み込みで古い番号につなぎに行かないように)
   if (result.ok) {
     track('camera_join_result', { result: 'success', method });
+    markJoined(); // 「この1台でも使えます」(js/joined-invite.js)のための印
   } else if (result.reason !== 'cancelled') {
     track('camera_join_result', { result: 'fail', reason: result.reason, method });
   }
@@ -400,7 +402,8 @@ function leaveCameraSending() {
   cameraStatusEl.textContent = '';
   cameraPaused = false;
   showToast('参加をやめました');
-  maybeAskRole(); // 撮影の邪魔にならない、参加する前の画面に戻ったこのタイミングで、立場を聞く(条件は role-survey.js)
+  // カメラとして参加した人に「この1台でも使えます」を出す。出したときは、その回は立場を聞かない(シートを重ねない)
+  if (!maybeShowJoinedSheet()) maybeAskRole(); // 撮影の邪魔にならない、参加する前の画面に戻ったこのタイミングで、立場を聞く(条件は role-survey.js)
 }
 
 // 接続中カメラの一覧が変わった(増えた/切断された)たびに呼ばれる
@@ -794,6 +797,7 @@ initStartScreen({
 // 初めて開いたときに「はじめる前に」を出す。「1台だけで使う」を選んだ人には、スタート画面の「はじめる」に「前回」の印を付けておく
 initPrepPage({ onFirstRunSolo: () => rememberRole('monitor'), onChoice: (choice) => track('prep_choice', { choice }) });
 initRoleSurvey();
+initJoinedInvite();
 // QRを読んで開いた(?join=1234)ときは、準備ページとスタート画面を飛ばして、カメラとして自動で参加する。
 // 「前回」の印は変えない(rememberRole を呼ばない)
 // アプリ内ブラウザで先へ進ませないときは、準備ページも出さず、自動の参加もしない(カメラが使えないため)
