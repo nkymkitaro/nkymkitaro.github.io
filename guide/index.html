@@ -97,6 +97,8 @@
     .row b { display: block; font-size: 17px; font-weight: 900; margin-bottom: 4px; }
     .row span { display: block; font-size: 14px; line-height: 1.6; font-weight: 500; color: var(--text-body); }
     .coach { padding: 18px 16px; border-radius: 18px; border: 2px solid #ffffff; display: flex; flex-direction: column; gap: 12px; }
+    /* 使い方ごとの機能の名前(アプリの画面と同じ言葉)。どのボタンを押せばよいか分かるように */
+    .tag { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 999px; background: #ffffff; color: #000000; font-style: normal; font-size: 13px; font-weight: 900; vertical-align: 2px; }
     .done { min-height: 20px; margin: 0; font-size: 14px; font-weight: 800; color: var(--text-soft); text-align: center; }
   </style>
 </head>
@@ -114,9 +116,9 @@
   <section aria-labelledby="h-use">
     <h2 class="label strong" id="h-use">稽古での使い方</h2>
     <div class="rows">
-      <div class="row"><b>打ちを見返す</b><span>掛かり稽古のあとに、ボタン1つで直前の場面へ。コマ送りや拡大もできます。</span></div>
-      <div class="row"><b>数秒遅れで流す</b><span>試合稽古を数秒遅れで流しておけば、終わって戻ったときに自分の一本が映ります。</span></div>
-      <div class="row"><b>別の角度から撮る</b><span>部員のスマホを2台目・3台目のカメラに。QRを読むだけでつながります。</span></div>
+      <div class="row"><b>打ちを見返す <i class="tag">VAR</i></b><span>掛かり稽古のあとに、ボタン1つで直前の場面へ。コマ送りや拡大もできます。</span></div>
+      <div class="row"><b>数秒遅れで流す <i class="tag">ディレイ</i></b><span>試合稽古を数秒遅れで流しておけば、終わって戻ったときに自分の一本が映ります。</span></div>
+      <div class="row"><b>別の角度から撮る <i class="tag">カメラを追加</i></b><span>部員のスマホを2台目・3台目のカメラに。QRを読むだけでつながります。</span></div>
     </div>
   </section>
 

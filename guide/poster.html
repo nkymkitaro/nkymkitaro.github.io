@@ -29,6 +29,7 @@
     .uses { margin: 9mm 0 0; padding: 0; list-style: none; display: flex; gap: 5mm; width: 100%; }
     .uses li { flex: 1; padding: 4mm 3mm; border: 0.7mm solid #000; border-radius: 4mm; font-size: 4.2mm; line-height: 1.5; word-break: keep-all; font-weight: 800; }
     .uses b { display: block; font-size: 5.4mm; font-weight: 900; margin-bottom: 1mm; }
+    .tag { display: inline-block; margin-bottom: 2mm; padding: 0.6mm 3mm; border-radius: 99mm; background: #000; color: #fff; font-style: normal; font-size: 4mm; font-weight: 900; }
     .url { margin-top: auto; padding-top: 6mm; font-size: 6mm; font-weight: 900; letter-spacing: 0.02em; }
     @media print {
       html, body { background: #fff; }
@@ -52,9 +53,9 @@
     <div class="qr" id="qr"></div>
     <p class="read">スマホのカメラで読むと、すぐ撮影できます</p>
     <ul class="uses">
-      <li><b>見返す</b>直前の場面へ<br>ボタン1つで</li>
-      <li><b>遅れて流す</b>数秒遅れの映像で<br>自分の一本を</li>
-      <li><b>別の角度</b>もう1台のスマホを<br>カメラに</li>
+      <li><i class="tag">VAR</i><b>見返す</b>直前の場面へ<br>ボタン1つで</li>
+      <li><i class="tag">ディレイ</i><b>遅れて流す</b>数秒遅れの映像で<br>自分の一本を</li>
+      <li><i class="tag">カメラを追加</i><b>別の角度</b>もう1台のスマホを<br>カメラに</li>
     </ul>
     <div class="url">kendovar.jp</div>
   </div>
