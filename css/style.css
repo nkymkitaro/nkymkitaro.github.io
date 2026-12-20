@@ -465,6 +465,20 @@ input[type="range"]:disabled::-moz-range-thumb { background: var(--text-dim); }
 .role-thanks[hidden] { display: none; }
 .role-thanks-title { font-size: 1.625rem; font-weight: 900; }
 .role-sheet .role-thanks-text { margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--text-soft); }
+/* --- カメラとして参加し終えた人への「この1台でも使えます」(js/joined-invite.js)。立場の問いと同じシート --- */
+.joined-try {
+  display: block; width: 100%; min-height: 56px; margin: 0; padding: 0 16px;
+  border: none; border-radius: 999px; background: var(--text); color: #000;
+  font-family: inherit; font-size: 1.0625rem; font-weight: 900; cursor: pointer;
+}
+.joined-home { margin-top: 10px; text-align: center; }
+.joined-home[hidden], .joined-home-btn[hidden], .joined-home-hint[hidden] { display: none; }
+.joined-home-btn {
+  display: block; width: 100%; min-height: 48px; margin: 0; padding: 0 16px;
+  border: 2px solid var(--surface-2); border-radius: 999px; background: var(--surface); color: var(--text);
+  font-family: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer;
+}
+.role-sheet .joined-home-hint { margin: 0; font-size: 0.8125rem; font-weight: 700; color: var(--text-soft); }
 @media (orientation: landscape) and (max-height: 540px) {
   .role-sheet { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .role-head { margin-bottom: 8px; }
@@ -1242,6 +1256,25 @@ html.needs-prep .prep-area { display: flex; flex-direction: column; }
 }
 /* ヘルプの一番上から、このページを開く */
 .help-sheet .prep-link { margin: 0 0 14px; }
+/* 使い方の上の2つの入口(はじめる前に・使い方 / MITORIとは)。同じ幅で横に並べる。
+   メリハリ: 左(そのシートの主役)は青地に白文字、右(紹介ページ。外へ出る)は線だけ。下の灰色のボタンとは見た目を分ける */
+.help-links { display: flex; gap: 10px; margin: 0 0 22px; }
+.help-links > .help-link { margin: 0; }
+.help-link {
+  flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px 10px; font: inherit; font-size: 1rem; font-weight: 900; text-decoration: none; cursor: pointer;
+  border-radius: var(--radius-md);
+  color: #fff; background: #2f5bd3; border: 2px solid #2f5bd3; /* 青。白地は「選んでいる項目」(15秒など)の色なので使わない。白文字と 5.9:1 */
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.help-link:active { opacity: 0.6; transform: scale(0.97); }
+.help-link-icon {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #2f5bd3;
+  font-size: 13px; font-weight: 900; line-height: 22px; text-align: center;
+}
+a.help-link { color: #fff; background: transparent; border-color: rgba(255,255,255,.75); }
+a.help-link .help-link-icon { color: #000; }
+.help-link-out { font-size: 0.9em; font-weight: 900; }
 
 @media (orientation: landscape) and (max-height: 540px) {
   .prep-area { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
@@ -2066,6 +2099,36 @@ body.mode-monitor #btnRewind::before {
 .help-now-cam { display: none; }
 body.mode-camera .help-now-host { display: none; }
 body.mode-camera .help-now-cam { display: block; }
+/* できること(2026-12-21): /about/ の「できること」と同じ、機能名と1行。絵は撮影画面の真ん中のボタンと同じ形 */
+.help-modes { margin: 4px 0 16px; padding: 4px 14px; border: 1px solid var(--hairline); border-radius: var(--radius-md); background: var(--surface-2); }
+.help-mode { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.help-mode + .help-mode { border-top: 1px solid var(--hairline); }
+.help-mode-icon { flex: 0 0 auto; width: 30px; height: 30px; color: var(--text); }
+.help-mode b { display: block; font-size: 1rem; font-weight: 900; color: var(--text); line-height: 1.3; }
+.help-mode span { word-break: auto-phrase; display: block; font-size: 0.9rem; font-weight: 700; color: var(--text-soft); line-height: 1.45; }
+.help-sheet p.help-modes-hint { margin: 0; padding: 8px 0 8px 42px; border-top: 1px solid var(--hairline); font-size: 0.82rem; color: var(--text-dim); }
+body.mode-camera .help-modes { display: none; }
+/* 横向き(低い画面)では、モードの名前は右の列に縦に並ぶ(lab/js/mode-wheel.js の landMq と同じ条件) */
+.help-modes-hint .hint-land { display: none; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .help-modes-hint .hint-port { display: none; }
+  .help-modes-hint .hint-land { display: inline; }
+}
+/* 困ったとき: 問いを太字1行、答えを1〜2行 */
+.help-faq { margin: 0 0 8px; padding: 0 4px; }
+.help-faq dt { margin: 12px 0 2px; font-size: 0.92rem; font-weight: 800; color: var(--text); }
+.help-faq dt:first-child { margin-top: 0; }
+.help-faq dd { margin: 0; font-size: 0.85rem; color: var(--text-soft); line-height: 1.6; }
+/* 一番下: 問い合わせ・指導者・プライバシー・立場を、小さな文字のリンクで */
+.help-foot { display: flex; flex-wrap: wrap; gap: 4px 4px; margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--hairline); }
+.help-foot-link {
+  display: inline-flex; align-items: center; min-height: 40px; margin: 0; padding: 0 12px;
+  font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--text); text-decoration: none;
+  background: var(--glass); border: 1px solid var(--hairline); border-radius: 999px; cursor: pointer;
+}
+.help-foot-link:active { opacity: 0.6; transform: scale(0.97); }
+#btnOpenRole.help-foot-link { width: auto; }
+.help-sheet p.help-foot-note { margin: 6px 0 0; font-size: 0.78rem; color: var(--text-dim); }
 .help-more summary {
   display: flex; align-items: center; min-height: 48px; margin: 4px 0 6px; padding: 0 4px;
   font-size: 0.92rem; font-weight: 800; color: var(--text); cursor: pointer; list-style: none;

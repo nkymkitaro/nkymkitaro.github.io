@@ -398,66 +398,66 @@
   <div id="helpSheet" class="help-sheet">
     <div class="help-sheet-handle"></div>
     <h3>使い方</h3>
-    <!-- いま、すること(2026-10-28。依頼: 2026-10-28-to-coder-wording-round2-first-use.md の5)。長い説明は、下の「くわしく」に折りたたむ -->
-    <div class="help-now help-now-host">
-      <p>しばらく撮ったら、真ん中の◆を押す。さっきの場面に戻れます。</p>
-      <p>下の「ディレイ・VAR・録画」を左右に回すと、モードが変わります。</p>
-      <p>2台目は、カメラの＋。</p>
+    <!-- できること(2026-12-21 yuta「使い方の中身をもっとよく」)。/about/ の「できること」と同じ形: 機能名と1行。
+         開くと最初はディレイなので、ディレイを先に(撮影画面の下の並びと同じ順)。絵は真ん中のボタンと同じ形 -->
+    <div class="help-modes help-now-host">
+      <div class="help-mode">
+        <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><rect x="6" y="6" width="88" height="88" rx="26" fill="none" stroke="currentColor" stroke-width="6"/><g transform="translate(40 52) scale(1.25)" opacity=".45"><circle cx="0" cy="-13" r="6" fill="currentColor"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="currentColor"/></g><g transform="translate(60 52) scale(1.25)"><circle cx="0" cy="-13" r="6" fill="currentColor"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="currentColor"/></g></svg>
+        <div><b>ディレイ</b><span>少し遅れて映ります。打ったあと、その打ちを見られます</span></div>
+      </div>
+      <div class="help-mode">
+        <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8 L92 50 L50 92 L8 50 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M50 50 L92 50 L50 92 L8 50 Z" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>
+        <div><b>VAR</b><span>押すと少し前に戻ります。コマ送りもできます</span></div>
+      </div>
+      <div class="help-mode">
+        <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="38" fill="#ff3b30"/></svg>
+        <div><b>録画</b><span>押してから止めるまで、残せます</span></div>
+      </div>
+      <p class="help-modes-hint"><span class="hint-port">下の名前を左右に回すと、切り替わります</span><span class="hint-land">右の名前を上下に回すと、切り替わります</span></p>
     </div>
     <div class="help-now help-now-cam">
       <p>撮影中です。画面を消さないでください。</p>
     </div>
-    <button id="btnOpenPrep" class="link-btn prep-link" type="button">はじめる前に</button>
+    <!-- 「はじめる前に」と紹介ページ(about/)への入口を1列に並べる。紹介ページは yuta の希望(2026-12-21)。
+         この「?」は、はじめの画面でも撮影画面(ディレイ・VAR・録画)でも同じものが開く -->
+    <div class="help-links">
+      <button id="btnOpenPrep" class="help-link" type="button"><span class="help-link-icon" aria-hidden="true">✓</span>はじめる前に</button>
+      <a id="linkAbout" class="help-link" href="about/" target="_blank" rel="noopener"><span class="help-link-icon" aria-hidden="true">i</span>MITORIとは<span class="help-link-out" aria-hidden="true">↗</span></a>
+    </div>
 
+    <!-- 困ったとき(前の「くわしく」の長文を、1項目1〜2行に。2台以上の準備は「はじめる前に」に任せる) -->
     <details class="help-more" id="helpMore">
-    <summary>くわしく</summary>
-    <h4>📺 はじめる</h4>
-    <p>会場でこの画面を操作するスマホです。1台で使うときは、そのまま使えます。このスマホのカメラは「カメラ1」です。映像が縦向きの画面で横長になるときは、スマホを横にすると大きく映ります。</p>
-
-    <h4>📷 カメラを追加</h4>
-    <p>別アングルを足すときは、1台目のスマホで「カメラを追加」(カメラに＋の絵)を押します。QRが出るので、もう1台で読み取ると、その映像が届きます。読み取れないときは、もう1台で「←」から「カメラで参加」を選び、番号を入れます。「リンクを送る」を押すと、LINEなどで参加用のリンクを送ることもできます。参加したカメラは「カメラ2」から順に呼ばれ、同じ番号に最大3台まで参加できます。できれば同じWi‑Fiにつないでおくと、つながりが安定し、モバイル通信量も節約できます。横向きで撮影する場合は、スマホの画面の回転をオンにしてください。</p>
-
-    <h4>📶 会場でつながらないとき</h4>
-    <p>同じWi‑Fiにつないでください。つながらないときは、1台目のスマホのテザリング(iPhoneは「インターネット共有」)につないでください。iPhoneは「設定」→「インターネット共有」、Androidは「設定」→「ネットワーク」→「テザリング」で設定できます。機種によって名前や場所が異なる場合は、「テザリング」で探してください。映像は1台目のスマホとカメラの間で直接やり取りされるため、携帯の通信量はほとんど使いません。ただし、番号を受け渡すために、インターネットにはつながっている必要があります。会場のWi‑Fiは、スマホどうしの通信を遮断していることがあり、その場合は、同じWi‑Fiにつないでもつながりません。</p>
-
-    <h4>🔄 モードの切り替え</h4>
-    <p>画面の下の「ディレイ・VAR・録画」を左右に回して(または名前を押して)選び、真ん中のボタンを押します。録画やディレイを始めると、横に■(止める)が出ます。録画しながらディレイも使えます。</p>
-
-    <h4>⏪ VARで見返す</h4>
-    <p>つながっている全カメラの映像を、常に裏で撮り続けています。VARのときに真ん中の◆を押すと、右上の秒数(15秒など)だけ前に戻ります。◆は、たまった分だけ白くなります。秒数は、右上の札を押すと選べます。シークバーや1コマ送りで好きな瞬間まで動かし、見終わったら「LIVEに戻る」。誤って戻ったときは、数秒出る「VARに戻る」で元の場面へ。映像をタップすると操作の表示・非表示、2回タップや2本指で拡大できます。</p>
-    <p>2台以上のときは、映像を並べて見られます。映像を押すと、そのカメラを大きく表示します。</p>
-
-    <h4>⏯ ディレイ</h4>
-    <p>数秒遅れの映像を流し続けます。打った直後に、自分の動きを画面で見られます。秒数は右上の札で選びます。ディレイ中でも、VARで見返せます。</p>
-
-    <h4>⏺ 録画</h4>
-    <p>VARは、さかのぼって見ます。録画は、始めから終わりまで残します。録画のときに真ん中の●を押すと、すぐ始まります。止めるのは、横の■。ほかのスマホの映像が届き、右上の一覧から見る・保存ができます。最長などは、⚙の「録画の一覧と設定」で変えられます。</p>
-
-    <h4>💾 保存</h4>
-    <p>気になった場面は、VARで見返している間に表示される「保存」でその場でスマホに残せます。対応していれば共有シートがそのまま開くので、LINEなどにすぐ送ることもできます。保存するのは見返していた区間の映像で、ファイル名には日時とカメラ名が自動で入ります。保存するカメラ(選択中のみ/全カメラ)は⚙から選べます。</p>
-
-    <h4>⏸ 一時停止</h4>
-    <p>⚙の「撮影を一時停止」で、すべてのカメラをまとめて止められます。休憩中などバッテリーや通信量を節約したいときに使ってください。もう一度押せばすぐに再開できます。</p>
-
-    <h4>🔆 画面が消えないこと</h4>
-    <p>「はじめる」でも「カメラで参加」でも、撮影中は画面が消えないようにしています(画面が消えるとカメラも止まってしまうため)。バッテリーの消費は増えるので、できれば電源につないでおいてください。なお、電源ボタンなどで手動でロックした場合はこの仕組みでは防げず、カメラが止まります。対応していないスマホでは、事前にスマホの設定で画面の自動ロック時間を長めにしておくことをおすすめします。</p>
-
+    <summary>困ったとき</summary>
+    <dl class="help-faq">
+      <dt>画面が消えると、止まりますか？</dt>
+      <dd>撮影中は、自動では消えません。ただし、電源ボタンを押すと止まります。長く使うときは、充電しながらお使いください。</dd>
+      <dt>秒数を変えるには？</dt>
+      <dd>右上の札(10秒など)を押すと選べます。</dd>
+      <dt>いまの場面を残すには？</dt>
+      <dd>VARで見返している間の「保存」から残せます。LINEなどにも送れます。</dd>
+      <dt>大きく見るには？</dt>
+      <dd>スマホを横にすると大きく映ります。映像を2回タップするか、2本指で広げると拡大できます。</dd>
+      <dt>休憩中に止めるには？</dt>
+      <dd>⚙の「撮影を一時停止」で止められます。もう一度押すと再開します。</dd>
+      <dt>別の角度も撮りたいときや、つながらないときは？</dt>
+      <dd>上の「はじめる前に」をご覧ください。</dd>
+    </dl>
     </details>
 
     <div class="install-section">
-      <h4>📱 ホーム画面に追加</h4>
-      <p>ホーム画面に追加すると、アドレスバーのない画面で広く使えます。Androidの場合はChromeのメニュー(︙)から「ホーム画面に追加」または「アプリをインストール」を、iPhoneの場合はSafariの共有ボタンから「ホーム画面に追加」を選んでください。ホーム画面に見当たらない場合は、アプリ一覧を確認してください。</p>
+      <h4>ホーム画面に追加</h4>
+      <p>次からすぐ開けます。iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。</p>
       <button class="link-btn install-btn" type="button">ホーム画面に追加</button>
     </div>
 
-    <h4>ご意見・お問い合わせ</h4>
-    <p>不具合のご報告やご意見は、公式LINEにて受け付けております。</p>
-    <a id="btnLineContact" class="link-btn" href="https://lin.ee/VP2gCS6" target="_blank" rel="noopener">LINEで送る</a>
-
-    <h4>利用状況の計測について</h4>
-    <p>使い勝手をよくするため、使われ方だけを、個人が分からない形で計測しています(Google アナリティクス)。映像や、個人を特定できる情報は送っていません。</p>
-    <a id="linkPrivacy" class="link-btn" href="privacy/" target="_blank" rel="noopener">プライバシー</a>
-    <button id="btnOpenRole" class="link-btn" type="button">立場を答える・変える</button>
+    <!-- 問い合わせ・プライバシー・立場・指導者向けは、一番下に小さく並べる -->
+    <div class="help-foot">
+      <a id="btnLineContact" class="help-foot-link" href="https://lin.ee/VP2gCS6" target="_blank" rel="noopener">ご意見・不具合(LINE)</a>
+      <a id="linkCoach" class="help-foot-link" href="guide/#coach" target="_blank" rel="noopener">指導者の方へ</a>
+      <a id="linkPrivacy" class="help-foot-link" href="privacy/" target="_blank" rel="noopener">プライバシー</a>
+      <button id="btnOpenRole" class="help-foot-link" type="button">立場を答える・変える</button>
+    </div>
+    <p class="help-foot-note">使われ方だけを、個人が分からない形で計測しています(Google アナリティクス)。映像は送りません。</p>
 
     <button id="btnCloseHelp" class="btn-hero" style="width:100%; margin-top:16px;">閉じる</button>
     <p class="help-beta">ベータ版です。</p>
@@ -479,6 +479,23 @@
     <div id="roleThanks" class="role-thanks" hidden>
       <div class="role-thanks-title">ありがとうございます</div>
       <p id="roleThanksText" class="role-thanks-text"></p>
+    </div>
+  </div>
+
+  <!-- カメラとして参加し終えた人に、自分でも使えることを伝える(js/joined-invite.js)。立場の問いと同じ形のシート -->
+  <div id="joinedSheet" class="help-sheet role-sheet joined-sheet" role="dialog" aria-labelledby="joinedTitle" aria-hidden="true">
+    <div class="help-sheet-handle"></div>
+    <div class="role-head">
+      <div class="role-head-text">
+        <h3 id="joinedTitle" class="role-title">この1台でも使えます</h3>
+        <p class="role-sub">MITORIは、打った直後をすぐ見返せる剣道用カメラアプリです。</p>
+      </div>
+      <button id="btnJoinedClose" class="role-close" type="button">閉じる</button>
+    </div>
+    <button id="btnJoinedTry" class="joined-try" type="button">自分で使ってみる</button>
+    <div id="joinedHome" class="joined-home" hidden>
+      <button id="btnJoinedHome" class="joined-home-btn" type="button" hidden>ホーム画面に追加</button>
+      <p id="joinedHomeHint" class="joined-home-hint" hidden>共有 → 「ホーム画面に追加」で、次からすぐ開けます</p>
     </div>
   </div>
 
