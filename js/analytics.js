@@ -45,9 +45,7 @@ function isProductionHost() {
   // 試作ページ(lab/)は <html data-lab> を付けてあり、本番のドメインでも何も送らない
   // ただし <html data-lab data-lab-send> の付いたページだけは送る(今は lab/speedometer.html の speedo_start のみ。2026-12-10 技術マネージャー)
   try { const el = document.documentElement; if (el.hasAttribute('data-lab') && !el.hasAttribute('data-lab-send')) return false; } catch (err) { return false; }
-  // try { return ALLOWED_HOSTNAMES.includes(window.location.hostname); } catch (err) { return false; }
-  // try { return ALLOWED_HOSTNAMES.includes(window.location.hostname); } catch (err) { return false; }
-  return true;
+  try { return ALLOWED_HOSTNAMES.includes(window.location.hostname); } catch (err) { return false; }
 }
 
 // 解析を始める。本番のドメイン以外では何もしない。呼び出しは1回でよい
