@@ -2119,6 +2119,9 @@ body.mode-camera .help-modes { display: none; }
 .help-faq dt { margin: 12px 0 2px; font-size: 0.92rem; font-weight: 800; color: var(--text); }
 .help-faq dt:first-child { margin-top: 0; }
 .help-faq dd { margin: 0; font-size: 0.85rem; color: var(--text-soft); line-height: 1.6; }
+.help-steps { margin: 2px 0 4px; padding-left: 1.4em; }
+.help-steps li { margin: 2px 0; }
+.help-inline-icon { width: 1.5em; height: 1.5em; margin: 0 2px; vertical-align: -0.4em; color: var(--text); }
 /* 一番下: 問い合わせ・指導者・プライバシー・立場を、小さな文字のリンクで */
 .help-foot { display: flex; flex-wrap: wrap; gap: 4px 4px; margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--hairline); }
 .help-foot-link {
