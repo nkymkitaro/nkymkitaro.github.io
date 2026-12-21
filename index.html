@@ -403,20 +403,20 @@
     <div class="help-modes help-now-host">
       <div class="help-mode">
         <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><rect x="6" y="6" width="88" height="88" rx="26" fill="none" stroke="currentColor" stroke-width="6"/><g transform="translate(40 52) scale(1.25)" opacity=".45"><circle cx="0" cy="-13" r="6" fill="currentColor"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="currentColor"/></g><g transform="translate(60 52) scale(1.25)"><circle cx="0" cy="-13" r="6" fill="currentColor"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="currentColor"/></g></svg>
-        <div><b>ディレイ</b><span>少し遅れて映ります。打ったあと、その打ちを見られます</span></div>
+        <div><b>ディレイ</b><span>打ったあと画面を見ると、直前の打ちが映っています</span></div>
       </div>
       <div class="help-mode">
         <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8 L92 50 L50 92 L8 50 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M50 50 L92 50 L50 92 L8 50 Z" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>
-        <div><b>VAR</b><span>押すと少し前に戻ります。コマ送りもできます</span></div>
+        <div><b>VAR</b><span>押すと、直前の場面に戻ります。コマ送りもできます</span></div>
       </div>
       <div class="help-mode">
         <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="38" fill="#ff3b30"/></svg>
-        <div><b>録画</b><span>押してから止めるまで、残せます</span></div>
+        <div><b>録画</b><span>録画です</span></div>
       </div>
       <p class="help-modes-hint"><span class="hint-port">下の名前を左右に回すと、切り替わります</span><span class="hint-land">右の名前を上下に回すと、切り替わります</span></p>
     </div>
     <div class="help-now help-now-cam">
-      <p>撮影中です。画面を消さないでください。</p>
+      <p>撮影中です。このまま置いておいてください。</p>
     </div>
     <!-- 「はじめる前に」と紹介ページ(about/)への入口を1列に並べる。紹介ページは yuta の希望(2026-12-21)。
          この「?」は、はじめの画面でも撮影画面(ディレイ・VAR・録画)でも同じものが開く -->
@@ -425,28 +425,33 @@
       <a id="linkAbout" class="help-link" href="about/" target="_blank" rel="noopener"><span class="help-link-icon" aria-hidden="true">i</span>MITORIとは<span class="help-link-out" aria-hidden="true">↗</span></a>
     </div>
 
-    <!-- 困ったとき(前の「くわしく」の長文を、1項目1〜2行に。2台以上の準備は「はじめる前に」に任せる) -->
+    <!-- よくある質問(前の「くわしく」の長文を、1項目1〜2行に。2台以上の準備は「はじめる前に」に任せる) -->
     <details class="help-more" id="helpMore">
-    <summary>困ったとき</summary>
+    <summary>よくある質問</summary>
     <dl class="help-faq">
-      <dt>画面が消えると、止まりますか？</dt>
-      <dd>撮影中は、自動では消えません。ただし、電源ボタンを押すと止まります。長く使うときは、充電しながらお使いください。</dd>
+      <dt>撮影中、画面は消えませんか？</dt>
+      <dd>自動では消えません。電源ボタンは押さずに、そのまま置いてください。長く使うときは、充電しながらお使いください。</dd>
       <dt>秒数を変えるには？</dt>
-      <dd>右上の札(10秒など)を押すと選べます。</dd>
+      <dd>右上の「10秒」などを押すと選べます。</dd>
       <dt>いまの場面を残すには？</dt>
-      <dd>VARで見返している間の「保存」から残せます。LINEなどにも送れます。</dd>
-      <dt>大きく見るには？</dt>
-      <dd>スマホを横にすると大きく映ります。映像を2回タップするか、2本指で広げると拡大できます。</dd>
-      <dt>休憩中に止めるには？</dt>
-      <dd>⚙の「撮影を一時停止」で止められます。もう一度押すと再開します。</dd>
-      <dt>別の角度も撮りたいときや、つながらないときは？</dt>
-      <dd>上の「はじめる前に」をご覧ください。</dd>
+      <dd>VARで見ているときに出る「保存」を押すと残せます。LINEなどにも送れます。</dd>
+      <dt>大きな画面で見るには？</dt>
+      <dd>スマホを横にすると、映像が大きく映ります。VARで見ているときは、2回タップするか、2本指で広げると拡大できます。</dd>
+      <dt>休憩中は？</dt>
+      <dd>⚙の「撮影を一時停止」を押してください。もう一度押すと再開します。</dd>
+      <dt>2台目をつなぐには？</dt>
+      <dd>
+        <ol class="help-steps">
+          <li>このスマホで、左下の<svg class="help-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="カメラを追加"><path d="M5 7h2.2l1.6-2.4h6.4L16.8 7H19a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 5 7z"/><path d="M12 10.3v6.4M8.8 13.5h6.4"/></svg>を押します</li>
+          <li>出てきたQRを、2台目のスマホのカメラで読みます</li>
+        </ol>
+      </dd>
     </dl>
     </details>
 
     <div class="install-section">
       <h4>ホーム画面に追加</h4>
-      <p>次からすぐ開けます。iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。</p>
+      <p>iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。</p>
       <button class="link-btn install-btn" type="button">ホーム画面に追加</button>
     </div>
 
