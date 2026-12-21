@@ -132,7 +132,7 @@ export function program(swings, { lead = 1.0, tail = 1.0, lengthCm = 101.5, hitD
 function solve(f) { let lo = 0, hi = 1; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2; }
 
 // ---- 流す: 映像を fps で1コマずつ、骨格を1秒 poseHz 回・poseLag 秒遅れで ----
-export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, person = true, learnBg = true, drop = null, arm = false, blur = 0 } = {}) {
+export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, person = true, learnBg = true, drop = null, arm = false, blur = 0, grab = false } = {}) {
   installFakeDom();
   if (learnBg) engine.setBackground(emptyFrame());
   const { kp, box } = poseKp(), poseQ = []; let lastPoseT = -1e9;
@@ -143,7 +143,7 @@ export function run(engine, prog, { fps = 60, poseHz = 10, poseLag = 0.08, perso
     if (person && t - lastPoseT >= 1 / poseHz - 1e-9) { lastPoseT = t; poseQ.push({ t, at: t + poseLag }); }
     // blur: 竹刀が1秒にこの角度(度)より速く回るコマでは、ぶれて竹刀が写らない(人は写る)
     const fast = blur > 0 && Math.abs(prog.angleAt(t + 0.004) - prog.angleAt(t - 0.004)) / 0.008 > blur;
-    engine.process(frameAt(prog.angleAt(t), { person, arm, stick: !fast }), t);
+    const fr = frameAt(prog.angleAt(t), { person, arm, stick: !fast }); engine.process(grab ? engine.grab(fr) : fr, t); // grab: ページの AI の経路と同じく、先に読み取った絵を渡す
   }
   // 最後に、決める前の1本を決める(ページでは時間が進めば決まる)
   for (let k = 0; k < 40; k++) { const t = prog.total + (k + 1) / fps; while (poseQ.length) { const q = poseQ.shift(); engine.addPose(q.t, kp, SCENE.W, box, []); } engine.process(frameAt(prog.angleAt(prog.total), { person, arm }), t); }

@@ -120,3 +120,11 @@ test('振りかぶりの頂点で腕を竹刀と取り違えない(手元を囲�
     for (const k of ratios(m, 12.5)) assert.ok(k > 0.8 && k < 1.10, `${fps}コマ: 速さの比 ${k.toFixed(3)}`);
   }
 });
+
+test('先に読み取った絵(grab)を渡しても、映像を渡したときと本数・速さがまったく同じ(ページの AI の経路。2026-12-21)', () => {
+  for (const fps of [30, 15]) {
+    const a = check('direct', TEN, { fps }), b = check('grab', TEN, { fps, grab: true });
+    assert.equal(b.r.all.length, a.r.all.length, `${fps}コマ/秒: 本数`);
+    a.r.all.forEach((s, i) => { assert.equal(b.r.all[i].t, s.t); assert.equal(b.r.all[i].v, s.v); });
+  }
+});

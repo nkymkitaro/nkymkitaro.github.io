@@ -169,7 +169,19 @@ export class SwingEngine {
     return [a.hand[0] + (b.hand[0] - a.hand[0]) * u, a.hand[1] + (b.hand[1] - a.hand[1]) * u];
   }
 
-  // 1コマを処理する。t は実際のコマの時刻(秒)
+  // 1コマの絵を、いまの測る範囲・大きさ(約3万画素)で先に読み取っておく。あとで process() に渡す(2026-12-21)。
+  // AI の答えを待つ間、前は映像のコマを丸ごと(iPhone の縦の映像で1コマ3.7MB)持っていた。読み取るのは process() と同じ絵なので、数え方は変わらない
+  grab(video) {
+    const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
+    const R0 = this.roi || { x: 0, y: 0, w: 1, h: 1 }, sw = R0.w * vw, sh = R0.h * vh;
+    let W = this.W, H = this.H; if (!H || vw !== this.vw || vh !== this.vh) { W = Math.max(120, Math.round(Math.sqrt(this.targetPx * sw / sh))); H = Math.round(sh * W / sw); }
+    const c = this._gcv || (this._gcv = document.createElement('canvas')), cx = this._gcx || (this._gcx = c.getContext('2d', { willReadFrequently: true }));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    cx.drawImage(video, R0.x * vw, R0.y * vh, sw, sh, 0, 0, W, H);
+    return { videoWidth: vw, videoHeight: vh, W, H, R: { x: R0.x, y: R0.y, w: R0.w, h: R0.h }, px: cx.getImageData(0, 0, W, H).data };
+  }
+
+  // 1コマを処理する。t は実際のコマの時刻(秒)。video は映像・絵、または grab() の答え
   process(video, t, { keepDebug = false } = {}) {
     const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
     // 処理する画像の大きさは、画素の数を一定(約5.8万)にそろえる。縦長の映像で幅320のままだと、横長の2.4倍の画素になり重かった(2026-11-22 実機で1コマ32ms)
@@ -180,8 +192,14 @@ export class SwingEngine {
     if (!this.H) { this.W = Math.max(120, Math.round(Math.sqrt(this.targetPx * sw / sh))); this.H = Math.round(sh * this.W / sw); }
     const W = this.W, H = this.H;
     if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
-    this.cx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H);
-    const px = this.cx.getImageData(0, 0, W, H).data, N = W * H;
+    let px;
+    if (video.px && video.W === W && video.H === H && video.R.x === R.x && video.R.y === R.y && video.R.w === R.w && video.R.h === R.h) px = video.px; // grab() で読み取り済み(いつもはこれ)
+    else if (video.px) { // 読み取ってから測る範囲・大きさが変わった: 読み取った絵から、いまの範囲を描き直す
+      const g = video, gc = this._gcv2 || (this._gcv2 = document.createElement('canvas')); gc.width = g.W; gc.height = g.H; gc.getContext('2d').putImageData(new ImageData(g.px, g.W, g.H), 0, 0);
+      const kx = g.W / (g.R.w * vw), ky = g.H / (g.R.h * vh);
+      this.cx.fillStyle = '#000'; this.cx.fillRect(0, 0, W, H); this.cx.drawImage(gc, (R.x - g.R.x) * vw * kx, (R.y - g.R.y) * vh * ky, sw * kx, sh * ky, 0, 0, W, H); px = this.cx.getImageData(0, 0, W, H).data;
+    } else { this.cx.drawImage(video, R.x * vw, R.y * vh, sw, sh, 0, 0, W, H); px = this.cx.getImageData(0, 0, W, H).data; }
+    const N = W * H;
     const fixed = this.bgFixed && !this.bgLost; if (!this.bg && fixed) { this.bg = this._bgFromRef(W, H); if (!this.bg) this.bgLost = true; }
     if (!this.bg) { this.bg = new Float32Array(N * 3); for (let i = 0, o = 0; i < N * 4; i += 4) { this.bg[o++] = px[i]; this.bg[o++] = px[i + 1]; this.bg[o++] = px[i + 2]; } }
     const alpha = this.frames < 20 ? 0.15 : 0.04, upd = !(this.bgFixed && !this.bgLost) && (this.frames < 20 || (this.frames & 1) === 0); this.frames++; // 背景は2コマに1回だけ直す(軽くする)
