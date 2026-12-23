@@ -205,6 +205,10 @@
   body.prep .go.stop { flex: none; min-width: 112px; background: transparent; box-shadow: none; border: 2px solid rgba(255,255,255,.55); color: #fff; font-size: 1rem; }
   .go { max-width: 360px; }
   @media (orientation: landscape) { .flip { min-height: 52px; min-width: 64px; } }
+  /* 撮影画面(MITORI)の中に出すとき(?embed=1。lab/js/suburi-mode.js。2026-12-23): 始める・止める・閉じる・カメラの向きは、撮影画面のボタンでする */
+  html.embed #btnBack, html.embed .dock, html.embed .band[data-state="idle"] { display: none; }
+  html.embed .top { min-height: 64px; }
+  @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
 </style>
 </head>
 <body class="ui-a">
@@ -229,7 +233,7 @@
     <label class="devonly">再生 <select id="rate"><option value="1">そのまま</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
-    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">すぶろぐを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
+    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">素振ログを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
     <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label><label>録画に竹刀と骨格の線 <select id="recAnno"><option value="on">入れる</option><option value="off">入れない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
@@ -266,6 +270,7 @@ import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speed
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
 const SEND_OFF = new URLSearchParams(location.search).has('demo'); if (!SEND_OFF) initAnalytics(); // 見本(?demo)では送らない
+const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window; document.documentElement.classList.toggle('embed', EMBED); // 撮影画面の中(lab/js/suburi-mode.js)
 const DEV = new URLSearchParams(location.search).has('dev'); document.documentElement.classList.toggle('dev', DEV); // 開発用の数字の行は ?dev=1 のときだけ出す
 const HELP_HTML = '<div class="pgw"><div class="pgs"><div class="pg"><i class="pgk">1</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="6" width="18" height="30" rx="3"/><path d="M29 31h6"/><path d="M32 36v8M32 44 18 58M32 44l14 14M32 44v14"/></g></svg><b>固定</b></div><div class="pg"><i class="pgk">2</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="24" width="9" height="16" rx="2"/><path d="M14 28 30 20M14 36l16 8" stroke-dasharray="3 4" stroke-width="2.4"/><circle cx="46" cy="14" r="5"/><path d="M46 19v21M46 40l-6 16M46 40l6 16M46 26l9 4"/><path d="M55 30 61 8" stroke="#e0353b" stroke-width="4"/></g></svg><b>真横</b></div><div class="pg"><i class="pgk">3</i><svg viewBox="0 0 64 64"><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15V6h9M49 6h9v9M58 49v9h-9M15 58H6v-9"/><circle cx="24" cy="24" r="5"/><path d="M24 29v29M24 36l11 4"/><path d="M35 40 50 13" stroke="#e0353b" stroke-width="4"/></g></svg><b>剣先まで</b></div></div><div class="pgn">目安 <b>10</b>本</div></div>';
 $('help').innerHTML = HELP_HTML;
@@ -407,7 +412,7 @@ function stopAll() { // とめる: カメラを閉じ、計測を止める(記�
   try { saveDowns(); finishSess(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
   $('cnt').style.display = 'none'; $('rej').style.display = 'none'; cntLast = 0;
   stopRec(); keepAwake(false); stopped = true; running = false;
-  if (v.srcObject) { v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; }
+  if (v.srcObject) { if (v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; } // 撮影画面から借りた映像は止めない
   if (isFile) v.pause();
   camTrack = null; setGo(false); coachMsg = ''; $('coach').style.display = 'none'; $('help').style.display = 'flex'; $('help').innerHTML = summaryHTML() || HELP_HTML; prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; applyBody();
 }
@@ -415,13 +420,14 @@ $('coach').onclick = () => { coachMuteUntil = performance.now() + 30000; coachMs
 const KSLOGO = $('band').innerHTML; // ロゴ「ケンソク！」(案A 一太刀: 「！」が振り下ろした剣、点が剣先)
 function setGo(on) { const b = $('btnCam'); b.textContent = on ? 'とめる' : 'はじめる'; b.classList.toggle('stop', on); $('band').dataset.state = on ? 'on' : 'idle'; $('band').innerHTML = on ? '計測中' : KSLOGO; }
 $('btnCam').onclick = () => { if (running) stopAll(); else openCamera(); };
+let lent = null; // 撮影画面(?embed=1)から借りている映像の流れ
 async function openCamera() {
   rawMT = null; liveClk = false; // 新しいカメラの映像では、コマの時刻の扱いを決め直す
   try {
     voiceUnlock(); stat.textContent = ''; discardRec();
-    if (v.srcObject) v.srcObject.getTracks().forEach((tr) => tr.stop());
+    if (v.srcObject && v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop());
     // まず高い画質(1280×720)で60コマを頼み、60が出なければ640×480に下げる(中山さん 2026-11-22「Bで」)。測るのは小さい画像なので、速さの精度は変わらない
-    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    const st = lent || await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
     isFile = false; v.srcObject = st; v.removeAttribute('src'); await v.play(); begin();
     tuneCamera(st.getVideoTracks()[0]);
   } catch (e) { stat.textContent = 'カメラを開けません: ' + e.message; }
@@ -433,7 +439,7 @@ $('diagSave').onclick = diagSave;
     const busy = running && !isFile, unsaved = $('saveBar').style.display !== 'none' && !!recUrl;
     if ((busy || unsaved) && performance.now() > armed) { e.preventDefault(); e.stopImmediatePropagation(); if (busy) stopAll(); armed = performance.now() + 4000; toast(unsaved || $('recSel').value === 'on' ? 'もう一度で戻ります(録画は消えます)' : 'もう一度で戻ります'); }
   });
-  wireBack($('btnBack'), `suburi.html${new URLSearchParams(location.search).has('demo') ? '?demo=1' : ''}`, /\/lab\/suburi\.html$/); }
+  if (!EMBED) wireBack($('btnBack'), `suburi.html${new URLSearchParams(location.search).has('demo') ? '?demo=1' : ''}`, /\/lab\/suburi\.html$/); }
 $('file').onchange = (e) => {
   const f = e.target.files[0]; if (!f) return;
   isFile = true; v.srcObject = null; v.src = URL.createObjectURL(f); v.loop = false; v.playbackRate = parseFloat($('rate').value);
@@ -648,7 +654,7 @@ function summaryHTML() {
   const n = D.length, Rl = D.filter(isRel), m = Rl.length, okSpeed = m >= REL_MIN;
   const a = okSpeed ? trimMean(Rl.map(val)) : 0, b = okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   const speedNote = okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`;
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">すぶろぐを見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1194,7 +1200,7 @@ let fixN = 0, fixId = null, sessId = null, selfDone = false;
 const todayStr = () => { const n0 = new Date(); return `${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}-${String(n0.getDate()).padStart(2, '0')}`; };
 function readJ(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
 function selfBoxHTML() {
-  if (selfDone) return `<p>すぶろぐに <b>${fixN}本</b> で残しました${fixN !== logged.size ? `(AIの数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
+  if (selfDone) return `<p>素振ログに <b>${fixN}本</b> で残しました${fixN !== logged.size ? `(AIの数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
   return `<p>実際に振った本数は?(AIの数え ${logged.size}本)</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
 }
 function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
@@ -1243,6 +1249,27 @@ $('btnClearLog').onclick = () => { // 2回押しで消す(1回目は知らせる
 showLogInfo();
 // 試験用(中身の確認)
 window.__speedo = { eng, downs };
+// 撮影画面(lab/js/suburi-mode.js)から、始める・止める。カメラの向きは撮影画面に合わせる(この端末の設定は書き換えない)
+if (EMBED) {
+  let saved = false; $('btnSave').addEventListener('click', () => { saved = true; });
+  window.mitoriEmbed = {
+    // stream: 撮影画面のカメラの流れ。渡されなければ、自分で開く。戻り値: 映像の1コマ目が出たか
+    async start(facing, stream) {
+      if (running) return true; saved = false; lent = stream || null; if (facing) { $('facing').value = facing; showFlip(); }
+      const shown = new Promise((res) => { const t = setTimeout(() => res(false), lent ? 2500 : 8000); v.requestVideoFrameCallback(() => { clearTimeout(t); res(true); }); });
+      await openCamera(); return running && await shown;
+    },
+    stop() { if (running) stopAll(); },
+    get running() { return running; },
+    get unsaved() { return !!recUrl && !saved; },
+    dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)
+      if (running) stopAll(); for (const w of new Set([worker, aiW, ...swWs.map((W) => W.w)])) if (w) w.terminate();
+      for (const W of swWs) W.dead = false; // 読み直しの予約が残っていても、立ち上げ直さない
+      worker = null; aiW = null; swWs = []; discardRec(); recFile = null; v.srcObject = null;
+    },
+  };
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href^="kensoku-record.html"]'); if (a) { e.preventDefault(); parent.postMessage({ mitori: 'log-open' }, location.origin); } });
+}
 resize();
 </script>
 </body>

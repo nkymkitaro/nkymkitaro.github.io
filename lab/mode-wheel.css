@@ -302,3 +302,17 @@ body.mode-monitor #monitorArea:not(.replaying) .mw.mw-compact .mw-slot .bx.vrb {
 
 /* 縦で縦に余りがあるとき、映像の左右を最大10%切って伸ばす(表示だけ。2026-12-01) */
 body.mode-monitor #monitorArea:not(.replaying) #displayCanvas.mw-crop { object-fit: cover; }
+
+/* 素振ログ(lab/js/suburi-mode.js。2026-12-23): 測る画面を映像の場所に重ねる。出している間は、撮影のボタンを隠し、真ん中のボタンと名前だけ残す */
+.mw .mw-log-frame { position: fixed; left: 0; top: 0; border: 0; background: #070d22; visibility: hidden; opacity: 0; pointer-events: none; z-index: 7; }
+.mw .mw-log-frame.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .18s; }
+.mw .mw-log-close { position: fixed; z-index: 8; }
+.mw .mw-log-close[hidden] { display: none; }
+.mw.mw-log-on { z-index: 7 !important; }
+.mw.mw-log-on :is(.mw-top, .mw-slot, .mw-flip, .mw-fs, .mw-logo) { visibility: hidden; pointer-events: none; }
+.mw.mw-log-on .mw-note { z-index: 9; }
+body.mode-monitor #monitorArea.mw-log-on :is(.cam-dock, .zoom-toggle, .zoom-host, .state-bands) { visibility: hidden; }
+.mw-log-sheet { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; z-index: 110; }
+/* 上の段にボタンが1つ増えるので、幅の狭い画面ではロゴを出さない(重なる) */
+html[data-mw-log] .mw.mw-compact .mw-top { gap: 6px; }
+@media (max-width: 430px) { html[data-mw-log] .mw.mw-compact .mw-logo { display: none; } }
