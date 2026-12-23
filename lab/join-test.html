@@ -50,14 +50,14 @@ async function measure(way, label) {
     const w = f.contentWindow;
     const sub = await until(() => w.__mitoriSub, 20000);
     await until(() => { const v = w.kendoVarApp.cameraLink.localMonitorVideo; return v.srcObject && v.videoWidth && v; }, 20000);
-    sub.enter(); await wait(2500); // 撮影の映像が落ち着き、測る画面が読み込まれるまで
+    sub.preload(); await wait(2500); // 撮影の映像が落ち着き、測る画面が読み込まれるまで
     for (let i = 0; i < ROUNDS; i++) {
       $('bar').textContent = `${label} ${i + 1}/${ROUNDS}`;
-      await sub.start(); if (!sub.running) throw new Error('素振ログを始められませんでした');
-      await wait(1500); sub.stop(); await wait(500); await sub.close(); await wait(1000);
-      sub.enter(); await wait(1500);
+      await sub.set(true); if (!sub.running) throw new Error('素振ログを始められませんでした');
+      await wait(1500); await sub.set(false); await wait(1000);
+      sub.preload(); await wait(1500);
     }
-    sub.leave(); res[way] = sub.times.slice();
+    await sub.set(false); res[way] = sub.times.slice();
   } finally { const s = (() => { try { return f.contentWindow.kendoVarApp.cameraLink.localMonitorVideo.srcObject; } catch (e) { return null; } })(); if (s) s.getTracks().forEach((t) => t.stop()); f.remove(); await wait(500); }
 }
 const avg = (way, to) => { const a = (res[way] || []).filter((x) => x.to === to).map((x) => x.ms); return a.length ? a.reduce((m, x) => m + x, 0) / a.length : null; };

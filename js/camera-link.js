@@ -473,7 +473,14 @@ export class CameraLink {
   // 親機のカメラの向きを替える(背面 'environment' / 前面 'user')。映像の枠(<video>)はそのままで、中の流れだけ替える。
   // 同時に2つのカメラを開けない端末があるので、先に今の流れを止める。替えられなければ、元の向きに戻す。
   // 戻り値: 実際に使っている向き。どちらも開けなかったときは null
-  async switchLocalCamera(facing, size) {
+  // 重ねて呼ばれたら、1つずつ順番に行う(カメラの再開と切り替えが重なると、使わないカメラが開いたまま残る。2026-12-23)
+  switchLocalCamera(facing, size) {
+    const run = (this.localSwitching || Promise.resolve()).then(() => this._switchLocalCamera(facing, size));
+    this.localSwitching = run.catch(() => {});
+    return run;
+  }
+
+  async _switchLocalCamera(facing, size) {
     const [w, h] = size || [640, 480];
     const old = this.localMonitorVideo.srcObject;
     if (old) old.getTracks().forEach((t) => t.stop());
@@ -489,7 +496,8 @@ export class CameraLink {
     }
     this.localMonitorVideo.srcObject = stream;
     this._setLocalTrackEnabled(!this.isPaused); // 一時停止中に替えても、止まったまま
-    try { await this.localMonitorVideo.play(); } catch (err) { /* 自動再生が許されないときは、そのまま */ }
+    const played = this.localMonitorVideo.play().catch(() => {}); // 自動再生が許されないときは、そのまま
+    await Promise.race([played, new Promise((r) => setTimeout(r, 2000))]); // 画面を離れている間は、返事が来ないことがある
     this._notifyCamsChanged();
     return used;
   }

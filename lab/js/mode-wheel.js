@@ -142,7 +142,7 @@ function init() {
   const delayOpts = () => delayBtns().map(secOf);
   function delaySec() { const o = delayOpts(); if (o.length && !o.includes(st.delaySec)) st.delaySec = o[0]; return st.delaySec; }
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  const sub = LOG ? createSuburiMode({ app, root, note: (t) => showNote(t), onChange: () => { if (cur >= 0) { renderAll(); fit(); } }, goToMode: () => snapTo(nearestPos(MODES.findIndex((m) => m.k === 'log'))) }) : null;
+  const sub = LOG ? createSuburiMode({ app, root, note: (t) => showNote(t), onChange: () => { if (cur >= 0) { renderAll(); fit(); } }, goToMode: () => { if (MODES[cur].k !== 'log') snapTo(nearestPos(MODES.findIndex((m) => m.k === 'log'))); else if (!sub.running) main.click(); } }) : null;
   if (sub) window.__mitoriSub = sub; // 試験用(lab/join-test.html)
   if (sub) q('#mwLog').addEventListener('click', () => sub.openRecord());
   function showNote(t) { note.textContent = t; note.classList.add('show'); clearTimeout(showNote.t); showNote.t = setTimeout(() => note.classList.remove('show'), 1800); }
@@ -269,6 +269,12 @@ function init() {
     const ci = mod3(base);
     if (ci !== cur) { const prev = cur; cur = ci; onMode(prev); }
   }
+  let autoLog = false; // 素振ログを選んでから、まだ測り始めていない(録画・ディレイ中なら、止めたときに始める)
+  function startLog() {
+    if (!autoLog || drag || MODES[cur].k !== 'log') return;
+    if (st.rec || st.delay) { showNote(st.rec ? '録画を止めると、測り始めます' : 'ディレイを止めると、測り始めます'); return; }
+    autoLog = false; sub.set(true);
+  }
   function onMode(prev) {
     st.open = false; wasFull = false;
     if (prev >= 0) {
@@ -280,7 +286,11 @@ function init() {
     }
     renderShape(); main.classList.remove('swap'); void main.offsetWidth; main.classList.add('swap');
     renderSecs(); updateSlots();
-    if (sub) { clearTimeout(onMode.t); onMode.t = setTimeout(() => { if (MODES[cur].k === 'log') sub.enter(); else sub.leave(); }, 400); } // 回している途中に通り過ぎただけでは、読み込まない・閉じない
+    // 素振ログで止まったら、押さなくてもそのまま測り始める(yuta 2026-12-23「もうワンアクション必要なのは微妙」)。通り過ぎただけでは始めない。離れたら、すぐ撮影に戻す
+    if (sub) {
+      clearTimeout(onMode.t); autoLog = MODES[cur].k === 'log';
+      if (autoLog) { sub.preload(); onMode.t = setTimeout(startLog, 500); } else sub.set(false);
+    }
   }
   let anim = null;
   function snapTo(target, D = 380) {
@@ -298,8 +308,7 @@ function init() {
   // 回す(縦向き=左右、横向き=上下)。タップは、その名前へ回す
   let drag = null;
   const coord = (e) => (isLand() ? e.clientY : e.clientX);
-  // 測っている間は、モードを替えない(うっかり触れて数えが止まらないように)
-  wheel.addEventListener('pointerdown', (e) => { if (sub && (sub.running || sub.busy)) { if (sub.running) showNote('測り終えると、切り替えられます'); return; } if (sub && !sub.mayClose()) return; drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
+  wheel.addEventListener('pointerdown', (e) => { if (sub && !sub.mayTurn()) return; drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
   wheel.addEventListener('pointermove', (e) => {
     if (!drag) return; const d = coord(e) - drag.c;
     if (Math.abs(d) > 4) drag.moved = true;
@@ -307,6 +316,8 @@ function init() {
   });
   wheel.addEventListener('pointerup', (e) => {
     if (!drag) return; const moved = drag.moved; const d = coord(e) - drag.c; drag = null;
+    if (sub) sub.unlock();
+    if (autoLog) { clearTimeout(onMode.t); onMode.t = setTimeout(startLog, 500); } // 指を離してから数える
     if (moved) snapTo(Math.abs(d) > 30 ? (d < 0 ? Math.floor(st.pos) + 1 : Math.ceil(st.pos) - 1) : Math.round(st.pos));
     else {
       const r = wheel.getBoundingClientRect();
@@ -333,14 +344,16 @@ function init() {
   main.addEventListener('click', () => {
     markOp();
     const k = MODES[cur].k;
+    // 素振ログから離れた直後は、カメラが撮影に戻ってから押したことにする
+    if (sub && k !== 'log' && (sub.busy || sub.open)) { sub.set(false).then(() => { if (MODES[cur].k === k) main.click(); }); return; }
     if (k === 'var') {
       const b = $('#btnRewind'); if (b) b.click();
       return;
     }
     if (k === 'log') {
       // カメラを測る側に渡すので、録画・ディレイが動いている間は始めない
-      if (st.rec || st.delay) { showNote(st.rec ? '録画を止めると、測れます' : 'ディレイを止めると、測れます'); return; }
-      if (sub.running) sub.stop(); else sub.start();
+      if (st.rec || st.delay) { showNote(st.rec ? '録画を止めると、測り始めます' : 'ディレイを止めると、測り始めます'); return; }
+      autoLog = false; clearTimeout(onMode.t); sub.press();
       return;
     }
     if (k === 'rec') {
@@ -393,8 +406,10 @@ function init() {
     const rec = area.classList.contains('lab-recording');
     let del = false; try { del = !!app.player.delayMode; } catch (err) { del = false; }
     let changed = false;
+    const wasOn = st.rec || st.delay;
     if (rec !== st.rec) { st.rec = rec; if (rec) st.recT = Date.now(); changed = true; if (rec && pending && pending.key === 'rec') startFly('rec'); }
     if (del !== st.delay) { st.delay = del; changed = true; if (del && pending && pending.key === 'delay') startFly('delay'); }
+    if (sub && autoLog && wasOn && !st.rec && !st.delay) { clearTimeout(onMode.t); onMode.t = setTimeout(startLog, 300); }
     // 真ん中の両横はいつもモードのボタン(案B')なので、カメラを追加などは、いつも録画+ディレイのときと同じ置き方(映像の左下)
     area.classList.toggle('mw-idle', false); area.classList.remove('mw-r', 'mw-d');
     if (pending && Date.now() - pending.t > 4000) pending = null;

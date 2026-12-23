@@ -205,6 +205,8 @@
   body.prep .go.stop { flex: none; min-width: 112px; background: transparent; box-shadow: none; border: 2px solid rgba(255,255,255,.55); color: #fff; font-size: 1rem; }
   .go { max-width: 360px; }
   @media (orientation: landscape) { .flip { min-height: 52px; min-width: 64px; } }
+  .camresume { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 6; min-height: 56px; padding: 0 22px; border: 0; border-radius: 14px; background: #fff; color: var(--n900); font-weight: 900; font-size: 1rem; white-space: nowrap; } .camresume[hidden] { display: none; }
+  @media (orientation: landscape) { .camresume { position: fixed; } }
   /* 撮影画面(MITORI)の中に出すとき(?embed=1。lab/js/suburi-mode.js。2026-12-23): 始める・止める・閉じる・カメラの向きは、撮影画面のボタンでする */
   html.embed #btnBack, html.embed .dock, html.embed .band[data-state="idle"] { display: none; }
   html.embed .top { min-height: 64px; }
@@ -252,6 +254,7 @@
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
   </div>
   <div class="view"><canvas id="gauge"></canvas></div>
+  <button id="camResume" class="camresume" type="button" hidden>押すと、カメラを再開します</button>
   <div id="coach" role="status" aria-live="polite"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="cnt" id="cnt"><b id="cntN">0</b><span>本</span></div><div class="rej" id="rej"></div>
@@ -264,6 +267,7 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
+import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
 const PAGE_VER = '20261221a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
@@ -449,6 +453,19 @@ $('file').onchange = (e) => {
 // 2026-11-23 実機(Pixel 9a・lab/fps60-test.html): 大きさと「60ちょうど」だけを頼むと約58コマ。露出モード・ISO・手動露出を頼むと、どれでも30コマに落ちた
 // (Chrome がカメラを作り直す)。そのため露出には一切触らない。暗いとカメラが露光を延ばして15〜30コマになるので、そのときは「明るく」と案内する
 const TIERS = [[1280, 720], [640, 480], [320, 240]];
+// 別のアプリから戻ったときなどに、止まったカメラを開き直す(数えた本数はそのまま続ける。js/camera-resume.js。2026-12-23)
+const camWatch = watchCamera({
+  video: v,
+  active: () => running && !isFile && !stopped,
+  reopen: async () => {
+    const old = v.srcObject; if (old) old.getTracks().forEach((tr) => tr.stop()); // 撮影画面から借りた映像も、止まっているので手放す(撮影画面は、戻ったときに開き直す)
+    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    if (!running) { st.getTracks().forEach((tr) => tr.stop()); return false; }
+    lent = null; v.srcObject = st; await v.play(); tuneCamera(st.getVideoTracks()[0]); return true;
+  },
+  onState: (s) => { $('camResume').hidden = s !== 'failed'; if (s === 'resuming') toast('カメラを再開しています'); },
+});
+$('camResume').onclick = () => { $('camResume').hidden = true; camWatch.retry(); };
 let camTrack = null, camBase = null, camFps = 0, lastPresented = null, tier = 0, lastLuma = 128;
 async function tuneCamera(tr) {
   camTrack = tr;
@@ -1259,7 +1276,9 @@ if (EMBED) {
       const shown = new Promise((res) => { const t = setTimeout(() => res(false), lent ? 2500 : 8000); v.requestVideoFrameCallback(() => { clearTimeout(t); res(true); }); });
       await openCamera(); return running && await shown;
     },
-    stop() { if (running) stopAll(); },
+    stop() { if (running) stopAll(); $('camResume').hidden = true; },
+    unlock() { voiceUnlock(); }, // 触った操作の中で呼ぶ(端末によっては、これがないと声が出ない)
+    get count() { return downs().length; },
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
     dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)

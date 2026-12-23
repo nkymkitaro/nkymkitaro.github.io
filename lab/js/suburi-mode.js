@@ -7,6 +7,8 @@
 // 渡しても映らない端末では、撮影画面のカメラを止めて測る画面で開き、閉じたら同じ向きで開き直す(reopen。前の方式)。
 // ?join=reopen / ?join=share で、方式を決めて試せる(くらべるページ lab/join-test.html)
 
+import { nextFrame } from '../../js/camera-resume.js';
+
 const DEMO = new URLSearchParams(location.search).get('demo'); // 見た目の確認用: ?demo=1 で、記録の画面を見本の数字で出す
 const JOIN = new URLSearchParams(location.search).get('join');
 const lab = (path) => new URL(`lab/${path}`, document.baseURI).href;
@@ -14,6 +16,7 @@ const lab = (path) => new URL(`lab/${path}`, document.baseURI).href;
 export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   let frame = null; // 測る画面
   let open = false; // 測る画面を出しているか(準備中・計測中・結果)
+  let want = false; // 測る画面を出したいか。出し入れは settle() が1つずつ順番に行う(素早く回しても、カメラの受け渡しが重ならない)
   let busy = false; // カメラの受け渡し中
   let pausedByUs = false; let facing = 'user';
   let way = JOIN === 'reopen' ? 'reopen' : 'share'; // 一度でも渡せなかったら、このページの間は reopen
@@ -24,7 +27,7 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button'; closeBtn.className = 'mw-ic mw-log-close'; closeBtn.hidden = true; closeBtn.setAttribute('aria-label', '結果を閉じる');
   closeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  closeBtn.addEventListener('click', () => { if (mayClose()) close(); });
+  closeBtn.addEventListener('click', () => { if (mayClose()) set(false); });
   root.appendChild(closeBtn);
 
   // 測る画面を先に読んでおく(押したらすぐ始まるように)
@@ -59,17 +62,12 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     } else if (s) s.getTracks().forEach((x) => x.stop());
   }
   function dropShared() { if (shared) { shared.getTracks().forEach((x) => x.stop()); shared = null; } }
-  // 映像の1コマ目が出るまで待つ
-  const firstFrame = (video, ms) => new Promise((res) => {
-    const end = setTimeout(() => res(false), ms); const ok = () => { clearTimeout(end); res(true); };
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(ok); else video.addEventListener('timeupdate', ok, { once: true });
-  });
   async function takeBackCamera() {
     const link = app.cameraLink; const video = link.localMonitorVideo; let ok = false;
     const t = shared && shared.getVideoTracks()[0];
     if (t && t.readyState === 'live') {
       video.srcObject = shared; shared = null;
-      const shown = firstFrame(video, 2000);
+      const shown = nextFrame(video, 2000);
       try { await video.play(); } catch (err) { /* 自動再生が許されないときは、そのまま */ }
       ok = await shown;
       t.applyConstraints(before || {}).catch(() => {}); // 大きさを撮影用に戻す(待たない)
@@ -77,34 +75,64 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     if (!ok) {
       const short = link.wantShort || 480;
       ok = !!(await link.switchLocalCamera(facing, [Math.round(short * 4 / 3), short]));
-      if (ok) await firstFrame(video, 1500);
+      if (ok) await nextFrame(video, 1500);
     }
     app.recorder.setSuspended(false);
     if (pausedByUs && link.isPaused) document.getElementById('btnPauseAll').click();
-    pausedByUs = false;
-    if (!ok) note('カメラを開けませんでした。ページを開き直してください');
+    pausedByUs = false; link.localLent = false; // 開けなかったときは、js/camera-resume.js が開き直す・ボタンを出す
   }
 
   const running = () => { const a = api(); return !!(open && a && a.running); };
 
-  async function start() {
-    if (busy) return; busy = true; onChange();
-    try {
-      const a = await ready();
-      if (!a) { note('読み込めませんでした。もう一度押してください'); unload(); return; }
-      const t0 = performance.now(); const first = !open;
-      if (first) { lendCamera(); open = true; onChange(); }
-      let used = shared ? 'share' : 'reopen';
-      let ok = await a.start(facing, shared);
-      if (!ok && shared) { a.stop(); dropShared(); way = 'reopen'; used = 'reopen'; ok = await a.start(facing, null); } // 渡しても映らない端末
-      if (!ok) { note('カメラを開けませんでした。もう一度押してください'); await shut(); return; }
-      frame.classList.add('on'); // 映像が出てから見せる(黒い画面をはさまない)
-      if (first) times.push({ to: 'log', way: used, ms: Math.round(performance.now() - t0) });
-    } finally { busy = false; onChange(); }
+  // want に合わせて、出す・しまうを1つずつ行う。途中で want が変わったら、終わってから続けて合わせる
+  let settling = null;
+  function set(on) {
+    want = on;
+    if (!settling) settling = settle().finally(() => { settling = null; onChange(); });
+    return settling;
   }
+  async function settle() {
+    busy = true; onChange();
+    try {
+      while (want !== open) { if (want) { if (!(await show())) want = false; } else { armed = 0; await shut(); } }
+      if (!open) unload();
+    } finally { busy = false; }
+  }
+  // 測る画面を出して、測り始める
+  async function show() {
+    const a = await ready();
+    if (!a) { note('読み込めませんでした。もう一度押してください'); unload(); return false; }
+    if (!want) return true; // 読み込みの間に、別のモードへ移った
+    const link = app.cameraLink; link.localLent = true; // 撮影画面の「止まったカメラの再開」を休ませる(js/camera-resume.js)
+    await link.localSwitching; // カメラを開き直している途中なら、終わってから渡す
+    const t0 = performance.now(); lendCamera(); open = true; onChange();
+    const used = await begin(a);
+    if (!used) { note('カメラを開けませんでした。もう一度押してください'); return false; }
+    frame.classList.add('on'); // 映像が出てから見せる(黒い画面をはさまない)
+    times.push({ to: 'log', way: used, ms: Math.round(performance.now() - t0) });
+    return true;
+  }
+  async function begin(a) {
+    if (shared && shared.getVideoTracks()[0].readyState !== 'live') dropShared(); // 測っている間に止まった映像は使わない
+    const used = shared ? 'share' : 'reopen';
+    if (await a.start(facing, shared)) return used;
+    if (!shared) return null;
+    a.stop(); dropShared(); way = 'reopen'; // 渡しても映らない端末
+    return (await a.start(facing, null)) ? 'reopen' : null;
+  }
+  // 結果を見ているときに、もう一度測る
+  async function again() {
+    if (busy) return; const a = api(); if (!a) return;
+    busy = true; onChange(); let ok = false;
+    try { ok = !!(await begin(a)); } finally { busy = false; }
+    if (!ok || want !== open) await set(ok && want); else onChange();
+  }
+
   async function shut() {
     if (!open) return;
-    const t0 = performance.now(); const used = shared ? 'share' : 'reopen';
+    const t0 = performance.now();
+    if (shared && shared.getVideoTracks()[0].readyState !== 'live') dropShared(); // 測っている間に止まった映像は使わない
+    const used = shared ? 'share' : 'reopen';
     if (!shared) { open = false; unload(); } // 開き直す方式では、先に測る側のカメラとメモリを空ける
     await takeBackCamera();
     open = false; unload(); // 渡す方式では、撮影の映像が出てから外す
@@ -116,11 +144,12 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     const a = api(); if (!open || !(a && a.unsaved) || performance.now() < armed) return true;
     armed = performance.now() + 4000; note('もう一度で閉じます(録画は消えます)'); return false;
   }
-  async function close() {
-    if (busy || running()) return; armed = 0; busy = true;
-    try { await shut(); } finally { busy = false; onChange(); }
+  // ホイールに触れたとき。数え始めていたら、まず測り終えて結果を出す(うっかり触れて記録を失わないように)。まだ0本なら、そのまま替えてよい
+  function mayTurn() {
+    const a = api();
+    if (running() && !busy && a.count > 0) { a.stop(); armed = performance.now() + 6000; note('もう一度回すと、切り替わります'); onChange(); return false; }
+    return running() || mayClose();
   }
-
   // ---- 記録(画面いっぱい)。Android の「戻る」でも閉じる ----
   let sheet = null;
   function openRecord() {
@@ -142,14 +171,18 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   });
 
   return {
-    start,
-    stop() { const a = api(); if (a && !busy) { a.stop(); onChange(); } },
-    close,
+    // 真ん中のボタン: 測っていなければ始める。測っていれば終えて結果を出す(まだ0本なら、撮影の映像に戻る)
+    press() {
+      if (busy) return;
+      const a = api();
+      if (running()) { if (a.count > 0) { a.stop(); onChange(); } else set(false); } else if (open) again(); else set(true);
+    },
+    set,
+    get want() { return want; },
     openRecord,
-    // モードを選んだとき・離れたとき
-    enter() { preload(); },
-    leave() { if (open) close(); else unload(); },
-    mayClose,
+    preload,
+    unlock() { const a = api(); if (a) a.unlock(); },
+    mayTurn,
     times,
     get open() { return open; },
     get busy() { return busy; },
