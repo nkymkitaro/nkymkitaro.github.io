@@ -295,7 +295,7 @@ function init() {
   let drag = null;
   const coord = (e) => (isLand() ? e.clientY : e.clientX);
   // 測っている間は、モードを替えない(うっかり触れて数えが止まらないように)
-  wheel.addEventListener('pointerdown', (e) => { if (sub && (sub.running || sub.busy)) { if (sub.running) showNote('測り終えると、切り替えられます'); return; } drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
+  wheel.addEventListener('pointerdown', (e) => { if (sub && (sub.running || sub.busy)) { if (sub.running) showNote('測り終えると、切り替えられます'); return; } if (sub && !sub.mayClose()) return; drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
   wheel.addEventListener('pointermove', (e) => {
     if (!drag) return; const d = coord(e) - drag.c;
     if (Math.abs(d) > 4) drag.moved = true;

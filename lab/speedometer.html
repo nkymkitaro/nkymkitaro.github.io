@@ -1256,6 +1256,11 @@ if (EMBED) {
     stop() { if (running) stopAll(); },
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
+    dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)
+      if (running) stopAll(); for (const w of new Set([worker, aiW, ...swWs.map((W) => W.w)])) if (w) w.terminate();
+      for (const W of swWs) W.dead = false; // 読み直しの予約が残っていても、立ち上げ直さない
+      worker = null; aiW = null; swWs = []; discardRec(); recFile = null; v.srcObject = null;
+    },
   };
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href^="kensoku-record.html"]'); if (a) { e.preventDefault(); parent.postMessage({ mitori: 'log-open' }, location.origin); } });
 }

@@ -18,7 +18,7 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button'; closeBtn.className = 'mw-ic mw-log-close'; closeBtn.hidden = true; closeBtn.setAttribute('aria-label', '結果を閉じる');
   closeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  closeBtn.addEventListener('click', () => { close(); });
+  closeBtn.addEventListener('click', () => { if (mayClose()) close(); });
   root.appendChild(closeBtn);
 
   // 測る画面を先に読んでおく(押したらすぐ始まるように)
@@ -29,7 +29,8 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     frame.src = lab('speedometer.html?embed=1');
     root.prepend(frame);
   }
-  function unload() { if (frame) { frame.remove(); frame = null; } }
+  // 測る画面を片づける。AI の計算役は1つ約95MB使うので、ページごと外す前に、はっきり止める(端末によっては、外しただけではすぐ空かない)
+  function unload() { if (!frame) return; const a = api(); if (a) { try { a.dispose(); } catch (err) { /* 外せば消える */ } } frame.remove(); frame = null; }
   async function ready() {
     preload();
     for (let i = 0; i < 100; i++) { const a = api(); if (a) return a; await new Promise((r) => setTimeout(r, 100)); }
@@ -45,10 +46,12 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     // 撮りためを休ませる(元の「撮影を一時停止」と同じ。2台目も休む)。もともと一時停止中なら、そのまま
     if (!link.isPaused) { document.getElementById('btnPauseAll').click(); pausedByUs = true; }
     if (s) s.getTracks().forEach((x) => x.stop());
+    app.recorder.setSuspended(true); // VAR・ディレイ用にためた映像も手放す(測る間は使わない。閉じたら、またたまり始める)
   }
   async function takeBackCamera() {
     const link = app.cameraLink; const short = link.wantShort || 480;
     const used = await link.switchLocalCamera(facing, [Math.round(short * 4 / 3), short]);
+    app.recorder.setSuspended(false);
     if (pausedByUs && link.isPaused) document.getElementById('btnPauseAll').click();
     pausedByUs = false;
     if (!used) note('カメラを開けませんでした。ページを開き直してください');
@@ -69,11 +72,17 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   async function shut() {
     if (!open) return;
     open = false; frame.classList.remove('on');
-    const a = api(); if (!(a && a.unsaved)) unload(); // 保存していない録画があるときだけ、結果を残しておく(また選ぶと見られる)
+unload(); // カメラを開き直す前に、測る側のメモリを空ける
     await takeBackCamera();
   }
+  // 保存していない録画があるときは、1回目で知らせ、4秒以内にもう1回で閉じる(測る画面の「←」と同じ)
+  let armed = 0;
+  function mayClose() {
+    const a = api(); if (!open || !(a && a.unsaved) || performance.now() < armed) return true;
+    armed = performance.now() + 4000; note('もう一度で閉じます(録画は消えます)'); return false;
+  }
   async function close() {
-    if (busy || running()) return; busy = true;
+    if (busy || running()) return; armed = 0; busy = true;
     try { await shut(); } finally { busy = false; onChange(); }
   }
 
@@ -104,7 +113,8 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     openRecord,
     // モードを選んだとき・離れたとき
     enter() { preload(); },
-    leave() { if (open) close(); else { const a = api(); if (!(a && a.unsaved)) unload(); } },
+    leave() { if (open) close(); else unload(); },
+    mayClose,
     get open() { return open; },
     get busy() { return busy; },
     get running() { return running(); },
