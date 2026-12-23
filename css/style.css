@@ -2269,3 +2269,8 @@ body.mode-monitor #monitorArea:not(.replaying) .cam-selector button.has-thumb { 
     background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 13px; font-weight: 800; line-height: 18px;
   }
 }
+
+/* テレビに映す(試験中。js/tv-cast.js) */
+.tv-cast-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tv-cast-row .link-btn { margin: 0; }
+.tv-code { width: 6.5em; padding: 11px 12px; font-size: 1.1rem; font-weight: 800; letter-spacing: 0.15em; color: var(--text); background: var(--glass); border: 1px solid var(--hairline); border-radius: var(--radius-md); }
