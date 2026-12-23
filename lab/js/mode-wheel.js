@@ -3,6 +3,8 @@
 // 働きは新しく作らず、今の本番のボタンを押して使う(VAR=#btnRewind、録画=#labRec、ディレイ=⚙の秒数ボタン、止める=#btnDelayExit)。
 // 新しい計測の出来事は足さない。映像は端末の中だけ。
 
+import { createSuburiMode } from './suburi-mode.js';
+
 const $ = (s, r = document) => r.querySelector(s);
 const NAVY = '#0c1636';
 const MODES = [
@@ -10,8 +12,10 @@ const MODES = [
   { k: 'var', lb: 'VAR' },
   { k: 'rec', lb: '録画' },
 ];
-// すぶろぐ(素振りの記録 lab/suburi.html へ)。試しは lab/mitori-suburog.html(<html data-mw-log>)だけ。本番の index.html には出さない(2026-12-11 中山さん「本番の場所には置かないで。labの配下に」)
-if (document.documentElement.hasAttribute('data-mw-log')) MODES.push({ k: 'log', lb: 'すぶろぐ' });
+// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。試しは lab/mitori-suburog.html(<html data-mw-log>)だけ。本番の index.html には出さない(2026-12-11 中山さん「本番の場所には置かないで。labの配下に」)
+// 2026-12-23 yuta「カメラ撮影とすぶろぐ(ケンソク含む)をいい感じにガッチャンコしたい」: 別のページへ移らず、同じ画面・同じ真ん中のボタンで測る。記録は上の段のボタンから
+const LOG = document.documentElement.hasAttribute('data-mw-log');
+if (LOG) MODES.push({ k: 'log', lb: '素振ログ' });
 const mod3 = (n) => ((n % MODES.length) + MODES.length) % MODES.length; // 名前は前のまま(モードの数で回す)
 
 // ---- 真ん中のボタンの形 ----
@@ -43,13 +47,15 @@ function delayCharge(fill) {
 const person = (x, op) => `<g transform="translate(${x} 52) scale(1.25)" opacity="${op}"><circle cx="0" cy="-13" r="6" fill="${NAVY}"/><rect x="-7.5" y="-4" width="15" height="27" rx="7.5" fill="${NAVY}"/></g>`;
 // 録画中・ディレイ中は、その働きの「止める」が真ん中(主役)。VARは横の小さなボタンへ(中山さん 2026-11-14)
 const SHAPE_ON = {
+  log: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><rect x="33" y="33" width="34" height="34" rx="6" fill="${NAVY}"/></svg>`,
   rec: (t) => `<svg viewBox="0 0 88 88" width="88" height="88" aria-hidden="true"><circle cx="44" cy="44" r="40" fill="none" stroke="#fff" stroke-width="6"/><circle cx="44" cy="44" r="31" fill="#d6231b"/><rect x="33" y="24" width="22" height="22" rx="4" fill="#fff"/><text class="mw-t" x="44" y="69" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text></svg>`,
   delay: (sec) => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><rect x="38" y="20" width="24" height="24" rx="4" fill="${NAVY}"/><text x="50" y="74" text-anchor="middle" font-size="22" font-weight="800" fill="${NAVY}" font-family="system-ui,sans-serif">${sec}秒</text></svg>`,
 };
-// すぶろぐの絵: 白い角丸に、紺の棒が右上がり(記録がたまって伸びる)。いちばん右の棒だけ赤
+// 素振ログの記録の絵: 棒が右上がり(記録がたまって伸びる)。上の段のボタンに使う
 const LOG_BARS = (c, hi) => `<rect x="5" y="13" width="3.4" height="6" rx="1" fill="${c}"/><rect x="10.3" y="9.5" width="3.4" height="9.5" rx="1" fill="${c}"/><rect x="15.6" y="5" width="3.4" height="14" rx="1" fill="${hi}"/>`;
 const SHAPE = {
-  log: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><g transform="translate(14 12) scale(3)">${LOG_BARS(NAVY, '#d6231b')}</g></svg>`,
+  // 測る(速さのメーター)。記録の棒の絵は、上の段のボタンに使う
+  log: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/><g transform="translate(14 15) scale(3)" fill="none" stroke="${NAVY}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5" stroke="#d6231b"/><circle cx="12" cy="17" r="1.4" fill="${NAVY}" stroke="none"/></g></svg>`,
   rec: () => '<svg viewBox="0 0 88 88" width="88" height="88" aria-hidden="true"><circle cx="44" cy="44" r="40" fill="none" stroke="#fff" stroke-width="6"/><circle cx="44" cy="44" r="31" fill="#d6231b"/></svg>',
   delay: () => `<svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="26" fill="#fff"/>${person(40, 0.3)}${person(60, 1)}</svg>`,
 };
@@ -58,7 +64,7 @@ const ICON_MODE = {
   rec: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="rgba(201,210,238,.75)" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="#d6231b"/></svg>',
   delay: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="8" y="4" width="12" height="12" rx="3" stroke="rgba(201,210,238,.4)"/><rect x="4" y="8" width="12" height="12" rx="3" stroke="rgba(201,210,238,.85)"/></svg>',
   var: 'VAR',
-  log: `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">${LOG_BARS('rgba(201,210,238,.85)', 'rgba(201,210,238,.85)')}</svg>`,
+  log: `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="rgba(201,210,238,.85)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5"/></g></svg>`,
 };
 // 横向きで選んでいるとき(白い札の上)の絵。紺で描く
 const ICON_MODE_SEL = {
@@ -69,8 +75,9 @@ const ICON_MODE_SEL = {
 const ICON_MODE_ON = {
   rec: ICON_MODE.rec.replace('rgba(201,210,238,.75)', '#fff').replace('stroke-width="2"', 'stroke-width="2.4"'),
   delay: ICON_MODE.delay.replace('rgba(201,210,238,.4)', 'rgba(255,255,255,.55)').replace('rgba(201,210,238,.85)', '#fff').replace('stroke-width="2"', 'stroke-width="2.4"'),
-  log: `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">${LOG_BARS('#fff', '#fff')}</svg>`,
+  log: `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5"/></g></svg>`,
 };
+const ICON_LOG = `<svg viewBox="0 0 24 24" aria-hidden="true">${LOG_BARS('#fff', '#fff')}</svg>`;
 const stopIcon = (c) => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="3" fill="${c}"/></svg>`;
 const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/><path d="M8.5 10.5l4 2.5-4 2.5z" fill="#fff"/></svg>';
 const ICON_FS = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
@@ -91,7 +98,7 @@ function init() {
   const root = document.createElement('div');
   root.className = 'mw';
   root.innerHTML = `<div class="mw-zone"></div>
-    <div class="mw-top"><div class="mw-secs"></div><button type="button" class="mw-ic" id="mwList" aria-label="一覧">${ICON_LIST}</button><button type="button" class="mw-ic" id="mwHelp" aria-label="使い方">${ICON_HELP}</button><button type="button" class="mw-ic" id="mwGear" aria-label="設定">${ICON_GEAR}</button></div>
+    <div class="mw-top"><div class="mw-secs"></div>${LOG ? `<button type="button" class="mw-ic" id="mwLog" aria-label="素振ログの記録">${ICON_LOG}</button>` : ''}<button type="button" class="mw-ic" id="mwList" aria-label="一覧">${ICON_LIST}</button><button type="button" class="mw-ic" id="mwHelp" aria-label="使い方">${ICON_HELP}</button><button type="button" class="mw-ic" id="mwGear" aria-label="設定">${ICON_GEAR}</button></div>
     <button type="button" class="mw-ic mw-flip" id="mwFlip" aria-label="カメラを切り替え" hidden></button>
     <button type="button" class="mw-ic mw-fs" id="mwFs" aria-label="全画面" hidden>${ICON_FS}</button>
     <div class="mw-slot dl" hidden><button type="button" class="bx vrb" aria-label="ディレイ"><div class="shape"></div></button><span class="lb"></span></div>
@@ -132,6 +139,8 @@ function init() {
   const delayOpts = () => delayBtns().map(secOf);
   function delaySec() { const o = delayOpts(); if (o.length && !o.includes(st.delaySec)) st.delaySec = o[0]; return st.delaySec; }
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const sub = LOG ? createSuburiMode({ app, root, note: (t) => showNote(t), onChange: () => { if (cur >= 0) { renderAll(); fit(); } }, goToMode: () => snapTo(nearestPos(MODES.findIndex((m) => m.k === 'log'))) }) : null;
+  if (sub) q('#mwLog').addEventListener('click', () => sub.openRecord());
   function showNote(t) { note.textContent = t; note.classList.add('show'); clearTimeout(showNote.t); showNote.t = setTimeout(() => note.classList.remove('show'), 1800); }
 
   // ---- 帯の言葉: LIVE / VAR 15秒前(RECの帯は出さない) ----
@@ -162,8 +171,9 @@ function init() {
     const k = MODES[cur].k;
     if (k === 'rec' && st.rec) shape.innerHTML = SHAPE_ON.rec(fmt(Date.now() - st.recT));
     else if (k === 'delay' && st.delay) shape.innerHTML = SHAPE_ON.delay(delaySec());
+    else if (k === 'log' && sub.running) shape.innerHTML = SHAPE_ON.log();
     else shape.innerHTML = k === 'var' ? diamond(fillNow()) : k === 'delay' ? delayCharge(fillDelayNow()) : SHAPE[k]();
-    main.setAttribute('aria-label', k === 'rec' && st.rec ? '録画を止める' : k === 'delay' && st.delay ? 'ディレイを止める' : MODES[cur].lb);
+    main.setAttribute('aria-label', k === 'rec' && st.rec ? '録画を止める' : k === 'delay' && st.delay ? 'ディレイを止める' : k === 'log' ? (sub.running ? '素振りを終える' : '素振りを測る') : MODES[cur].lb);
     main.classList.remove('dim'); // ディレイ中もVARを使える(2026-11-06の仕組み。止めを外した 2026-11-14)
   }
   function fillNow() {
@@ -266,6 +276,7 @@ function init() {
     }
     renderShape(); main.classList.remove('swap'); void main.offsetWidth; main.classList.add('swap');
     renderSecs(); updateSlots();
+    if (sub) { clearTimeout(onMode.t); onMode.t = setTimeout(() => { if (MODES[cur].k === 'log') sub.enter(); else sub.leave(); }, 400); } // 回している途中に通り過ぎただけでは、読み込まない・閉じない
   }
   let anim = null;
   function snapTo(target, D = 380) {
@@ -283,7 +294,8 @@ function init() {
   // 回す(縦向き=左右、横向き=上下)。タップは、その名前へ回す
   let drag = null;
   const coord = (e) => (isLand() ? e.clientY : e.clientX);
-  wheel.addEventListener('pointerdown', (e) => { drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
+  // 測っている間は、モードを替えない(うっかり触れて数えが止まらないように)
+  wheel.addEventListener('pointerdown', (e) => { if (sub && (sub.running || sub.busy)) { if (sub.running) showNote('測り終えると、切り替えられます'); return; } drag = { c: coord(e), p: st.pos, moved: false }; wheel.setPointerCapture(e.pointerId); cancelAnimationFrame(anim); });
   wheel.addEventListener('pointermove', (e) => {
     if (!drag) return; const d = coord(e) - drag.c;
     if (Math.abs(d) > 4) drag.moved = true;
@@ -322,9 +334,9 @@ function init() {
       return;
     }
     if (k === 'log') {
-      // ページが変わると録画・ディレイの映像が消えるので、動いている間は開かない
-      if (st.rec || st.delay) { showNote(st.rec ? '録画を止めてから開けます' : 'ディレイを止めてから開けます'); return; }
-      location.href = new URL('lab/suburi.html', document.baseURI).href;
+      // カメラを測る側に渡すので、録画・ディレイが動いている間は始めない
+      if (st.rec || st.delay) { showNote(st.rec ? '録画を止めると、測れます' : 'ディレイを止めると、測れます'); return; }
+      if (sub.running) sub.stop(); else sub.start();
       return;
     }
     if (k === 'rec') {
@@ -382,6 +394,7 @@ function init() {
     // 真ん中の両横はいつもモードのボタン(案B')なので、カメラを追加などは、いつも録画+ディレイのときと同じ置き方(映像の左下)
     area.classList.toggle('mw-idle', false); area.classList.remove('mw-r', 'mw-d');
     if (pending && Date.now() - pending.t > 4000) pending = null;
+    if (sub) { const sig = `${sub.open}|${sub.busy}|${sub.running}`; if (sig !== sync.sub) { sync.sub = sig; changed = true; } root.classList.toggle('mw-log-on', sub.open); area.classList.toggle('mw-log-on', sub.open); }
     if (changed) {
       renderAll();
       // 真ん中にしていた働きが終わっても、そのモードのまま(録画を止めたら録画ボタン。中山さん 2026-11-14)
@@ -569,6 +582,7 @@ function init() {
     if (camBtn && !camCorner) camBtn.style.background = '';
     root.style.setProperty('--mw-main', `${m}px`);
     px(main, mx, my, m, m);
+    if (sub) sub.place(land ? mx - 8 : W, land ? H : my - 10, land ? mx - 8 - 58 : 6 + safe().l, safe().t + (land ? 60 : 8));
     placeGuide(land, mx, my, m);
   }
   // 一行の案内: 縦は真ん中のボタンのすぐ上(横の段のボタンにかかるなら、その段の上)。横は真ん中のボタンの左、映像の上。
@@ -579,10 +593,10 @@ function init() {
     const zoomOpen = zs && getComputedStyle(zs).display !== 'none' && zs.getBoundingClientRect().width > 0;
     const toast = document.getElementById('toast'); const toastOn = toast && toast.classList.contains('show'); // 指示は一度に1つ(ほかの知らせが出ている間は出さない)
     // 文はモードごと(録画は押せば分かるので出さない)。ディレイの文は秒数を書かない(10・15・30秒の選択式のため)
-    const GUIDE = { var: '動いてから押すと、直前が見返せます', delay: '押すと、少し前の自分が映ります', log: '押すと、素振りの記録が開きます' };
+    const GUIDE = { var: '動いてから押すと、直前が見返せます', delay: '押すと、少し前の自分が映ります', log: '真横から剣先まで映して、押します' };
     const k = cur >= 0 ? MODES[cur].k : '';
     if (GUIDE[k] && guide.textContent !== GUIDE[k]) guide.textContent = GUIDE[k];
-    const on = !operated && !!GUIDE[k] && !st.rec && !st.delay && !zoomOpen && !toastOn;
+    const on = (k === 'log' ? !sub.open && !sub.busy : !operated) && !!GUIDE[k] && !st.rec && !st.delay && !zoomOpen && !toastOn;
     guide.classList.toggle('show', on);
     guide.classList.toggle('side', land);
     const h = guide.offsetHeight || 30; const w = guide.offsetWidth || 240;
