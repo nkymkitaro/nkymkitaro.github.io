@@ -140,6 +140,7 @@ function init() {
   function delaySec() { const o = delayOpts(); if (o.length && !o.includes(st.delaySec)) st.delaySec = o[0]; return st.delaySec; }
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const sub = LOG ? createSuburiMode({ app, root, note: (t) => showNote(t), onChange: () => { if (cur >= 0) { renderAll(); fit(); } }, goToMode: () => snapTo(nearestPos(MODES.findIndex((m) => m.k === 'log'))) }) : null;
+  if (sub) window.__mitoriSub = sub; // 試験用(lab/join-test.html)
   if (sub) q('#mwLog').addEventListener('click', () => sub.openRecord());
   function showNote(t) { note.textContent = t; note.classList.add('show'); clearTimeout(showNote.t); showNote.t = setTimeout(() => note.classList.remove('show'), 1800); }
 

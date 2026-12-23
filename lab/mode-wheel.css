@@ -304,8 +304,8 @@ body.mode-monitor #monitorArea:not(.replaying) .mw.mw-compact .mw-slot .bx.vrb {
 body.mode-monitor #monitorArea:not(.replaying) #displayCanvas.mw-crop { object-fit: cover; }
 
 /* 素振ログ(lab/js/suburi-mode.js。2026-12-23): 測る画面を映像の場所に重ねる。出している間は、撮影のボタンを隠し、真ん中のボタンと名前だけ残す */
-.mw .mw-log-frame { position: fixed; left: 0; top: 0; border: 0; background: #070d22; visibility: hidden; pointer-events: none; z-index: 7; }
-.mw .mw-log-frame.on { visibility: visible; pointer-events: auto; }
+.mw .mw-log-frame { position: fixed; left: 0; top: 0; border: 0; background: #070d22; visibility: hidden; opacity: 0; pointer-events: none; z-index: 7; }
+.mw .mw-log-frame.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .18s; }
 .mw .mw-log-close { position: fixed; z-index: 8; }
 .mw .mw-log-close[hidden] { display: none; }
 .mw.mw-log-on { z-index: 7 !important; }

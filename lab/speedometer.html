@@ -412,7 +412,7 @@ function stopAll() { // とめる: カメラを閉じ、計測を止める(記�
   try { saveDowns(); finishSess(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
   $('cnt').style.display = 'none'; $('rej').style.display = 'none'; cntLast = 0;
   stopRec(); keepAwake(false); stopped = true; running = false;
-  if (v.srcObject) { v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; }
+  if (v.srcObject) { if (v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; } // 撮影画面から借りた映像は止めない
   if (isFile) v.pause();
   camTrack = null; setGo(false); coachMsg = ''; $('coach').style.display = 'none'; $('help').style.display = 'flex'; $('help').innerHTML = summaryHTML() || HELP_HTML; prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; applyBody();
 }
@@ -420,13 +420,14 @@ $('coach').onclick = () => { coachMuteUntil = performance.now() + 30000; coachMs
 const KSLOGO = $('band').innerHTML; // ロゴ「ケンソク！」(案A 一太刀: 「！」が振り下ろした剣、点が剣先)
 function setGo(on) { const b = $('btnCam'); b.textContent = on ? 'とめる' : 'はじめる'; b.classList.toggle('stop', on); $('band').dataset.state = on ? 'on' : 'idle'; $('band').innerHTML = on ? '計測中' : KSLOGO; }
 $('btnCam').onclick = () => { if (running) stopAll(); else openCamera(); };
+let lent = null; // 撮影画面(?embed=1)から借りている映像の流れ
 async function openCamera() {
   rawMT = null; liveClk = false; // 新しいカメラの映像では、コマの時刻の扱いを決め直す
   try {
     voiceUnlock(); stat.textContent = ''; discardRec();
-    if (v.srcObject) v.srcObject.getTracks().forEach((tr) => tr.stop());
+    if (v.srcObject && v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop());
     // まず高い画質(1280×720)で60コマを頼み、60が出なければ640×480に下げる(中山さん 2026-11-22「Bで」)。測るのは小さい画像なので、速さの精度は変わらない
-    const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    const st = lent || await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
     isFile = false; v.srcObject = st; v.removeAttribute('src'); await v.play(); begin();
     tuneCamera(st.getVideoTracks()[0]);
   } catch (e) { stat.textContent = 'カメラを開けません: ' + e.message; }
@@ -1252,7 +1253,12 @@ window.__speedo = { eng, downs };
 if (EMBED) {
   let saved = false; $('btnSave').addEventListener('click', () => { saved = true; });
   window.mitoriEmbed = {
-    async start(facing) { if (running) return true; saved = false; if (facing) { $('facing').value = facing; showFlip(); } await openCamera(); return running; },
+    // stream: 撮影画面のカメラの流れ。渡されなければ、自分で開く。戻り値: 映像の1コマ目が出たか
+    async start(facing, stream) {
+      if (running) return true; saved = false; lent = stream || null; if (facing) { $('facing').value = facing; showFlip(); }
+      const shown = new Promise((res) => { const t = setTimeout(() => res(false), lent ? 2500 : 8000); v.requestVideoFrameCallback(() => { clearTimeout(t); res(true); }); });
+      await openCamera(); return running && await shown;
+    },
     stop() { if (running) stopAll(); },
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
