@@ -82,6 +82,8 @@ const stopIcon = (c) => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hi
 const ICON_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/><path d="M8.5 10.5l4 2.5-4 2.5z" fill="#fff"/></svg>';
 const ICON_FS = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 // 使い方(?)。使い方は設定ではないので⚙の外、⚙の隣に置く。開くと「はじめる前に」と紹介ページ(MITORIとは)への入口もある(yuta 2026-12-21)
+// MITORIのX(@MITORIAPP)の印。上の段のロゴの右に小さく置く(中山さん 2026-12-23「Xのアイコンが右上とか邪魔にならないところに」)
+const ICON_X = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77L17.75 3zm-1.08 16.2h1.7L7.4 4.73H5.58L16.67 19.2z"/></svg>';
 const ICON_HELP = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.4a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4"/><circle cx="12" cy="17.6" r="0.6" fill="#fff"/></svg>';
 const ICON_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M18.93 9.39 L21.80 10.01 L21.80 13.99 L18.93 14.61 L18.74 15.05 L20.33 17.53 L17.53 20.33 L15.05 18.74 L14.61 18.93 L13.99 21.80 L10.01 21.80 L9.39 18.93 L8.95 18.74 L6.47 20.33 L3.67 17.53 L5.26 15.05 L5.07 14.61 L2.20 13.99 L2.20 10.01 L5.07 9.39 L5.26 8.95 L3.67 6.47 L6.47 3.67 L8.95 5.26 L9.39 5.07 L10.01 2.20 L13.99 2.20 L14.61 5.07 L15.05 5.26 L17.53 3.67 L20.33 6.47 L18.74 8.95 Z"/><circle cx="12" cy="12" r="3"/></svg>';
 
@@ -108,7 +110,8 @@ function init() {
     <div class="mw-wheel" role="listbox" aria-label="モード"></div>
     <div class="mw-note" role="status"></div>
     <div class="mw-guide">動いてから押すと、直前が見返せます</div>
-    <img class="mw-logo" src="icons/logo-mitori-onscreen.png" alt="MITORI" draggable="false">`;
+    <img class="mw-logo" src="icons/logo-mitori-onscreen.png" alt="MITORI" draggable="false">
+    <a class="mw-x" id="mwX" href="https://x.com/MITORIAPP" target="_blank" rel="noopener" aria-label="MITORIのX(@MITORIAPP)">${ICON_X}</a>`;
   area.appendChild(root);
   const q = (s) => $(s, root);
   const wheel = q('.mw-wheel'); const main = q('.mw-main'); const shape = q('.mw-main .shape'); const secs = q('.mw-secs');
@@ -442,6 +445,7 @@ function init() {
   app.cameraLink.onCaptureSize = () => askAspect(askAspect.last || (innerWidth > innerHeight ? 16 / 9 : 4 / 3));
   const camBtn = $('#btnAddCamera'); const backBtn = $('#btnBackStart');
   [camBtn, backBtn, stage, secs, flip].forEach((b) => { if (b) b.dataset.mwFixed = '1'; });
+  const xLink = q('#mwX'); xLink.dataset.mwFixed = '1';
   const logo = q('.mw-logo'); const LOGO_H = 18; // マーク(18px)+文字(13px)を1枚にしたロゴ(icons/logo-mitori-onscreen.png。元のロゴのままだと文字が潰れるため、文字を大きめに組み直した。2026-11-07)
   const bandEl = $('#stateBand'); const bandsEl = $('.stage-video .state-bands');
   const topRow = q('.mw-top');
@@ -463,7 +467,8 @@ function init() {
   const fsBtn = q('#mwFs');
   const canFs = () => !!(document.fullscreenEnabled && document.documentElement.requestFullscreen) && !document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
   function fit() {
-    const all = [fsBtn, stage, main, wheel, slotRc, slotDl, slotVr, secs, camBtn, backBtn, zoomBtn(), zoomBar(), topRow, flip, logo];
+    const all = [fsBtn, stage, main, wheel, slotRc, slotDl, slotVr, secs, camBtn, backBtn, zoomBtn(), zoomBar(), topRow, flip, logo, xLink];
+    xLink.style.visibility = ''; // 置ける場所があるときだけ、下で出す
     if (area.classList.contains('replaying') || !document.body.classList.contains('mode-monitor')) { all.forEach(clear); fsBtn.hidden = true; guide.classList.remove('show'); return; }
     const W = window.innerWidth; const H = window.innerHeight; const land = isLand();
     const both = st.rec && st.delay;
@@ -526,6 +531,10 @@ function init() {
       if (vy > 0) { // 上の段は紺の上: ←・ロゴを並べ、LIVEの帯は映像の左上
         if (bandsEl) { bandsEl.style.left = ''; bandsEl.style.top = ''; }
         px(logo, backOn ? 50 : 12, rowY + (44 - LOGO_H) / 2, null, null);
+        // Xの印: ロゴの右。上の段のボタン(秒数・?・⚙)にかかる狭い画面では出さない
+        const lw = logo.getBoundingClientRect().width || 76; const xx = (backOn ? 50 : 12) + lw + 18;
+        const tl = topRow ? topRow.getBoundingClientRect().left : W;
+        if (xx + 36 <= tl - 6) { px(xLink, xx, rowY + 4, 36, 36, { zIndex: '6' }); xLink.style.visibility = 'visible'; }
       } else { // 映像の上に重ねる: ←とLIVEの帯を同じ段に並べ、ロゴは段の下に小さく
         if (bandsEl) { bandsEl.style.left = backOn ? '48px' : ''; bandsEl.style.top = `${rowY - vy + 6}px`; }
         px(logo, 12, rowY + 44 + 6, null, null);
