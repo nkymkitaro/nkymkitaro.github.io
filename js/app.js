@@ -29,6 +29,7 @@ import { initJoinedInvite, maybeShowJoinedSheet, markJoined, markOwnUse } from '
 import { createZoomControl } from './zoom-control.js';
 import { initRoleSurvey, maybeAskRole, dismissRoleSurvey, openRoleSurveyFromHelp, getSavedRole } from './role-survey.js';
 import { readLocal, writeLocal } from './safe-storage.js';
+import { initTvCast } from './tv-cast.js';
 import { initSmooth60, isSmooth60, setSmooth60, SMOOTH60_VER } from './smooth60.js';
 
 // LINEなどのアプリ内ブラウザの判定(js/in-app-browser.js が <head> で先に済ませている)。
@@ -167,6 +168,7 @@ function startMonitor() {
   });
   // 参加用のQR(番号は startAsMonitor の最初で決まる)。作れなくても、番号で参加できる。
   // 初めて「カメラを追加」を押したときだけ、先に「はじめる前に」(同じWi-Fi・テザリング)を出す
+  initTvCast({ canvas: document.getElementById('displayCanvas'), getPeer: () => cameraLink.peer }); // テレビに映す(試験中。?tv=1 のときだけ⚙に出る)
   initJoinQr(cameraLink.myId, { beforeOpen: (proceed) => { if (isPrepSeen()) return false; openPrep({ onOk: proceed }); return true; } });
 
   setInterval(renderRecStatus, 500);

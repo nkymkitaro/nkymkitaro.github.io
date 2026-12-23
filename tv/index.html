@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>MITORI テレビ</title>
+  <meta name="robots" content="noindex">
+  <!-- テレビに映す(試験中。2026-12-23 yuta「よい」)。テレビのブラウザ(Fire TV の Silk など)や Chromecast で開く「見る専用の画面」。
+       - 番号を大きく出して待つ。スマホのMITORI(⚙「テレビに映す」)がこの番号につなぐと、親機の画面(ディレイ・VAR)が全画面で映る
+       - Chromecast へは、スマホ側が ?id=番号 を付けて開く(番号を打たずにつながる)
+       - 計測(GA4)は入れない。映像はスマホから直接届き、どこにも残さない -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #fff; color: #0b1f3a; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow: hidden; }
+    #wait { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 0 6vw; box-sizing: border-box; }
+    #wait img { height: 7vh; filter: brightness(0); } /* 白いロゴを、白地の上では黒で出す */
+    #code { font-size: 22vh; font-weight: 900; letter-spacing: 0.12em; line-height: 1; color: #0b1f3a; font-variant-numeric: tabular-nums; }
+    #code.dim { color: #c4cad4; }
+    #how { font-size: 3.6vh; line-height: 1.6; margin: 0; }
+    #how b { color: #c8102e; }
+    #state { font-size: 2.6vh; color: #5b6676; margin: 0; min-height: 1.6em; }
+    #screen { position: fixed; inset: 0; background: #000; display: none; }
+    #screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    body.playing #wait { display: none; }
+    body.playing #screen { display: block; }
+  </style>
+  <script src="../js/vendor/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="wait">
+    <img src="../icons/logo-mitori-wordmark.png" alt="MITORI">
+    <div id="code" class="dim">----</div>
+    <p id="how">スマホのMITORIで ⚙ →「テレビに映す」を押し、<br>この<b>番号</b>を入れてください。</p>
+    <p id="state">準備しています…</p>
+  </div>
+  <div id="screen"><video id="video" autoplay playsinline muted></video></div>
+
+  <script type="module">
+    import { prefetchRelayConfig, relayReady, peerOptions, registerPeer } from '../js/relay.js';
+
+    const codeEl = document.getElementById('code');
+    const stateEl = document.getElementById('state');
+    const video = document.getElementById('video');
+    const ID_PREFIX = 'kendo-var-tv-';
+    const fixedId = (location.search.match(/[?&]id=(\d{4,8})/) || [])[1] || ''; // Chromecast へはスマホが番号を決めて開く
+    let peer = null;
+    let current = null; // いま映している通話
+
+    const newCode = () => String(Math.floor(1000 + Math.random() * 9000));
+
+    function showWait(msg) {
+      document.body.classList.remove('playing');
+      stateEl.textContent = msg || '';
+    }
+
+    function start(code) {
+      codeEl.textContent = code;
+      codeEl.classList.add('dim');
+      stateEl.textContent = '準備しています…';
+      peer = new Peer(ID_PREFIX + code, peerOptions());
+      registerPeer(peer);
+      peer.on('open', () => { codeEl.classList.remove('dim'); stateEl.textContent = 'つながるのを待っています'; });
+      peer.on('call', (call) => {
+        if (current) { try { current.close(); } catch (e) { /* 前の通話は閉じるだけ */ } }
+        current = call;
+        call.answer(); // テレビからは何も送らない(見るだけ)
+        call.on('stream', (stream) => {
+          video.srcObject = stream;
+          video.play().catch(() => {});
+          document.body.classList.add('playing');
+        });
+        const end = () => { if (current === call) { current = null; video.srcObject = null; showWait('切れました。もう一度つなげます'); } };
+        call.on('close', end);
+        call.on('error', end);
+        const pc = call.peerConnection;
+        if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end(); });
+      });
+      peer.on('error', (err) => {
+        if (err && err.type === 'unavailable-id' && !fixedId) { peer.destroy(); start(newCode()); return; } // 番号がほかと重なったら取り直す
+        stateEl.textContent = 'つながりません。ネットを確かめて、開き直してください';
+      });
+      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* 次の通話で分かる */ } });
+    }
+
+    prefetchRelayConfig();
+    relayReady().then(() => start(fixedId || newCode()));
+  </script>
+</body>
+</html>
