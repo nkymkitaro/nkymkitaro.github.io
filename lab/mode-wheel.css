@@ -314,6 +314,8 @@ body.mode-monitor #monitorArea:not(.replaying) #displayCanvas.mw-crop { object-f
 .mw.mw-log-on { z-index: 7 !important; }
 .mw.mw-log-on :is(.mw-top, .mw-slot, .mw-flip, .mw-fs, .mw-logo, .mw-x) { visibility: hidden; pointer-events: none; }
 .mw.mw-log-on .mw-note { z-index: 9; }
+@media (orientation: landscape) { .mw.mw-log-on .mw-note { top: 118px; } } /* 結果を閉じる×の下 */
+body.mode-monitor #monitorArea.mw-log-cover #displayCanvas { visibility: hidden; }
 body.mode-monitor #monitorArea.mw-log-on :is(.cam-dock, .zoom-toggle, .zoom-host, .state-bands) { visibility: hidden; }
 .mw-log-sheet { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; z-index: 110; }
 /* 上の段にボタンが1つ増えるので、幅の狭い画面ではロゴを出さない(重なる) */

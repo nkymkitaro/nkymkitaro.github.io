@@ -1019,6 +1019,7 @@ document.addEventListener('click', fsTouch, true);
 // 横向きにしたのに全画面でないとき、1回だけ「押すと全画面」と知らせる(Android の Chrome など、全画面に入れる端末だけ)
 let fsHintShown = false;
 function maybeHintFullscreen() {
+  if (cameraLink.localLent) return; // 素振ログを測っている間は、測る画面の知らせを優先する
   if (!document.fullscreenEnabled && document.body.classList.contains('mode-monitor') && window.innerWidth > window.innerHeight) { maybeShowHomeNudgeLandscape(); return; } // iPhone: 全画面にできないので、ホーム画面への追加を1回だけ勧める
   if (fsHintShown || document.fullscreenElement || !document.fullscreenEnabled || getDisplayMode() === 'home_screen') return;
   if (!document.body.classList.contains('mode-monitor') || window.innerWidth <= window.innerHeight) return;
