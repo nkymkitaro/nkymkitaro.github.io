@@ -532,7 +532,7 @@ function init() {
         if (bandsEl) { bandsEl.style.left = ''; bandsEl.style.top = ''; }
         px(logo, backOn ? 50 : 12, rowY + (44 - LOGO_H) / 2, null, null);
         // Xの印: ロゴの右。上の段のボタン(秒数・?・⚙)にかかる狭い画面では出さない
-        const lw = logo.getBoundingClientRect().width || 76; const xx = (backOn ? 50 : 12) + lw + 6;
+        const lw = logo.getBoundingClientRect().width || 76; const xx = (backOn ? 50 : 12) + lw + 18;
         const tl = topRow ? topRow.getBoundingClientRect().left : W;
         if (xx + 36 <= tl - 6) { px(xLink, xx, rowY + 4, 36, 36, { zIndex: '6' }); xLink.style.visibility = 'visible'; }
       } else { // 映像の上に重ねる: ←とLIVEの帯を同じ段に並べ、ロゴは段の下に小さく
