@@ -187,6 +187,7 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     get open() { return open; },
     get busy() { return busy; },
     get running() { return running(); },
+    get ar() { const a = api(); return (a && a.ar) || 0; }, // 測る画面の映像の縦横比
     // 画面の置き場所(撮影画面の配置が決まったあとに呼ぶ)
     place(w, h, closeX, closeY) {
       if (frame) { frame.style.width = `${Math.round(w)}px`; frame.style.height = `${Math.round(h)}px`; }

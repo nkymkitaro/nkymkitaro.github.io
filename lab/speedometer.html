@@ -1279,6 +1279,7 @@ if (EMBED) {
     stop() { if (running) stopAll(); $('camResume').hidden = true; },
     unlock() { voiceUnlock(); }, // 触った操作の中で呼ぶ(端末によっては、これがないと声が出ない)
     get count() { return downs().length; },
+    get ar() { return v.videoWidth ? v.videoWidth / v.videoHeight : 0; }, // 映像の縦横比(撮影画面が、横向きの置き方に使う)
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
     dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)

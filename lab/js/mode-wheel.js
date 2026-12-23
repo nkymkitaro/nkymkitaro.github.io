@@ -490,13 +490,18 @@ function init() {
     const flipOn = !flip.hidden && !document.body.classList.contains('mw-no-camtools');
     let camCorner = both; let landFlipSide = false;
     if (!land && bandsEl) bandsEl.style.left = '';
-    let ar = videoAr(); let vx; let vw; let vh; let m; let mx; let my;
+    // 素振ログの間は、撮影画面の縦横比は前の映像のまま。横向きは、測る画面の映像の形で置く(合わせないと、映像が小さく右が空く。yuta 2026-12-23)
+    const logOn = !!(sub && (sub.open || sub.busy));
+    let ar = videoAr(); if (logOn && land) ar = sub.ar > 1 ? sub.ar : 16 / 9;
+    area.classList.toggle('mw-log-cover', !!(sub && sub.open && !sub.busy)); // 重ねている間は、下の撮影の映像(最後の1コマ)を隠す
+    if (logOn) fit.retry = 0; // 撮影に戻ったら、今の向きの形を頼み直せるように
+    let vx; let vw; let vh; let m; let mx; let my;
     root.classList.remove('mw-over'); // 列を映像に重ねる形はやめた(2026-11-26)。前の向きで付いたままだと、縦に戻したとき右に謎のグラデーションが残っていた
     // 向きを変えたのに、カメラの形が前の向きのまま(横の16:9のまま縦に戻した、など)なら、少し待って頼み直す(2026-11-26。Pixelの全画面で、縦に戻しても9:16のままだった)。
     // 出せない端末で頼み続けないよう、向きが変わるごとに3回まで
     if (fit.land !== land) { fit.land = land; fit.retry = 0; fit.since = Date.now(); }
     { const want = land ? (askAspect.last || 16 / 9) : 3 / 4; const now = Date.now();
-      if (Math.abs(ar - want) > 0.05 && fit.retry < 3 && now - fit.since > 1500) { fit.retry++; fit.since = now; askAspect.trackId = null; askAspect(land ? (askAspect.last || 16 / 9) : 4 / 3); } }
+      if (!logOn && Math.abs(ar - want) > 0.05 && fit.retry < 3 && now - fit.since > 1500) { fit.retry++; fit.since = now; askAspect.trackId = null; askAspect(land ? (askAspect.last || 16 / 9) : 4 / 3); } }
     // 縦向き(2026-11-26 作り直し。中山さん「画面の大きさに合わせてボタンや帯も小さく。映像を最大限大きく」):
     // 映像は幅いっぱい(3:4。センサーを全部使う 11/14 の決定はそのまま)。ボタン・名前の帯は画面の大きさに合わせて伸び縮みする(押せる大きさは44px以上を守る)。
     // 上の段(←・ロゴ・秒数・⚙)は、映像の上に空きがあれば紺の上、なければ映像の上に重ねる。下の操作も、入らなければ映像の上に半透明で重ねる
@@ -607,7 +612,7 @@ function init() {
     if (camBtn && !camCorner) camBtn.style.background = '';
     root.style.setProperty('--mw-main', `${m}px`);
     px(main, mx, my, m, m);
-    if (sub) sub.place(land ? mx - 8 : W, land ? H : my - 10, land ? mx - 8 - 58 : 6 + safe().l, safe().t + (land ? 60 : 8));
+    if (sub) sub.place(land ? vw : W, land ? H : my - 10, land ? vw - 58 : 6 + safe().l, safe().t + (land ? 60 : 8));
     placeGuide(land, mx, my, m);
   }
   // 一行の案内: 縦は真ん中のボタンのすぐ上(横の段のボタンにかかるなら、その段の上)。横は真ん中のボタンの左、映像の上。
