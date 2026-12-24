@@ -1,13 +1,16 @@
-// home-nudge.js: 最初のVARを見終えてLIVEに戻ったとき、「ホーム画面に追加」を1回だけ勧める(2026-10-28。依頼: 2026-10-28-to-coder-home-screen-nudge.md)。
+// home-nudge.js: 使い終えたとき(VARからLIVEに戻る・ディレイを止める・録画の一覧を閉じる)に、「ホーム画面に追加」を勧める(2026-10-28。ディレイと録画の後は 2026-12-24 追加)。
 // - 出す条件: ホーム画面から開いていない / アプリ内ブラウザ(LINEなど)ではない / 親機(LIVEに戻る操作は親機にだけある) / 以前に閉じた・追加したことがない
 // - Android(追加の仕組みを渡されているとき): 「ホーム画面に追加」ボタン。iPhoneなど渡されていないとき: 手順の絵(3コマ)
-// - 閉じる・追加する・VAR/カメラ切り替えを操作する、のどれかで、二度と出さない(端末に覚える)。自動では消さない
+// - ×で閉じる・追加する、のどちらかで、二度と出さない(端末に覚える)。押さずに次の撮影を始めたときは、いったん消して次に開いたときにまた出す(合計3回まで、開いている間は1回)
 // - 計測は足さない(app_open の display_mode と utm_source=home で見える)
 import { canPromptInstall, promptInstall } from './install-prompt.js';
 import { attachPress } from './press-feedback.js';
 import { readLocal, writeLocal } from './safe-storage.js';
 
 const DONE_KEY = 'kendo-var-home-nudge-done';
+const SHOWN_KEY = 'kendo-var-home-nudge-n'; // 出した回数
+const MAX_SHOWS = 3;
+let shownThisVisit = false;
 
 // 横向きの iPhone 用(2026-11-26 中山さん: iPhoneのSafariはページを全画面にできない。ホーム画面から開けばバーが出ない)。VAR後の案内とは別に、1回だけ
 const LAND_KEY = 'kendo-var-home-nudge-land-done';
@@ -56,14 +59,15 @@ function place() {
     if (a) a.style.left = `${Math.max(12, Math.min(w - 40, window.innerWidth - 110 - left - 14))}px`;
     return;
   }
-  // 縦向き: 「カメラを追加」の上。横向き: 映像の左下(右の列は操作で使うため)
-  const add = document.getElementById('btnAddCamera');
+  // 縦向き: 下の操作(真ん中のボタン・「カメラを追加」)の上。押すところに重ねない。横向き: 映像の左下(右の列は操作で使うため)
   const landscape = window.innerWidth > window.innerHeight;
-  if (!landscape && add && add.offsetParent) {
-    el.style.bottom = `${Math.max(12, window.innerHeight - add.getBoundingClientRect().top + 10)}px`;
-  } else {
-    el.style.bottom = '12px';
-  }
+  const add = document.getElementById('btnAddCamera');
+  const box = landscape && add && add.getClientRects().length ? add.getBoundingClientRect() : null;
+  const beside = box && box.left < window.innerWidth / 2; // 横向き: 左下の「カメラを追加」の右に置く
+  Object.assign(el.style, { width: '', right: '', top: '', left: beside ? `${Math.round(box.right + 10)}px` : '' }); // 横向きの矢印つきで付けた位置も戻す
+  const tops = landscape ? [] : [...document.querySelectorAll('#btnAddCamera, .mw-main')]
+    .filter((n) => n.offsetParent || n.getClientRects().length).map((n) => n.getBoundingClientRect().top);
+  el.style.bottom = tops.length ? `${Math.max(12, window.innerHeight - Math.min(...tops) + 10)}px` : '12px';
 }
 
 function hide({ remember = true } = {}) {
@@ -72,11 +76,11 @@ function hide({ remember = true } = {}) {
   if (remember && curKey !== LAND_KEY) markDone(); // 横向きの案内は、閉じても「3回後にまた」(下の数え方)
 }
 
-// 「LIVEに戻る」のあとに呼ぶ。条件を満たすときだけ、1回出す
+// VAR・ディレイ・録画を終えたあとに呼ぶ。条件を満たすときだけ出す
 let waitTimer = null;
 // 立場の問いは0.7秒後に開くので、それより後に見る
 export function maybeShowHomeNudge() {
-  if (el && !el.hidden) return;
+  if (shownThisVisit || (el && !el.hidden)) return;
   curKey = DONE_KEY; curText = 'ホーム画面に追加すると、すぐ開けます。';
   clearTimeout(waitTimer);
   waitTimer = setTimeout(() => check(0), 1200);
@@ -100,6 +104,15 @@ export function maybeShowHomeNudgeLandscape() {
   clearTimeout(waitTimer);
   waitTimer = setTimeout(() => check(0), 800);
 }
+const BUSY = ['replaying', 'delaying', 'lab-recording'];
+function isUsing() {
+  const area = document.getElementById('monitorArea');
+  return !!area && BUSY.some((c) => area.classList.contains(c));
+}
+function isBusy() {
+  const viewer = document.getElementById('labViewer'); // 録画を見る画面
+  return isUsing() || !!document.querySelector('.help-sheet.open') || !!(viewer && !viewer.hidden);
+}
 function check(tries) {
   if ((curKey !== LAND_KEY && isDone()) || isStandalone() || isInApp()) return; // 横向きの案内は、出す回を上の数え方で決める
   // 立場の問い(role-survey.js)が開いているときは、重ならないよう、閉じるのを待つ(最長20秒。待っても閉じなければ出さない)
@@ -109,7 +122,9 @@ function check(tries) {
     if (tries < 40) waitTimer = setTimeout(() => check(tries + 1), 500);
     return;
   }
-  if (document.getElementById('monitorArea') && document.getElementById('monitorArea').classList.contains('replaying')) return; // 見返している最中は出さない
+  if (isBusy()) return; // 見返している・撮っている最中や、ほかのシートを開いているときは出さない
+  const shown = parseInt(readLocal(SHOWN_KEY), 10) || 0;
+  if (curKey !== LAND_KEY && shown >= MAX_SHOWS) return;
   if (!el) build();
   if (!el.hidden) return;
   const up = curKey === LAND_KEY && window.innerWidth > window.innerHeight && !canPromptInstall();
@@ -135,7 +150,7 @@ function check(tries) {
     </div>
     ${steps
       ? `<div class="home-nudge-steps" aria-hidden="true">${steps.join(ARROW)}</div>
-         <p class="home-nudge-hint">${isIos() ? '共有 → 「ホーム画面に追加」' : 'メニュー → 「ホーム画面に追加」'}</p>`
+         <p class="home-nudge-hint">${isIos() ? '共有 → 「ホーム画面に追加」<small>共有は、アドレス欄の横のメニューの中にもあります</small>' : 'メニュー → 「ホーム画面に追加」'}</p>`
       : '<button type="button" class="home-nudge-add">ホーム画面に追加</button>'}`;
   const close = el.querySelector('.home-nudge-close');
   attachPress(close, { vibrate: 0 });
@@ -147,12 +162,16 @@ function check(tries) {
   }
   place();
   el.hidden = false;
+  if (curKey !== LAND_KEY) { shownThisVisit = true; writeLocal(SHOWN_KEY, String(shown + 1)); }
 }
 
-// VARを押す・カメラを切り替えるなど、操作を始めたら閉じる(閉じた扱い。二度と出さない)
+// VARを押す・カメラを切り替えるなど、操作を始めたら消す(×で閉じた扱いにはしない)
 document.addEventListener('pointerdown', (e) => {
   if (!el || el.hidden) return;
-  if (e.target.closest && e.target.closest('#btnRewind, #camSelector, #btnPauseAll, #btnSettings')) hide();
+  if (e.target.closest && e.target.closest('#btnRewind, #camSelector, #btnPauseAll, #btnSettings')) hide({ remember: false });
 }, true);
+const monitorEl = document.getElementById('monitorArea');
+if (monitorEl) new MutationObserver(() => { if (el && !el.hidden && isUsing()) hide({ remember: false }); }).observe(monitorEl, { attributes: true, attributeFilter: ['class'] });
+window.addEventListener('mitori-rec-closed', maybeShowHomeNudge); // 録画の一覧を閉じた(lab/js/main.js)
 window.addEventListener('resize', () => { if (el && !el.hidden) place(); });
 window.addEventListener('appinstalled', () => { if (el && !el.hidden) hide(); else markDone(); });
