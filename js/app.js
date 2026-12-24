@@ -13,6 +13,7 @@ import { offerAppShare, canShareVideoFiles, shareVideoFiles } from './share.js';
 import { attachPress } from './press-feedback.js';
 import { diagOn, diagSet, diagTime } from './diag.js';
 import { DelayCodec } from './delay-codec.js';
+import { watchCamera } from './camera-resume.js';
 import { motionMs } from './motion.js';
 import { initInstallPrompt } from './install-prompt.js';
 import { maybeShowHomeNudge, maybeShowHomeNudgeLandscape } from './home-nudge.js';
@@ -28,6 +29,7 @@ import { initJoinedInvite, maybeShowJoinedSheet, markJoined, markOwnUse } from '
 import { createZoomControl } from './zoom-control.js';
 import { initRoleSurvey, maybeAskRole, dismissRoleSurvey, openRoleSurveyFromHelp, getSavedRole } from './role-survey.js';
 import { readLocal, writeLocal } from './safe-storage.js';
+import { initTvCast } from './tv-cast.js';
 import { initSmooth60, isSmooth60, setSmooth60, SMOOTH60_VER } from './smooth60.js';
 
 // LINEなどのアプリ内ブラウザの判定(js/in-app-browser.js が <head> で先に済ませている)。
@@ -166,6 +168,7 @@ function startMonitor() {
   });
   // 参加用のQR(番号は startAsMonitor の最初で決まる)。作れなくても、番号で参加できる。
   // 初めて「カメラを追加」を押したときだけ、先に「はじめる前に」(同じWi-Fi・テザリング)を出す
+  initTvCast({ canvas: document.getElementById('displayCanvas'), getPeer: () => cameraLink.peer }); // テレビに映す(試験中。?tv=1 のときだけ⚙に出る)
   initJoinQr(cameraLink.myId, { beforeOpen: (proceed) => { if (isPrepSeen()) return false; openPrep({ onOk: proceed }); return true; } });
 
   setInterval(renderRecStatus, 500);
@@ -713,6 +716,19 @@ async function initFlipCam() {
   [btnFlipCam, btnDelayFlip].forEach((b) => { if (b) b.hidden = !show; });
 }
 let flipping = false;
+// 親機のカメラを、この向きで開く(切り替え・止まったカメラの再開)。録画中なら、新しい映像で録画を続ける。戻り値: 実際の向き(開けなければ null)
+async function openLocalCamera(facing) {
+  const opt = QUALITY_OPTIONS.find((o) => o.key === varSettings.qualityKey) || QUALITY_OPTIONS[1];
+  const used = await cameraLink.switchLocalCamera(facing, opt.capture);
+  if (used) { facingMode = used; writeLocal(FACING_KEY, used); }
+  const cap = window.__lab && window.__lab.capture;
+  if (used && cap && cap.recording && document.getElementById('monitorArea').classList.contains('lab-recording')) { // 切り替えに失敗して元の向きに戻った場合も、開き直した流れで続ける
+    const ok = cap.canSwapStream && await cap.swapStream(cameraLink.localMonitorVideo.srcObject).catch(() => false);
+    if (!ok) showToast('録画を続けられませんでした。録画を止めて、もう一度始めてください');
+  }
+  if (hostZoom) hostZoom.refresh(); // 前面カメラはズームがないことが多い。倍率は1倍から
+  return used;
+}
 async function flipCamera() {
   if (flipping) return;
   // 録画中も、止めずに切り替える(2026-11-26。依頼 2026-11-26-to-videocoder-flip-while-recording.md)。録画は、切り替え後の映像から続く。
@@ -723,17 +739,27 @@ async function flipCamera() {
   if (ownRec && !cap.canSwapStream) { showToast('この端末では、録画中はカメラを切り替えられません'); return; }
   flipping = true;
   [btnFlipCam, btnDelayFlip].forEach((b) => b && b.classList.add('is-busy'));
-  const opt = QUALITY_OPTIONS.find((o) => o.key === varSettings.qualityKey) || QUALITY_OPTIONS[1];
-  const used = await cameraLink.switchLocalCamera(facingMode === 'user' ? 'environment' : 'user', opt.capture);
-  if (used) { facingMode = used; writeLocal(FACING_KEY, used); } else showToast('カメラを切り替えられませんでした');
-  if (ownRec && cap.recording) { // 新しい映像(切り替えに失敗して元の向きに戻った場合も、開き直した流れ)で録画を続ける
-    const ok = await cap.swapStream(cameraLink.localMonitorVideo.srcObject).catch(() => false);
-    if (!ok) showToast('録画を続けられませんでした。録画を止めて、もう一度始めてください');
-  }
-  if (hostZoom) hostZoom.refresh(); // 前面カメラはズームがないことが多い。倍率は1倍から
+  if (!(await openLocalCamera(facingMode === 'user' ? 'environment' : 'user'))) showToast('カメラを切り替えられませんでした');
   [btnFlipCam, btnDelayFlip].forEach((b) => b && b.classList.remove('is-busy'));
   flipping = false;
 }
+// 別のアプリから戻ったときなどに、止まったカメラを自動で再開する(js/camera-resume.js)。cameraLink.localLent: 素振ログに渡している間(lab/js/suburi-mode.js)
+const RESUMING = 'カメラを再開しています';
+const btnCamResume = document.createElement('button');
+btnCamResume.type = 'button'; btnCamResume.className = 'cam-resume'; btnCamResume.hidden = true;
+btnCamResume.textContent = '押すと、カメラを再開します';
+document.getElementById('monitorArea').appendChild(btnCamResume);
+const camWatch = watchCamera({
+  video: cameraLink.localMonitorVideo,
+  active: () => document.body.classList.contains('mode-monitor') && liveStartSent && !cameraLink.localLent && !cameraLink.isPaused && !flipping,
+  reopen: () => openLocalCamera(facingMode),
+  onState: (s) => {
+    btnCamResume.hidden = s !== 'failed';
+    if (s === 'resuming') showSubBand(RESUMING);
+    else if (subBandText() === RESUMING) hideSubBand();
+  },
+});
+btnCamResume.addEventListener('click', () => { btnCamResume.hidden = true; camWatch.retry(); });
 if (btnFlipCam && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
   initFlipCam();
   try { navigator.mediaDevices.addEventListener('devicechange', initFlipCam); } catch (err) { /* 古い端末は、開いたときと映像が出たときだけ */ }
@@ -993,6 +1019,7 @@ document.addEventListener('click', fsTouch, true);
 // 横向きにしたのに全画面でないとき、1回だけ「押すと全画面」と知らせる(Android の Chrome など、全画面に入れる端末だけ)
 let fsHintShown = false;
 function maybeHintFullscreen() {
+  if (cameraLink.localLent) return; // 素振ログを測っている間は、測る画面の知らせを優先する
   if (!document.fullscreenEnabled && document.body.classList.contains('mode-monitor') && window.innerWidth > window.innerHeight) { maybeShowHomeNudgeLandscape(); return; } // iPhone: 全画面にできないので、ホーム画面への追加を1回だけ勧める
   if (fsHintShown || document.fullscreenElement || !document.fullscreenEnabled || getDisplayMode() === 'home_screen') return;
   if (!document.body.classList.contains('mode-monitor') || window.innerWidth <= window.innerHeight) return;
@@ -1187,6 +1214,7 @@ document.getElementById('btnPauseAll').addEventListener('click', () => {
   syncRecorderPauseState(cameraLink.getAllSources());
   updateStateBand();
   updatePauseButtonIcon(paused);
+  if (!paused) camWatch.retry(); // 休んでいる間に止まっていたら、開き直す
 });
 document.getElementById('btnStepBack').addEventListener('click', () => player.stepFrame(-1));
 document.getElementById('btnPlayPause').addEventListener('click', () => player.togglePlayPause());

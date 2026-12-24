@@ -247,6 +247,9 @@ body.mode-monitor #monitorArea:not(.replaying) .mw-slot .bx { border-radius: 50%
 body.mode-monitor #monitorArea:not(.replaying) .mw-slot .bx.rec { border: 3px solid #d6231b; }
 body.mode-monitor #monitorArea:not(.replaying) .mw-slot .bx.dly { border: 3px solid #fff; }
 /* アプリ名(ロゴ)。地味に、ただし読める(マーク18px+文字13px、不透明度55%)。押せない・動かない。映像の外に置く(位置は fit()) */
+/* MITORIのX: ロゴの右に小さく、ロゴと同じくらい控えめに(置けるときだけ JS が出す) */
+.mw .mw-x { position: absolute; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: .9; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.mw .mw-x svg { width: 16px; height: 16px; }
 .mw .mw-logo { position: absolute; height: 18px; width: auto; opacity: .55; pointer-events: none !important; user-select: none; -webkit-user-drag: none; }
 
 /* 録画中・ディレイ中は、その働きの「止める」が真ん中。VARは横の小さな菱形(中山さん 2026-11-14) */
@@ -302,3 +305,19 @@ body.mode-monitor #monitorArea:not(.replaying) .mw.mw-compact .mw-slot .bx.vrb {
 
 /* 縦で縦に余りがあるとき、映像の左右を最大10%切って伸ばす(表示だけ。2026-12-01) */
 body.mode-monitor #monitorArea:not(.replaying) #displayCanvas.mw-crop { object-fit: cover; }
+
+/* 素振ログ(lab/js/suburi-mode.js。2026-12-23): 測る画面を映像の場所に重ねる。出している間は、撮影のボタンを隠し、真ん中のボタンと名前だけ残す */
+.mw .mw-log-frame { position: fixed; left: 0; top: 0; border: 0; background: #070d22; visibility: hidden; opacity: 0; pointer-events: none; z-index: 7; }
+.mw .mw-log-frame.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .18s; }
+.mw .mw-log-close { position: fixed; z-index: 8; }
+.mw .mw-log-close[hidden] { display: none; }
+.mw.mw-log-on { z-index: 7 !important; }
+.mw.mw-log-on :is(.mw-top, .mw-slot, .mw-flip, .mw-fs, .mw-logo, .mw-x) { visibility: hidden; pointer-events: none; }
+.mw.mw-log-on .mw-note { z-index: 9; }
+@media (orientation: landscape) { .mw.mw-log-on .mw-note { top: 118px; } } /* 結果を閉じる×の下 */
+body.mode-monitor #monitorArea.mw-log-cover #displayCanvas { visibility: hidden; }
+body.mode-monitor #monitorArea.mw-log-on :is(.cam-dock, .zoom-toggle, .zoom-host, .state-bands) { visibility: hidden; }
+.mw-log-sheet { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; z-index: 110; }
+/* 上の段にボタンが1つ増えるので、幅の狭い画面ではロゴを出さない(重なる) */
+html[data-mw-log] .mw.mw-compact .mw-top { gap: 6px; }
+@media (max-width: 430px) { html[data-mw-log] .mw.mw-compact .mw-logo { display: none; } }

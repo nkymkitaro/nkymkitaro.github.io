@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <!-- 試作: すぶろぐ=素振りログ(ケンソク！の記録。名前は中山さん 2026-12-10)(日々の記録・伸びのグラフ・目標)。仕様 claude/specs/kensoku-log-spec.md(中山さん 2026-11-23)。
      記録は端末の中だけ(localStorage)。計測の出来事(GA4)は送らない。通常のページからリンクしない(ケンソク！の⚙から開く) -->
-<title>すぶろぐ(MITORI 試作)</title>
+<title>素振ログ(MITORI 試作)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Murecho:wght@500;800;900&display=swap" rel="stylesheet">
@@ -132,7 +132,7 @@
 <div class="head"><header class="top">
     <a class="ib" id="btnBack" href="suburi.html" aria-label="素振りに戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
     <svg class="kslogo" viewBox="14 4 252 80" role="img" aria-label="ケンソク！"><g transform="skewX(-8)"><text x="22" y="70" font-family="Reggae One" font-size="54" letter-spacing="-5" fill="#fff">ケンソク</text><path d="M250 10 L260 10 L254 58 L248 58 Z" fill="#e0353b"/><circle cx="250" cy="72" r="6.5" fill="#e0353b"/></g></svg>
-    <span class="ttl">すぶろぐ</span>
+    <span class="ttl">素振ログ</span>
   </header></div>
 <div class="wrap">
 
@@ -220,7 +220,7 @@ function render() {
   if (!ts.includes(tool)) tool = ts[0] || null;
   const hasAny = Object.keys(allDays).length > 0;
   if (!hasAny) {
-    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>ケンソク！で振ると、<br>前の自分と比べた結果がここに出ます。<div class="btns" style="margin-top:14px;justify-content:center"><a class="btn main" href="speedometer.html">ケンソク！で振る</a><button class="btn" id="btnHand" type="button">記録する</button></div></section>`;
+    $('main').innerHTML = `<section class="sec empty">まだ記録がありません。<br>素振ログで振ると、<br>前の自分と比べた結果がここに出ます。<div class="btns" style="margin-top:14px;justify-content:center"><a class="btn main" href="speedometer.html">素振りを測る</a><button class="btn" id="btnHand" type="button">記録する</button></div></section>`;
     $('btnHand').onclick = openHand;
     return;
   }
@@ -397,7 +397,13 @@ if (DEMO) $('demoNote').style.display = 'block';
 try { if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('betaHome').remove(); } catch (e) { /* そのまま */ }
 render();
 // 「←」とブラウザの戻るは、素振りのハブへ(2026-12-10)
-K.wireBack($('btnBack'), `suburi.html${DEMO ? location.search : ''}`, /\/lab\/suburi\.html$/);
+// 撮影画面の中に出しているとき(?embed=1。lab/js/suburi-mode.js。2026-12-23)は、「←」で撮影画面へ、「振る」で撮影画面の素振ログへ
+const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+if (EMBED) {
+  const tell = (m) => parent.postMessage({ mitori: m }, location.origin);
+  document.querySelector('.top .kslogo').remove(); $('btnBack').setAttribute('aria-label', '撮影画面に戻る');
+  document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a'); if (!a) return; if (a.id === 'btnBack') { e.preventDefault(); tell('log-close'); } else if (/^speedometer\.html/.test(a.getAttribute('href') || '')) { e.preventDefault(); tell('log-measure'); } });
+} else K.wireBack($('btnBack'), `suburi.html${DEMO ? location.search : ''}`, /\/lab\/suburi\.html$/);
 if (location.hash === '#goal' && Object.keys(days).length) openSheet(); // ハブの「目標を決める」から
 if (location.hash === '#hand') openHand(); // ハブの「手で記録」から
 // ケンソク！から戻ったとき(別のタブで振ったときも)に、最新にする

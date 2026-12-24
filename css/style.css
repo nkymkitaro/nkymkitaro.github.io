@@ -2119,6 +2119,9 @@ body.mode-camera .help-modes { display: none; }
 .help-faq dt { margin: 12px 0 2px; font-size: 0.92rem; font-weight: 800; color: var(--text); }
 .help-faq dt:first-child { margin-top: 0; }
 .help-faq dd { margin: 0; font-size: 0.85rem; color: var(--text-soft); line-height: 1.6; }
+.help-steps { margin: 2px 0 4px; padding-left: 1.4em; }
+.help-steps li { margin: 2px 0; }
+.help-inline-icon { width: 1.5em; height: 1.5em; margin: 0 2px; vertical-align: -0.4em; color: var(--text); }
 /* 一番下: 問い合わせ・指導者・プライバシー・立場を、小さな文字のリンクで */
 .help-foot { display: flex; flex-wrap: wrap; gap: 4px 4px; margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--hairline); }
 .help-foot-link {
@@ -2266,3 +2269,12 @@ body.mode-monitor #monitorArea:not(.replaying) .cam-selector button.has-thumb { 
     background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 13px; font-weight: 800; line-height: 18px;
   }
 }
+
+/* カメラを自動で再開できなかったときのボタン(js/camera-resume.js。2026-12-23)。映像の真ん中 */
+.cam-resume { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 8; width: auto; min-height: 56px; margin: 0; padding: 0 22px; border: 0; border-radius: 14px; background: #fff; color: #0c1636; font: inherit; font-size: 1rem; font-weight: 900; white-space: nowrap; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+.cam-resume[hidden] { display: none; }
+
+/* テレビに映す(試験中。js/tv-cast.js) */
+.tv-cast-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tv-cast-row .link-btn { margin: 0; }
+.tv-code { width: 6.5em; padding: 11px 12px; font-size: 1.1rem; font-weight: 800; letter-spacing: 0.15em; color: var(--text); background: var(--glass); border: 1px solid var(--hairline); border-radius: var(--radius-md); }
