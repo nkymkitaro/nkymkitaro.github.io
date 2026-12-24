@@ -269,7 +269,7 @@ import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直し�
 import { wireBack } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261221a';
+const PAGE_VER = '20261224a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -495,7 +495,7 @@ const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfo
 const AI_W = (() => { const q = parseInt(new URLSearchParams(location.search).get('aiw'), 10); return ONE ? 1 : q >= 1 && q <= 3 ? q : IS_IOS ? 1 : ((navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1); })(); // iPhone・iPad は1つ(AI を3つ読み込むと iPhone SE2 でメモリ不足になった。2026-12-19)
 let aiRec = []; // 録画用: AI の答え(コマの時刻つき。直近2秒)
 let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = [], aiTL = []; // aiTL: [映像の時刻, AIが竹刀を見つけたか 0/1](直近10秒。1本ごとの確かさに使う) // aiQ: AI に渡したコマ(渡した順)
-const AI_CONF = 0.3;
+const AI_CONF = (() => { const q = parseFloat(new URLSearchParams(location.search).get('aic')); return q > 0 && q < 1 ? q : 0.3; })(); // ?aic=0.2: 竹刀の AI の答えを使う自信のしきい値を下げる試し(2026-12-24。家の動画で、竹刀が見えたコマ 60→76%・本数 29→32(正解32)、0916 は変わらず。test/replay-video.mjs --ai-conf)
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
 const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
@@ -1203,7 +1203,7 @@ draw = timed('draw', draw); maybePose = timed('pose', maybePose);
 function diagText() {
   const R = sessRows.slice(1, -1), avg = (i) => R.length ? +(R.reduce((x, r) => x + r[i], 0) / R.length).toFixed(1) : 0, st = camInfo;
   const D = downs();
-  return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}(${ONE ? '骨格と1つにまとめる' : '骨格と別々'}・預け${AI_DEPTH}・骨格の間隔${POSE_GAP}ms・骨格の幅${POSE_W}・骨格のモデル${POSE_M})・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
+  return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}(${ONE ? '骨格と1つにまとめる' : '骨格と別々'}・預け${AI_DEPTH}・骨格の間隔${POSE_GAP}ms・骨格の幅${POSE_W}・骨格のモデル${POSE_M}・竹刀の自信${AI_CONF})・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 AIの数え ${D.length} / 確かな振り ${D.filter(isRel).length} / 本人の本数 ${selfDone ? fixN : '未確認'} / 遅かった振り ${eng.lowFpsN || 0} / 平均(確かな振り) ${D.filter(isRel).length ? trimMean(D.filter(isRel).map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
     profText(),
