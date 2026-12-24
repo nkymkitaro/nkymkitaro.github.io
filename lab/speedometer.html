@@ -215,15 +215,17 @@
   .stage:has(.cs) #ov { display: none !important; } /* 結果の後ろに、最後の線が残らないように */
   .beat { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 5px #fff; }
   .beat.on { animation: beat .6s ease-out; } @keyframes beat { 0% { opacity: 0; } 20% { opacity: .75; } 100% { opacity: 0; } }
-  /* 終わったあと: 本数を主役にし、速さはたたんでおく */
+  /* 終わったあと: 本数と速さを並べて見せる(2026-12-25: 稽古で速さが喜ばれたので、たたむのをやめた) */
   .cs { width: min(100%, 360px); text-align: left; line-height: 1.5; margin: auto 0; }
   .cs h2 { margin: 0; font-size: 1.1rem; font-weight: 900; }
   .csn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .csn b { font-size: 5.4rem; line-height: 1.15; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .csn b span { font-size: 1.4rem; letter-spacing: 0; margin-left: 4px; }
   .csn button { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: transparent; color: #fff; font: inherit; font-size: 1.4rem; font-weight: 900; line-height: 1; }
   .cs p { margin: 4px 0 0; font-size: .95rem; } .cs .csfb { margin-top: 12px; font-size: 1.1rem; font-weight: 900; }
-  .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .cs > div > .csr:first-child { border-top: 2px solid #fff; } .csr span { color: var(--soft); }
-  .cs details { margin-top: 4px; } .cs summary { min-height: 44px; display: flex; align-items: center; font-size: .95rem; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .cs summary::-webkit-details-marker { display: none; }
+  .css { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; border-top: 2px solid #fff; border-bottom: 1px solid var(--line); padding: 8px 0 10px; } .css > div + div { border-left: 1px solid var(--line); padding-left: 16px; }
+  .css i { display: block; font-style: normal; font-size: .9rem; color: var(--soft); } .css b { font-size: 2.5rem; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .css span { font-size: .9rem; font-weight: 700; margin-left: 4px; }
+  .css.no { display: block; } .css.no p { margin: 0; max-width: none; }
+  .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .csr span { color: var(--soft); }
   @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
 </style>
 </head>
@@ -284,7 +286,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261225b'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261225b';
+const PAGE_VER = '20261225c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -692,18 +694,19 @@ function paceOf(D) {
 }
 const todayTotal = () => { const d = todayStr(); return readLog().filter((r) => dayOf(r.at) === d).length + readJ(HAND_KEY).reduce((n, h) => n + (h.d === d ? h.n : 0), 0); };
 // 撮影画面の中の結果: 本数が主役。−/＋ で直すと、そのまま記録も直る
-function calmSummary(D, speed) {
+function calmSummary(D, speed, m) { // speed: [平均, 最高]。はっきり見えた振りが足りない回は null(m はその本数)
   if (recT) D = recT.map((at) => ({ at })); const n = fixN, T = D.map((s) => s.at || 0).filter(Boolean), sec = T.length > 1 ? Math.round((T[T.length - 1] - T[0]) / 1000) : 0, p = paceOf(D);
   const prev = readJ(SESS_KEY).filter((x) => x.id !== sessId).pop(), row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
   return `<div class="cs"><h2>おつかれさまでした</h2><div class="csn"><button type="button" data-fx="-1" aria-label="1本減らす">−</button><b><i id="csN" style="font-style:normal">${n}</i><span>本</span></b><button type="button" data-fx="1" aria-label="1本増やす">＋</button></div>`
+    + (speed ? `<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>m/秒</span></div>`).join('')}</div>` : `<div class="css no"><p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`)
     + `${p && p[1] >= p[0] * 0.95 ? '<p class="csfb">最後までテンポよく振れました</p>' : ''}<div style="margin-top:12px">${row('今日の合計', `<i id="csT" style="font-style:normal">${todayTotal()}</i>本`)}${prev ? row('前回', `${prev.n}本`) : ''}${sec ? row('時間', sec >= 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec}秒`) : ''}${p ? row('1分の本数(前半 → 後半)', `${p[0]} → ${p[1]}本`) : ''}</div>`
-    + `${speed ? `<details><summary>速さの目安を見る</summary><div>${row('平均', `${speed[0]} m/秒`)}${row('最高', `${speed[1]} m/秒`)}</div></details>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
+    + `<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(EMBED && fixN > 0)) || isFile) return '';
   const n = D.length, Rl = D.filter(isRel), m = Rl.length, okSpeed = m >= REL_MIN;
   const a = okSpeed ? trimMean(Rl.map(val)) : 0, b = okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
-  if (EMBED) return calmSummary(D, okSpeed ? [fmtAvg(a, m), fmtSw(b)] : null);
+  if (EMBED) return calmSummary(D, okSpeed ? [a, Math.max(...Rl.map(val))].map((x) => x.toFixed(1)) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
   const speedNote = okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`;
   return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
