@@ -68,7 +68,7 @@ footer p{margin:0}
 .tile{min-height:62px;background:var(--tint);border-radius:10px;padding:8px 12px;text-align:left}
 .tile b{display:block;font-weight:900;overflow-wrap:anywhere;line-height:1.35}.tile small{display:block;font-size:.82rem;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile:only-child{grid-column:1/-1}.sm{font-size:.85rem}
-.st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}.st .nm.lg{font-size:.82rem}.st .nm.on{background:var(--ink);color:#fff}
+.st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere;word-break:keep-all}.st .nm.lg{font-size:.82rem}.st .nm.on{background:var(--ink);color:#fff}
 .st .del{grid-column:1/-1;background:none;min-height:44px;font-weight:500;font-size:.85rem;text-align:left;text-decoration:underline;color:var(--soft)}
 .hd{margin:16px 0 2px;font-size:.9rem;font-weight:900;color:var(--soft)}
 .no2{display:block;width:100%;min-height:52px;margin-top:10px;background:var(--tint);border-radius:12px;font-weight:900}
@@ -139,14 +139,15 @@ footer p{margin:0}
 import * as K from './js/kensoku-log.js?v=20261218a';
 const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal', NOASK='mitori.keiko.noask'; // NOASK: 「今回はしない」と答えた中身(同じ中身では、もう聞かない)
  // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
-// 候補。[最初に見せるもの, 「もっと細かく」で出すもの]
+// 候補。[いつも見せるもの, 種類ごとにたたんでおくもの]
 const WAZA=['面','小手','胴','逆胴','突き','小手面'];
-// 「もっと細かく」で出す技。[見出し, 技]
-const FINE=[['連続技・仕掛け技',['小手胴','面面','払い面','払い小手','かつぎ面','巻き技','フェイント技']],['出ばな技',['出ばな面','出ばな小手']],
-  ['応じ技',['返し胴','返し逆胴','面返し面','小手返し面','小手返し小手','抜き胴','小手抜き面','すり上げ面','小手すり上げ面','切り落とし']],['引き技',['引き面','引き小手','引き胴']],['上段',['上段技','片手面','片手小手']]];
+// 種類ごとの技。[種類, 技]。呼び方は全剣連の部活動指導の手引きに合わせ、よく使う短い名前があるものはそちらにする
+const FINE=[['連続技',['小手胴','面面','面小手','面胴','小手面面','小手面胴']],['フェイント',['面を見せて小手','面を見せて胴','面を見せて逆胴','小手を見せて面','突きを見せて面']],
+  ['払い・巻き・かつぎ',['払い面','払い小手','払い胴','巻き上げ小手','巻き落とし面','かつぎ面','かつぎ小手']],['出ばな技',['出ばな面','出ばな小手']],['引き技',['引き面','引き小手','引き胴']],
+  ['返し技',['返し胴','返し逆胴','面返し面','面返し小手','小手返し面','小手返し小手']],['抜き技',['抜き胴','面抜き面','小手抜き面','小手抜き小手']],
+  ['すり上げ・打ち落とし',['面すり上げ面','面すり上げ胴','小手すり上げ面','小手すり上げ小手','小手打ち落とし面','胴打ち落とし面','切り落とし']],['上段から',['片手面','片手小手','諸手面','諸手小手']]];
 const REST=FINE.flatMap(x=>x[1]);
-const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],kd:[['切り返し','打ち込み','掛かり稽古',...WAZA],REST],w:[WAZA,REST]};
-const HEAD=Object.fromEntries(FINE.map(x=>[x[1][0],x[0]])); // 見出しは、この名前の前に出す
+const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],kd:[['切り返し','打ち込み','追い込み','掛かり稽古',...WAZA],REST],w:[WAZA,REST]};
 // 記録の1件(LIST): [{id,at,d,ki,ji,su,memo,w:{技:数。0は数なし},[自分の稽古のk]:数,sk:{素振りの種類:本数。''は種類なし},kd:{基本稽古の中身:数。0は数なし},l:{打たれた技:数},od:{自分の稽古のk:{中身:数}}}]
 // ふりかえり。memo(次に気をつけること)は、次に開いたとき一番上に出す
 const FB=[['good','よかったこと','例：面のあと、まっすぐ抜けられた'],['memo','次に気をつけること','例：打ったあと、左足を引きつける'],['said','先生や相手に言われたこと','例：手元が上がると言われた']];
@@ -166,7 +167,7 @@ const ITEMS=[['ki','基本稽古','分'],['ji','地稽古','分'],['su','素振�
 const METS={ki:6.5,ji:7.5};
 const total=o=>Object.values(o||{}).reduce((a,v)=>a+(+v||0),0);
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null||Array.isArray(v)!==Array.isArray(d)?d:v}catch(e){return d}};
-let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, aid='', plan={where:'道場で',time:60,aim:'技'}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
+let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', plan={where:'道場で',time:60,aim:'技'}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
 const mine=h=>h&&/^k-/.test(h.id); // hand のうち、この画面で入れた素振り(id は k-記録のid)
 function pull(){
   days=K.mergeDays(read(K.DAYS_KEY,{}),K.summarize(read(K.LOG_KEY,[]))); hand=read(K.HAND_KEY,[]);
@@ -218,9 +219,11 @@ function draw(){
 const MAX=u=>u==='分'?300:5000;
 const btns=(key,name,a,b)=>`<button data-add="${esc(key)}" data-n="${-a}" aria-label="${esc(name)}を${a}へらす">−${a}</button><input id="n-${esc(key)}" data-in="${esc(key)}" inputmode="numeric" maxlength="4" placeholder="0" value="${get(key)||''}" aria-label="${esc(name)}の本数"><button data-add="${esc(key)}" data-n="${a}" aria-label="${esc(name)}を${a}ふやす">＋${a}</button><button data-add="${esc(key)}" data-n="${b}" aria-label="${esc(name)}を${b}ふやす">＋${b}</button>`;
 // 名前と本数の一覧(素振りの種類 sk・基本稽古の中身 kd・打った技 w)。sk は本数だけ、ほかは名前を押すと「やった」だけでも残せる
-function lines(g){const rest=BASE[pool(g)][1],my=S.names[pool(g)],o=box(g,D),see=x=>more||!rest.includes(x)||x in o;
-  const line=x=>`${(h=>h?`<h3 class="hd">${h}</h3>`:'')(x==='面'&&g==='kd'?'技':more?(x===my[0]&&rest.length?'自分で足した技':HEAD[x]):'')}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm${x.length>5?' lg':''}" data-tog="${esc(x)}">${esc(x)}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
-  return `${names(g,D).filter(see).map(line).join('')}${!more&&rest.length?'<button class="tx" data-more>もっと細かく</button>':''}${(more||!rest.length)&&my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'例：三段打ち'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
+function lines(g){const rest=BASE[pool(g)][1],my=S.names[pool(g)],o=box(g,D),all=names(g,D);
+  const line=x=>`${x==='面'&&g==='kd'?'<h3 class="hd">技</h3>':''}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm${x.length>5?' lg':''}" data-tog="${esc(x)}">${esc(x).replace(/^小手(?=.{6})/,'小手<wbr>')}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
+  // 種類の行を押すと、その技が開く。入れた技は、たたんでいても見える
+  const fold=([t,a])=>{const op=unfold.has(t);return `<button class="row gr" data-grp="${t}" aria-expanded="${op}"><span><b>${t}</b>${op?'':`<small>${a.filter(x=>!(x in o)).slice(0,2).join('、')}${a.filter(x=>!(x in o)).length>2?'など':''}</small>`}</span><em class="no">${op?'−':'＋'}</em></button>${a.filter(x=>op||x in o).map(line).join('')}`};
+  return `${all.filter(x=>!rest.includes(x)).map(line).join('')}${rest.length?FINE.map(fold).join(''):''}${my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'ほかの技の名前'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
 const row=(key,name,sub,v,u)=>`<button class="row ${hit===key?'hit':''}" data-p="${key}"><span><b>${esc(name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:sub?'<em class="no">›</em>':'<em class="no" aria-label="まだ入れていません">＋</em>'}</button>`;
 const kinds=()=>[...parts('sk',D),...(D.sk['']?[`種類なし ${D.sk['']}本`]:[])];
 const filled=()=>items().some(i=>D[i[0]])||!!D.chk||FB.some(x=>D[x[0]].trim())||[D.w,D.l,D.kd,...Object.values(D.od)].some(o=>Object.keys(o).length>0);
@@ -287,7 +290,7 @@ function live(){
 }
 const grp=()=>P==='su'?'sk':P.replace(':',''); // 開いている中身。'o1:' は自分の稽古 o1 の中身
 const up=()=>P==='make'&&S.menus.length?'menus':P==='kd'?'ki':P==='w'||P==='l'?'ji':P.endsWith(':')?P.slice(0,-1):null; // 1つ前の画面
-const go=p=>{const from=P;P=p;more=false;if(!p&&from)hit=from;sheet();$('sh').scrollTop=0;const r=!p&&from&&$('p').querySelector(`[data-p="${from}"]`);if(r){r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'})}else $('st').focus({preventScroll:true})};
+const go=p=>{const from=P;P=p;more=false;unfold.clear();if(!p&&from)hit=from;sheet();$('sh').scrollTop=0;const r=!p&&from&&$('p').querySelector(`[data-p="${from}"]`);if(r){r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'})}else $('st').focus({preventScroll:true})};
 let opener=null, skip=false;
 const show=()=>{opener=document.activeElement;$('toast').hidden=true;try{history.pushState({keiko:1},'')}catch(e){/* 戻るで閉じられないだけ */}sheet();$('sh').scrollTop=0;$('st').focus({preventScroll:true})};
 const open=(d,e)=>{P=null;hit='';D=e?JSON.parse(JSON.stringify(e)):blank(d);show()};
@@ -321,6 +324,7 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
   else if('same' in q){fill(newest(main));sheet();$('ok').focus({preventScroll:true})}
   else if(q.menu){const m=S.menus.find(m=>m.id===q.menu);fill(m.e);note=`「${m.n}」を入れました`;sheet();$('ok').focus({preventScroll:true})}
   else if(q.mdel){S.menus=S.menus.filter(m=>m.id!==q.mdel);if(push())sheet()}
+  else if('grp' in q){const t=q.grp;unfold.has(t)?unfold.delete(t):unfold.add(t);sheet();$('p').querySelector(`[data-grp="${t}"]`).focus({preventScroll:true})}
   else if('more' in q){more=true;sheet()}
   else if(q.tog){const g=grp();if(q.tog in box(g,D))set(g+':'+q.tog,0);else box(g,D)[q.tog]=0;$('n-'+g+':'+q.tog).value='';live()}
   else if(q.del){S.names[pool(grp())]=S.names[pool(grp())].filter(x=>x!==q.del);if(push())sheet()}
