@@ -17,6 +17,7 @@
   <meta property="og:image:alt" content="MITORI">
   <meta property="og:locale" content="ja_JP">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@MITORIAPP">
   <meta name="twitter:description" content="打ったら、見取る。剣道用カメラアプリ。">
 
   <!-- 開いた直後に、スタート画面(「はじめる」)が見えないようにする。?front=1 のとき以外は、app.js が撮影画面へ進むまで隠し、
@@ -389,6 +390,19 @@
     <p class="help-text" style="margin:0 0 8px 0;">「保存」を押したとき、どのカメラの映像を残すか。全カメラを選ぶとファイルが増えますが、あとで見返す角度を選べます。</p>
     <div class="cam-selector" id="saveScopeSelector"></div>
 
+    <!-- テレビに映す(試験中。?tv=1 で開いたときだけ出る。js/tv-cast.js) -->
+    <div id="tvCastSection" hidden>
+      <h4>テレビに映す(試験中)</h4>
+      <p class="help-text" style="margin:0 0 8px 0;">テレビのブラウザで kendovar.jp/tv を開き、出てきた番号を入れてください。</p>
+      <div class="tv-cast-row">
+        <input id="tvCode" class="tv-code" type="text" inputmode="numeric" maxlength="4" placeholder="番号" autocomplete="off" aria-label="テレビの番号">
+        <button id="btnTvConnect" class="link-btn" type="button">つなぐ</button>
+        <button id="btnTvCast" class="link-btn" type="button" hidden>キャスト</button>
+        <button id="btnTvStop" class="link-btn" type="button" hidden>止める</button>
+      </div>
+      <p class="help-text" id="tvState" style="margin:8px 0 0 0;"></p>
+    </div>
+
     <button id="btnCloseSettings" class="btn-hero" style="width:100%; margin-top:16px;">閉じる</button>
   </div>
 
@@ -454,13 +468,14 @@
 
     <div class="install-section">
       <h4>ホーム画面に追加</h4>
-      <p>iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。</p>
+      <p>iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。iPhoneの共有は、アドレス欄の横のメニューの中にもあります。</p>
       <button class="link-btn install-btn" type="button">ホーム画面に追加</button>
     </div>
 
     <!-- 問い合わせ・プライバシー・立場・指導者向けは、一番下に小さく並べる -->
     <div class="help-foot">
       <a id="btnLineContact" class="help-foot-link" href="https://lin.ee/VP2gCS6" target="_blank" rel="noopener">ご意見・不具合(LINE)</a>
+      <a id="linkX" class="help-foot-link" href="https://x.com/MITORIAPP" target="_blank" rel="noopener">X(@MITORIAPP)</a>
       <a id="linkCoach" class="help-foot-link" href="guide/#coach" target="_blank" rel="noopener">指導者の方へ</a>
       <a id="linkPrivacy" class="help-foot-link" href="privacy/" target="_blank" rel="noopener">プライバシー</a>
       <button id="btnOpenRole" class="help-foot-link" type="button">立場を答える・変える</button>

@@ -314,8 +314,10 @@ async function initParent(app) {
     if (which === 'main') { takesSig = ''; render(); }
     if (which === 'test') render();
   }
-  overlay.addEventListener('click', () => setSheet(null));
-  el('#labCloseSheet').addEventListener('click', () => setSheet(null));
+  // 録画のあとの一覧を閉じたら知らせる(ホーム画面への追加の案内が使う。js/home-nudge.js)
+  const closeByUser = () => { const afterRec = listOnly && !!openedFor; setSheet(null); if (afterRec) window.dispatchEvent(new Event('mitori-rec-closed')); };
+  overlay.addEventListener('click', closeByUser);
+  el('#labCloseSheet').addEventListener('click', closeByUser);
   if (isLab) el('#labOpenTest').addEventListener('click', () => setSheet('test'));
   else testSheet.hidden = true; // 通常のページには、試験用の入口を出さない(中の設定の部品は、値を読むために残す)
   el('#labBackSheet').addEventListener('click', () => setSheet('main', { list: listOnly }));

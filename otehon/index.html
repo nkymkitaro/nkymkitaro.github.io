@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="ja" data-lab>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<!-- 試作: お手本の動画と自分の素振りを並べ、振り下ろした瞬間を手で合わせて、ゆっくり見比べる(2026-12-24)。
+     口で伝えやすいように、短いURL(kendovar.jp/otehon)に置く。撮影画面からの入口はまだない。
+     撮る(選ぶ)だけで、すぐ重なって見える(yuta「もっと使いやすくしないとダメっすわ」2026-12-25)。素振りの瞬間と体の位置は find.js が探す。
+     見つからないときだけ、手で合わせる画面を出す。1つの画面で頼むことは1つだけ。
+     お手本は最初から1本入れておく(SAMPLE。どのレベルの1本かを名前で言い切る。yuta 2026-12-24)。自分で選んだ動画にも替えられる。
+     登録はなし。動画も骨格もどこにも送らず、自分で選んだお手本だけを端末の中(IndexedDB)に残す。計測の出来事(GA4)も送らない。
+     良し悪しは言わない -->
+<title>お手本と見比べる(MITORI 試作)</title>
+<meta name="apple-mobile-web-app-title" content="お手本と見比べる">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+  /* 地は黒の1色。映像の余りと操作の段に境目を作らず、映像だけが浮くようにする */
+  :root { color-scheme: dark; --blue: #2c4aa0; --face: #1b2440; --soft: #b8c0d6; --red: #ff4a40; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  button { font: inherit; color: inherit; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  button:active { opacity: .7; }
+  :focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+  svg { display: block; width: 26px; height: 26px; fill: currentColor; }
+
+  .app { position: fixed; inset: 0; display: grid; grid-template: "top" auto "stage" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .top { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 4px; }
+  .top h1 { margin: 0; grid-column: 2; font-size: 1rem; font-weight: 700; white-space: nowrap; }
+  .icon { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+  .top #btnAgain { grid-column: 2; }
+  .text { justify-self: end; min-height: 48px; padding: 0 12px; font-size: .9rem; font-weight: 700; color: #a9c0ff; white-space: nowrap; }
+
+  /* 映像。並べる向き(左右・上下)は、大きく映るほうを place() が選ぶ */
+  .stage { grid-area: stage; position: relative; display: flex; gap: 4px; min-height: 0; }
+  .stage.stack { flex-direction: column; }
+  /* 並べると小さくなるときは、2本を同じ場所に大きく置いて、重ねる・切り替える(place() が .layer を付ける) */
+  .stage.layer .pane { position: absolute; inset: 0; }
+  .stage.layer .pane + .pane { opacity: .6; transition: opacity .12s; }
+  .stage.layer[data-look=self] .pane + .pane { opacity: 1; }
+  .stage.layer[data-look=model] .pane + .pane { opacity: 0; }
+  .stage.layer[data-look=self] .pane:first-child { visibility: hidden; }
+  .stage.layer .name { display: none; }
+  .pane { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; touch-action: none; }
+  .pane video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform-origin: 50% 50%; }
+  .name { position: absolute; left: 8px; top: 4px; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 22px; background: rgba(12, 22, 54, .8); font-size: .9rem; font-weight: 700; }
+  .name svg { width: 18px; height: 18px; }
+  /* 自分を合わせるときの手がかり: お手本の、合わせた瞬間 */
+  .ref { position: absolute; right: 8px; top: 4px; margin: 0; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #000; pointer-events: none; }
+  .ref canvas { display: block; }
+  .ref figcaption { padding: 2px 0; background: #fff; color: #0c1636; font-size: .75rem; font-weight: 700; text-align: center; }
+  .busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; font-size: 1rem; font-weight: 700; }
+  /* 素振りを探している間 */
+  .gauge { height: 6px; border-radius: 3px; background: var(--face); overflow: hidden; }
+  .gauge i { display: block; width: 30%; height: 100%; border-radius: 3px; background: #fff; animation: gauge 1.4s ease-in-out infinite alternate; }
+  @keyframes gauge { to { transform: translateX(233%); } }
+  /* 何本目の素振りか */
+  .swing { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; height: 48px; border-radius: 24px; background: rgba(12, 22, 54, .85); font-size: .95rem; font-weight: 700; white-space: nowrap; }
+  .swing button { width: 52px; height: 48px; display: flex; align-items: center; justify-content: center; }
+  .swing button:disabled { opacity: .25; cursor: default; }
+  .swing svg { width: 22px; height: 22px; }
+  .swing span { min-width: 4.5em; text-align: center; }
+  .label { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 7px 16px; border-radius: 18px; background: rgba(12, 22, 54, .85); font-size: 1rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
+  .tip { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 8px 14px; border-radius: 18px; background: rgba(12, 22, 54, .9); font-size: .85rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
+
+  .foot { grid-area: foot; width: 100%; max-width: 640px; margin: 0 auto; padding: 14px 16px 12px; }
+  .group { display: flex; flex-direction: column; gap: 12px; }
+  .foot p { margin: 0; font-size: 1rem; line-height: 1.5; font-weight: 700; text-align: center; text-wrap: balance; word-break: auto-phrase; }
+  .foot p.sub { font-size: .85rem; font-weight: 500; color: var(--soft); }
+  .main { flex: 1; min-height: 56px; border-radius: 28px; background: var(--blue); font-size: 1.1rem; font-weight: 700; }
+  .second { background: var(--face); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .step { flex: none; width: 56px; height: 56px; border-radius: 28px; background: var(--face); display: flex; align-items: center; justify-content: center; }
+  .links { display: flex; justify-content: center; gap: 12px; margin-bottom: -8px; }
+  .links .text { color: var(--soft); }
+  /* 動画ぜんぶを縮めた帯。なぞって場所を探す */
+  .strip { position: relative; height: 52px; border-radius: 8px; background: var(--face); touch-action: none; cursor: pointer; }
+  .strip canvas { display: block; width: 100%; height: 100%; border-radius: 8px; }
+  .strip i { position: absolute; top: -5px; bottom: -5px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #000; }
+  /* 見比べるときの位置。赤い印 = 合わせた瞬間 */
+  .seek { position: relative; flex: none; height: 36px; touch-action: none; cursor: pointer; }
+  .seek::before { content: ""; position: absolute; left: 0; right: 0; top: 16px; height: 4px; border-radius: 2px; background: #4a5478; }
+  .seek i { position: absolute; top: 10px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--red); }
+  .seek b { position: absolute; top: 8px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .speeds, .look { display: flex; border-radius: 24px; background: var(--face); }
+  .speeds button, .look button { width: 52px; height: 48px; border-radius: 24px; font-size: .9rem; font-weight: 700; }
+  .speeds button[aria-pressed=true], .look button[aria-pressed=true] { background: #fff; color: #0c1636; }
+  .look { width: 100%; }
+  .look button { flex: 1; font-size: 1rem; }
+  .bar .row { gap: 6px; }
+  .bar .step { width: 48px; height: 48px; }
+  .bar .play { width: 64px; background: var(--blue); }
+
+  @media (max-width: 370px) {
+    .bar, .bar .row { gap: 4px; }
+    .bar .step { width: 44px; } .bar .play { width: 52px; }
+    .speeds button { width: 45px; font-size: .85rem; }
+  }
+
+  /* スマホの横向き: 縦の動画なら操作を右の列に、横の動画なら下の1段にまとめる(.side は place() が付ける) */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .app.side { grid-template: "stage top" auto "stage foot" minmax(0, 1fr) / minmax(0, 1fr) 248px; }
+    .side .foot { display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; }
+    .side .group { width: 100%; }
+    .side .bar { flex-direction: column-reverse; gap: 14px; }
+    .side .top { grid-template-columns: auto 1fr auto; }
+    .side .links { flex-wrap: wrap; gap: 0; }
+    .side #home .row { flex-direction: column; align-items: stretch; }
+    .side #home { gap: 6px; }
+    .side #home .main { flex: none; min-height: 48px; }
+    .side #home .text { min-height: 40px; }
+    .side #align .row { flex-wrap: wrap; justify-content: center; }
+    .side #align .main { order: -1; flex: 1 0 100%; }
+    .side #btnNext:not([hidden]) { grid-column: 3; }
+    .side h1.tight { width: 0; visibility: hidden; }
+    .app:not(.side) .foot { max-width: none; padding: 6px 16px 8px; }
+    .app:not(.side) #compare { flex-direction: row; align-items: center; gap: 16px; }
+    .app:not(.side) .seek { flex: 1; }
+    .app:not(.side) .look { flex: none; width: 236px; }
+    .app:not(.side) .tip { top: 10px; bottom: auto; }
+    .app:not(.side) .top { position: absolute; left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: env(safe-area-inset-top); z-index: 1; pointer-events: none; }
+    .app:not(.side) .top > * { pointer-events: auto; }
+    .app:not(.side) .top h1 { visibility: hidden; }
+    .app:not(.side) .top .icon, .app:not(.side) .top .text { border-radius: 24px; background: rgba(12, 22, 54, .8); }
+    .app:not(.side) .stage { grid-row: 1 / 3; }
+    .app:not(.side) .name { top: auto !important; bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <button type="button" class="icon" id="btnBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <h1 id="title"></h1>
+    <button type="button" class="text" id="btnAgain" hidden>合わせ直す</button>
+    <button type="button" class="text" id="btnNext" hidden>別の素振り</button>
+  </header>
+  <main class="stage" id="stage">
+    <figure class="ref" id="ref" hidden><canvas></canvas><figcaption></figcaption></figure>
+    <div class="label" id="label" hidden></div>
+    <div class="busy" id="busy" role="status" hidden>動画を開いています</div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="swing" id="swing" role="group" aria-label="見る素振り" hidden>
+      <button type="button" id="btnPrev" aria-label="前の素振り"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span id="swingNo" role="status"></span>
+      <button type="button" id="btnFwd" aria-label="次の素振り"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </main>
+  <div class="foot">
+    <div class="group" id="home">
+      <p id="homeMsg"></p>
+      <div class="row">
+        <button type="button" class="main" id="btnShoot">素振りを撮る</button>
+        <button type="button" class="main" id="btnPick"></button>
+      </div>
+      <p class="sub" id="homeSub"></p>
+      <div class="links">
+        <button type="button" class="text" id="btnModel"></button>
+        <button type="button" class="text" id="btnReset">はじめの1本に戻す</button>
+      </div>
+    </div>
+    <div class="group" id="find" hidden>
+      <p role="status">素振りを探しています</p>
+      <div class="gauge" aria-hidden="true"><i></i></div>
+      <div class="links"><button type="button" class="text" id="btnHand">自分で合わせる</button></div>
+    </div>
+    <div class="group" id="align" hidden>
+      <p id="alignMsg"></p>
+      <div class="strip" id="strip" role="slider" tabindex="0" aria-label="動画の位置"><canvas></canvas><i></i></div>
+      <div class="row">
+        <button type="button" class="step" data-step="-1" aria-label="1コマ戻す"><svg viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h2.6v14H5z"/></svg></button>
+        <button type="button" class="main" id="btnSet">ここで合わせる</button>
+        <button type="button" class="step" data-step="1" aria-label="1コマ進める"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16.4 5H19v14h-2.6z"/></svg></button>
+      </div>
+      <div class="links">
+        <button type="button" class="text" id="btnOther">別の動画にする</button>
+      </div>
+    </div>
+    <div class="group" id="compare" hidden>
+      <div class="look" id="look" role="group" aria-label="見る映像">
+        <button type="button" data-look="model">お手本</button>
+        <button type="button" data-look="mix">重ねる</button>
+        <button type="button" data-look="self">自分</button>
+      </div>
+      <div class="seek" id="seek" role="slider" tabindex="0" aria-label="見る位置"><i></i><b></b></div>
+      <div class="bar">
+        <div class="speeds" id="speeds" role="group" aria-label="速さ">
+          <button type="button" data-rate="0.25">1/4倍</button>
+          <button type="button" data-rate="0.5">1/2倍</button>
+          <button type="button" data-rate="1">1倍</button>
+        </div>
+        <div class="row">
+          <button type="button" class="step" data-step="-1" aria-label="1コマ戻す"><svg viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h2.6v14H5z"/></svg></button>
+          <button type="button" class="step play" id="btnPlay"></button>
+          <button type="button" class="step" data-step="1" aria-label="1コマ進める"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16.4 5H19v14h-2.6z"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<template id="paneTpl">
+  <section class="pane">
+    <video playsinline muted preload="auto"></video>
+    <button type="button" class="name"><span></span><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+    <input type="file" accept="video/*" hidden>
+  </section>
+</template>
+
+<script type="module">
+import { Finder } from './find.js';
+const $ = (id) => document.getElementById(id);
+const FRAME = 1 / 30;            // 1コマ送りの幅(秒)
+const BEFORE = 1.5, AFTER = 1;   // 見比べる範囲: 合わせた瞬間の前と後ろ(秒)
+// 最初から入れておく1本。本物に替えるときは、動画の置き換えと、この1行だけ直す
+// name: どのレベルの1本か(例「◯◯レベルの1本」。撮った人の実際のレベルだけを書く) / short: 切り替えのボタンに出す短い名前 / mark: 振り下ろした瞬間(秒)
+// body: その瞬間の体の位置(動画の画素。x = 腰、neck・hip・feet = 肩・腰・足首の高さ、T = 肩から腰まで、dir = 右向き 1・左向き -1)
+const SAMPLE = { name: '仮の1本(絵)', short: '仮の1本', mark: 1.5, body: { x: 136, neck: 385, hip: 525, feet: 770, T: 140, dir: 1 }, files: [['sample.mp4', 'video/mp4; codecs="avc1.42E01E"'], ['sample.webm', 'video/webm; codecs="vp9"']] };
+const OWN = { name: '自分で選んだ1本', short: 'お手本' };
+const EDGE = 0.2;                // 動画の端からこれより近い瞬間には合わせない(見比べる範囲がなくなる)
+const LOOP_HOLD = 500;           // 最後まで来たら、少し見せてから先頭へ(ミリ秒)
+const ZOOM_MAX = 4;
+const KEEP_MAX = 300 * 1024 * 1024; // 端末に残すお手本の大きさの上限
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const PHONE = matchMedia('(pointer: coarse)').matches;
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// ---- お手本を端末に残す。使えない端末(プライベートブラウズなど)では、残さずに動く ----
+const keep = {
+  async run(mode, fn) {
+    const db = await new Promise((ok, ng) => {
+      const r = indexedDB.open('mitori.otehon', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('videos');
+      r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+    });
+    try {
+      return await new Promise((ok, ng) => {
+        const tx = db.transaction('videos', mode);
+        const r = fn(tx.objectStore('videos'));
+        tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => ng(tx.error);
+      });
+    } finally { db.close(); }
+  },
+  load: () => keep.run('readonly', (s) => s.get('model')),
+  save: (rec) => keep.run('readwrite', (s) => s.put(rec, 'model')),
+  clear: () => keep.run('readwrite', (s) => s.delete('model')),
+};
+
+// ---- 映像1本ぶん ----
+class Pane {
+  constructor(name) {
+    const el = $('paneTpl').content.firstElementChild.cloneNode(true);
+    this.el = el;
+    this.video = el.querySelector('video');
+    this.chip = el.querySelector('.name'); this.file = el.querySelector('input');
+    this.ready = false; this.aligned = false; this.blob = null; this.mark = 0; this.body = null; this.flip = 1; this.loadNo = 0; // aligned = 瞬間を合わせ終えた
+    this.want = null; this.at = null; this.painted = true; this.paintTimer = 0;
+    this.zoom = { s: 1, x: 0, y: 0 }; // 並べているときの拡大
+    this.fit = { s: 1, x: 0, y: 0 };  // 重ねるときに、自分に合わせて動かしたぶん(お手本だけ使う)
+    this.rename(name);
+    this.video.addEventListener('seeked', () => { if (this.want != null) this.flush(); else this.repaint(); });
+    this.video.addEventListener('play', () => { this.at = null; clearTimeout(this.paintTimer); });
+    $('stage').insertBefore(el, $('ref'));
+  }
+  rename(name) {
+    this.name = name; this.el.setAttribute('aria-label', name);
+    this.chip.querySelector('span').textContent = name; this.chip.setAttribute('aria-label', `${name}を合わせ直す`);
+  }
+  // 読み込む。後から選んだ動画があれば、先の結果は捨てる(false)
+  async load(blob, mark) {
+    const no = ++this.loadNo; const v = this.video;
+    this.ready = false; this.aligned = false; this.zoom = { s: 1, x: 0, y: 0 }; this.fit = { s: 1, x: 0, y: 0 }; this.body = null; this.flip = 1; this.want = null; this.at = null; this.blob = blob;
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(blob);
+    await new Promise((ok, ng) => {
+      v.onloadeddata = ok; v.onerror = () => ng(new Error('video'));
+      v.src = this.url; v.load();
+      // iPhone は再生を始めるまで最初のコマを読まないことがある
+      v.play().then(() => { if (no === this.loadNo) v.pause(); }).catch(() => {});
+    });
+    if (no !== this.loadNo) return false;
+    if (!v.videoWidth) throw new Error('no picture');
+    if (!Number.isFinite(v.duration)) { // ブラウザで録画した動画は長さが書かれていないことがある。最後まで送ると分かる
+      await new Promise((ok) => {
+        const done = () => { if (Number.isFinite(v.duration)) { v.removeEventListener('durationchange', done); clearTimeout(timer); ok(); } };
+        const timer = setTimeout(() => { v.removeEventListener('durationchange', done); ok(); }, 5000);
+        v.addEventListener('durationchange', done);
+        v.currentTime = 1e9;
+      });
+      if (no !== this.loadNo) return false;
+      if (!Number.isFinite(v.duration)) throw new Error('duration');
+    }
+    v.pause();
+    this.end = Math.max(0, v.duration - FRAME); // 最後のコマの手前まで。ちょうど終わりは黒くなる端末がある
+    if (this.end < EDGE * 2 + 0.2) throw new Error('short');
+    this.ready = true;
+    this.mark = mark ?? this.end / 2;
+    this.seek(this.mark);
+    return true;
+  }
+  // 位置を変える。前の移動が終わる前に来たぶんは、最後の1つだけ行う(なぞったときに詰まらせない)
+  seek(t) { this.want = clamp(t, 0, this.end); this.onmove?.(); if (!this.video.seeking) this.flush(); }
+  flush() {
+    if (this.want == null) return;
+    const t = this.want; this.want = null;
+    clearTimeout(this.paintTimer); this.painted = false; this.at = t;
+    if (Math.abs(this.video.currentTime - t) > 0.001) this.video.currentTime = t;
+  }
+  // Chrome は、止めてすぐ位置を変えると、位置は合っているのに前のコマが画面に残ることがある(2026-12-24 に再現。約15〜20%)。
+  // 落ち着いたら同じコマの中でごくわずかに動かして、描き直させる。1回の移動につき1度だけ
+  repaint() {
+    if (this.painted || this.at == null) return;
+    this.painted = true;
+    this.paintTimer = setTimeout(() => {
+      if (this.video.paused && this.want == null && this.at != null) this.video.currentTime = this.at + 0.002;
+    }, 100);
+  }
+  // at = 止めているときの位置(repaint のわずかな動きを含めない)。再生を始めたら使わない
+  get pos() { return this.want ?? this.at ?? this.video.currentTime; }
+  settled() {
+    return new Promise((ok) => {
+      const v = this.video; const t0 = performance.now();
+      const check = () => (!v.seeking && this.want == null && v.readyState >= 2) || performance.now() - t0 > 3000 ? ok() : setTimeout(check, 15);
+      check();
+    });
+  }
+}
+
+const model = new Pane(OWN.short);
+const self = new Pane('自分');
+const panes = [model, self];
+let mode = 'home', active = null; // active = 合わせている1本
+let t = 0, lo = 0, hi = 0;        // 見比べる位置。0 = 合わせた瞬間
+let rate = 0.25, playing = false, playNo = 0;
+let own = false;                  // お手本が、自分で選んだ動画か(false = 最初から入っている1本)
+let layer = false, look = 'mix';     // layer = 同じ場所に大きく置いている。look = model / mix(重ねる) / self
+let zoomAll = { s: 1, x: 0, y: 0 }; // 同じ場所に置いているときの、2本いっしょの拡大
+
+// ---- 画面 ----
+function show(next, pane = null) {
+  stop(); mode = next; active = pane;
+  for (const id of ['home', 'find', 'align', 'compare']) $(id).hidden = id !== mode;
+  for (const p of panes) {
+    p.video.pause();
+    p.el.hidden = ((mode === 'align' || mode === 'find') && p !== active) || (mode === 'home' && p !== model);
+    p.video.hidden = !p.ready;
+    p.chip.hidden = mode !== 'compare';
+  }
+  if (mode === 'home') closeSwings();
+  $('swing').hidden = mode !== 'compare' || !finder;
+  $('title').textContent = mode === 'align' ? active.name : 'お手本と見比べる';
+  $('title').hidden = false; $('btnAgain').hidden = true;
+  $('title').classList.toggle('tight', mode === 'compare'); // 横向きの右の列では「別の素振り」に場所をゆずる
+  $('btnBack').setAttribute('aria-label', mode === 'home' ? '撮影画面へ' : '戻る');
+  $('btnNext').hidden = mode !== 'compare';
+  $('ref').hidden = !(mode === 'align' && active === self && model.aligned);
+  $('tip').hidden = true;
+  const ok = model.aligned;
+  $('label').hidden = !(mode === 'home' && ok);
+  if (mode === 'home') {
+    $('label').textContent = own ? OWN.name : SAMPLE.name;
+    $('homeMsg').textContent = ok ? '自分の素振りを、この1本に重ねてみましょう。' : 'お手本にする動画を選びます。';
+    $('homeSub').textContent = ok ? '真横から撮ると、きれいに重なります。動画は、この端末の中だけで使います。' : '選んだ動画は、この端末の中だけで使います。';
+    $('btnShoot').hidden = !ok || !PHONE;
+    $('btnPick').textContent = ok ? '動画を選ぶ' : 'お手本の動画を選ぶ';
+    $('btnPick').classList.toggle('second', !$('btnShoot').hidden);
+    $('btnModel').textContent = own ? '別のお手本にする' : '自分でお手本を選ぶ';
+    $('btnModel').hidden = !ok; $('btnReset').hidden = !own;
+  }
+  place(); fitBodies(); for (const p of panes) applyZoom(p);
+  if (mode === 'home' && ok) preview();
+  if (mode === 'align') { drawHead(); drawStrip(active); if (!$('ref').hidden) drawRef(); }
+}
+// 映像が大きく映るように並べる。左右か上下か、横向きのスマホでは操作を右に置くか下に置くか
+function place() {
+  const st = $('stage'); const on = panes.filter((p) => !p.el.hidden);
+  const ratio = (p) => (!p.video.videoWidth ? 0.6 : p.video.videoWidth / p.video.videoHeight);
+  // 選ぶ画面と合わせる画面は、いつも操作を右に。見比べるときは、横の動画だけ下に
+  $('app').classList.toggle('side', mode !== 'compare' || on.some((p) => ratio(p) < 1));
+  const compare = mode === 'compare' && on.length > 1;
+  // 並べると1本ずつ見るときの6割より小さくなるなら、並べずに同じ場所に置く(縦持ちのスマホに縦の動画。yuta 2026-12-24「バカクソ見にくい」)。
+  // 切り替えの段の有無で映像の高さが変わるので、段がないときの高さで決める(行ったり来たりしないように)
+  const W = st.clientWidth, H = st.clientHeight + ($('look').offsetHeight && $('app').classList.contains('side') ? $('look').offsetHeight + 12 : 0);
+  const area = (w, h) => on.reduce((sum, p) => { const a = ratio(p); return sum + (w / h > a ? h * h * a : w * w / a); }, 0);
+  const row = area(W / 2, H), col = area(W, H / 2);
+  // 体の位置が分かっていれば、ぴったり重ねられるので、いつも同じ場所に置く
+  layer = compare && (on.every((p) => p.body) || (W < 900 && Math.max(row, col) < area(W, H) * 0.6)); // 広い画面なら、並べても十分大きい
+  st.classList.toggle('stack', compare && !layer && col > row * 1.1); // 差が小さければ左右のまま
+  st.classList.toggle('layer', layer); st.dataset.look = look;
+  $('look').hidden = !layer;
+  $('look').querySelector('[data-look=model]').textContent = model.name;
+  if (compare) { $('title').hidden = layer; $('btnAgain').hidden = !layer; }
+  // 名前は映像のすぐ上に。上が空いていなければ、映像の左上に重ねる
+  for (const p of on) p.chip.style.top = p.video.hidden ? '' : `${Math.max(4, (p.el.clientHeight - Math.min(p.el.clientHeight, p.el.clientWidth / ratio(p))) / 2 - 50)}px`;
+}
+new ResizeObserver(() => { place(); fitBodies(); for (const p of panes) applyZoom(p); if (mode === 'align') drawStrip(active); }).observe($('stage'));
+
+function back() {
+  if (mode === 'home') { location.href = '../'; return; }
+  if (mode === 'compare') { show('home'); return; }
+  // 選び直した動画を合わせずに戻ったら、お手本は前の1本に戻す
+  if (active === model && !model.aligned) { loadModel().then(finish); return; }
+  finish();
+}
+// 2本とも合っていれば見比べる。まだなら選ぶ画面へ
+function finish() { if (panes.every((p) => p.aligned)) startCompare(); else show('home'); }
+$('btnBack').addEventListener('click', back);
+
+// 選ぶ画面では、お手本の1本をくり返し見せておく
+function preview() {
+  const v = model.video;
+  model.seek(Math.max(0, model.mark - BEFORE));
+  model.settled().then(() => { if (mode === 'home' && model.aligned) { v.playbackRate = 1; v.play().catch(() => {}); } });
+}
+model.video.addEventListener('timeupdate', () => {
+  if (mode === 'home' && model.aligned && !model.video.paused && model.video.currentTime > Math.min(model.end - FRAME, model.mark + AFTER + 0.3)) model.seek(Math.max(0, model.mark - BEFORE));
+});
+model.video.addEventListener('ended', () => { if (mode === 'home' && model.aligned) preview(); });
+
+// ---- 選ぶ ----
+// お手本を読む。端末に残した1本があればそれを、なければ最初から入っている1本を
+async function loadModel() {
+  const rec = await keep.load().catch(() => null);
+  if (rec) { if (await setModel(rec.blob, rec, true)) return; keep.clear().catch(() => {}); }
+  const v = document.createElement('video'); const file = SAMPLE.files.find(([, type]) => v.canPlayType(type)) || SAMPLE.files[0];
+  try {
+    const res = await fetch(file[0]); if (!res.ok) throw new Error(res.status);
+    await setModel(await res.blob(), SAMPLE, false);
+  } catch (e) { if (mode === 'home') show('home'); } // 読めないときは、お手本を選ぶところから
+}
+async function setModel(blob, { mark, body }, isOwn) {
+  if (!await open(model, blob, mark)) return false;
+  model.body = body || null;
+  own = isOwn; model.rename(own ? OWN.short : SAMPLE.short); model.aligned = true;
+  return true;
+}
+async function open(p, blob, mark) {
+  stop(); $('busy').hidden = false;
+  try { return await p.load(blob, mark); } catch (e) {
+    p.ready = false; p.aligned = false; show('home');
+    $('homeMsg').textContent = e.message === 'short' ? 'もう少し長い動画をお選びください。' : 'この端末で開ける、別の動画をお選びください。';
+    return false;
+  } finally { $('busy').hidden = true; }
+}
+for (const p of panes) {
+  p.file.addEventListener('change', async () => {
+    const f = p.file.files[0]; p.file.value = '';
+    if (!f) return;
+    if (await open(p, f)) { if (p === model) { own = true; p.rename(OWN.short); } await search(p); return; }
+    if (p === model) { const msg = $('homeMsg').textContent; await loadModel(); show('home'); $('homeMsg').textContent = msg; }
+  });
+  p.chip.addEventListener('click', () => { stop(); p.seek(p.mark); show('align', p); });
+}
+function choose(p, camera = false) {
+  if (camera) p.file.setAttribute('capture', 'environment'); else p.file.removeAttribute('capture');
+  if (!warm) warm = new Finder(); // 撮っている・選んでいる間に、探す準備を済ませておく
+  p.file.click();
+}
+$('btnShoot').addEventListener('click', () => choose(self, true));
+$('btnPick').addEventListener('click', () => choose(model.aligned ? self : model));
+$('btnModel').addEventListener('click', () => choose(model));
+$('btnNext').addEventListener('click', () => show('home'));
+$('btnOther').addEventListener('click', () => choose(active));
+$('btnReset').addEventListener('click', async () => {
+  try { await keep.clear(); } catch (e) { return; } // 消せなかったら、そのまま
+  await loadModel(); show('home');
+});
+
+// ---- 素振りを探す ----
+let warm = null;                 // 準備だけ済ませた Finder
+let finder = null, swings = [], swingAt = 0, searching = false; // 見比べている動画の素振り。先の分は「次」を押したときに探す
+function closeSwings() { finder?.close(); finder = null; swings = []; swingAt = 0; searching = false; }
+// 動画の端に近すぎて見比べられない素振りは、とばす
+async function nextSwing(f, p) {
+  let hit; do hit = await f.next(p.end); while (hit && (hit.mark < EDGE || p.end - hit.mark < EDGE));
+  return hit;
+}
+async function search(p) {
+  closeSwings(); show('find', p);
+  const f = warm || new Finder(); warm = null; f.open(p.url);
+  let hit = null;
+  finder = f; // 戻る・自分で合わせるを押したら、閉じる
+  try { hit = await nextSwing(f, p); } catch (e) { /* 手で合わせる画面へ */ }
+  if (finder !== f || mode !== 'find') return;
+  finder = null; // finish() で画面が替わっても閉じないように、いったん預かる
+  if (!hit) { f.close(); show('align', p); return; }
+  setSwing(p, hit); p.aligned = true;
+  if (p === self) { swings = [hit]; } else { f.close(); keepModel(); }
+  finish();
+  if (p === self) { finder = f; drawSwing(); }
+}
+function setSwing(p, hit) { p.mark = hit.mark; p.body = hit.body; }
+$('btnHand').addEventListener('click', () => { closeSwings(); show('align', active); });
+function drawSwing() {
+  $('swingNo').textContent = searching ? '探しています' : `${swingAt + 1}本目`;
+  $('btnPrev').disabled = searching || swingAt === 0;
+  $('btnFwd').disabled = searching || (swingAt === swings.length - 1 && finder?.done);
+  $('swing').hidden = mode !== 'compare' || !finder || (finder.done && swings.length < 2);
+}
+function goSwing(i) { swingAt = i; setSwing(self, swings[i]); startCompare(); }
+$('btnPrev').addEventListener('click', () => goSwing(swingAt - 1));
+$('btnFwd').addEventListener('click', async () => {
+  if (swingAt < swings.length - 1) { goSwing(swingAt + 1); return; }
+  const f = finder; stop(); goTo(t); searching = true; drawSwing();
+  const hit = await nextSwing(f, self).catch(() => null);
+  if (finder !== f) return;
+  searching = false;
+  if (hit) { swings.push(hit); goSwing(swings.length - 1); } else { f.done = true; drawSwing(); play(lo); }
+});
+
+// ---- 手で合わせる ----
+$('btnSet').addEventListener('click', async () => {
+  const p = active;
+  if (p.pos < EDGE || p.end - p.pos < EDGE) { $('alignMsg').textContent = '動画の端から少し離れた瞬間に合わせてください。'; return; }
+  p.mark = p.pos; p.aligned = true;
+  if (p === self && swings[swingAt]) swings[swingAt].mark = p.mark;
+  finish();
+  if (p === model && own) keepModel();
+});
+async function keepModel() {
+  const { blob, mark, body } = model;
+  try { if (blob.size > KEEP_MAX) throw new Error('size'); await keep.save({ blob, mark, body }); }
+  catch (e) { keep.clear().catch(() => {}); } // 前のお手本が残って、次に開いたとき入れ替わって見えないように
+}
+function drawHead() {
+  if (mode !== 'align') return;
+  $('alignMsg').textContent = '竹刀を振り下ろした瞬間に合わせてください。';
+  const el = $('strip'); el.querySelector('i').style.left = `${active.pos / active.end * 100}%`;
+  el.setAttribute('aria-valuemin', 0); el.setAttribute('aria-valuemax', active.end.toFixed(2)); el.setAttribute('aria-valuenow', active.pos.toFixed(2));
+}
+for (const p of panes) p.onmove = drawHead;
+// 帯の小さな絵。見せている映像を動かさないように、別の video で順に読む。描けない端末では無地の帯のまま使える
+let stripKey = '', stripNo = 0;
+async function drawStrip(p) {
+  const cv = $('strip').querySelector('canvas'); const dpr = Math.min(2, devicePixelRatio);
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  const key = `${p.url} ${w}`; if (key === stripKey || !w) return;
+  stripKey = key; const no = ++stripNo;
+  cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  const once = (ev) => new Promise((ok, ng) => { v.addEventListener(ev, ok, { once: true }); setTimeout(() => ng(new Error(ev)), 5000); });
+  try {
+    const ready = once('loadeddata'); v.src = p.url; v.play().then(() => v.pause()).catch(() => {}); await ready;
+    const n = Math.max(4, Math.round(w / h)); const cw = w / n;
+    for (let i = 0; i < n && no === stripNo; i++) {
+      const done = once('seeked'); v.currentTime = Math.max(0.001, p.end * (i + 0.5) / n); await done;
+      if (no !== stripNo) break;
+      const k = Math.max(cw / v.videoWidth, h / v.videoHeight); const sw = cw / k, sh = h / k;
+      g.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, cw * i, 0, cw, h);
+    }
+  } catch (e) { /* 無地のまま */ } finally { v.removeAttribute('src'); v.load(); }
+}
+async function drawRef() {
+  $('ref').querySelector('figcaption').textContent = model.name;
+  const v = model.video, cv = $('ref').querySelector('canvas');
+  const a = v.videoWidth / v.videoHeight; const w = a < 1 ? 84 : 128, h = w / a;
+  cv.width = w * 2; cv.height = h * 2; cv.style.cssText = `width:${w}px;height:${h}px`;
+  model.seek(model.mark); await model.settled();
+  cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+}
+// なぞって位置を変える部品(帯・見比べる位置)
+function slider(el, set, step) {
+  const move = (e) => { const r = el.getBoundingClientRect(); set(clamp((e.clientX - r.left) / r.width, 0, 1)); };
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); move(e); });
+  el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) move(e); });
+  el.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); step(d); } });
+}
+const stepFrame = (d) => {
+  if (mode === 'align') active.seek(active.pos + d * FRAME);
+  else { stop(); goTo(t + d * FRAME); }
+};
+slider($('strip'), (f) => active.seek(f * active.end), stepFrame);
+slider($('seek'), (f) => { stop(); goTo(lo + f * (hi - lo)); }, stepFrame);
+for (const b of document.querySelectorAll('[data-step]')) {
+  const step = () => stepFrame(+b.dataset.step);
+  let timer = 0, held = false;
+  const end = () => { clearTimeout(timer); clearInterval(timer); };
+  b.addEventListener('pointerdown', () => { end(); held = false; timer = setTimeout(() => { held = true; timer = setInterval(step, 80); }, 400); }); // 押し続けると続けて送る
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, end);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('click', () => { if (!held) step(); held = false; });
+}
+
+// ---- 映像の上の指 ----
+// 1本指: なぞって送る(画面の幅で約1秒)。大きくしているときと、重ねているときは、映像を動かす。2本指: 大きくする。見比べる画面で軽く押すと、再生・一時停止
+// 重ねているとき: 指でお手本だけを動かして、自分に合わせる(大きさも)。お手本だけ・自分だけのときの拡大は、2本いっしょに効く
+const tf = (z) => `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+let moved = false;               // 指で動かした後は、自動では合わせ直さない
+// 体の位置が分かっている動画を、体が大きく映るように寄せる。重ねているときは、お手本の体を自分の体に合わせる
+function fitBodies() {
+  if (mode !== 'compare' || moved) return;
+  model.flip = model.body && self.body && model.body.dir !== self.body.dir ? -1 : 1; // 向きが逆なら、お手本を裏返す
+  // 枠の中心から見た体の位置
+  const at = (p) => {
+    const v = p.video, w = p.el.clientWidth, h = p.el.clientHeight, k = Math.min(w / v.videoWidth, h / v.videoHeight), b = p.body;
+    const y = (n) => (n - v.videoHeight / 2) * k;
+    return { w, h, x: (b.x - v.videoWidth / 2) * k * p.flip, neck: y(b.neck), hip: y(b.hip), feet: b.feet && y(b.feet), T: b.T * k, dir: b.dir * p.flip };
+  };
+  // 竹刀の先まで入る範囲(胴の長さを1として、前2.7・後ろ1.1・肩から上2.1・腰から下2)
+  const focus = (b) => {
+    const x0 = b.x - b.T * (b.dir > 0 ? 1.1 : 2.7), y0 = b.neck - b.T * 2.1, w = b.T * 3.8, h = b.hip + b.T * 2 - y0;
+    const s = clamp(Math.min(b.w / w, b.h / h), 1, ZOOM_MAX);
+    return { s, x: -(x0 + w / 2) * s, y: -(y0 + h / 2) * s };
+  };
+  if (!layer) { for (const p of panes) if (p.body) p.zoom = focus(at(p)); return; }
+  if (!model.body || !self.body) return;
+  const a = at(model), b = at(self); zoomAll = focus(b);
+  const whole = a.feet && b.feet; const s = whole ? (b.feet - b.neck) / (a.feet - a.neck) : b.T / a.T; // 全身が見えていれば背の高さで、なければ胴の長さで合わせる
+  model.fit = { s, x: b.x - a.x * s, y: whole ? b.feet - a.feet * s : b.hip - a.hip * s };
+}
+function applyZoom(p) {
+  const w = p.el.clientWidth, h = p.el.clientHeight;
+  const z = layer ? zoomAll : p.zoom;
+  const mx = w * (z.s - 1) / 2, my = h * (z.s - 1) / 2;
+  z.x = clamp(z.x, -mx, mx); z.y = clamp(z.y, -my, my);
+  const far = Math.max(1, p.fit.s); p.fit.x = clamp(p.fit.x, -w * far, w * far); p.fit.y = clamp(p.fit.y, -h * far, h * far);
+  p.video.style.transform = mode !== 'compare' ? '' : `${layer ? `${tf(zoomAll)} ${tf(p.fit)}` : tf(p.zoom)}${p.flip < 0 ? ' scaleX(-1)' : ''}`;
+}
+// 指の動き(ずれ dx, dy と、倍率 k)を、いま動かすものに効かせる。cx, cy: 映像の枠の中心から見た、指の位置
+function pinch(p, dx, dy, k, cx, cy) {
+  const fit = layer && look === 'mix'; moved = true; const z = fit ? model.fit : layer ? zoomAll : p.zoom;
+  if (fit) { const v = zoomAll; dx /= v.s; dy /= v.s; cx = (cx - v.x) / v.s; cy = (cy - v.y) / v.s; }
+  const s = clamp(z.s * k, fit ? 0.2 : 1, fit ? 6 : ZOOM_MAX); const r = s / z.s;
+  z.x += dx; z.y += dy;
+  z.x = cx - (cx - z.x) * r; z.y = cy - (cy - z.y) * r; z.s = s;
+  for (const q of panes) applyZoom(q);
+  $('tip').hidden = true;
+}
+for (const p of panes) {
+  const pts = new Map(); let from = null, dragged = false;
+  const center = (x, y) => { const r = p.el.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2]; };
+  p.el.addEventListener('pointerdown', (e) => {
+    if (mode === 'home' || mode === 'find' || e.target.closest('button')) return;
+    p.el.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { dragged = false; from = { x: e.clientX, at: mode === 'align' ? p.pos : t }; } else { dragged = true; from = null; }
+  });
+  p.el.addEventListener('pointermove', (e) => {
+    const old = pts.get(e.pointerId); if (!old) return;
+    if (pts.size === 2 && mode === 'compare') {
+      const o = [...pts].find(([id]) => id !== e.pointerId)[1];
+      const [ax, ay] = center((old.x + o.x) / 2, (old.y + o.y) / 2), [bx, by] = center((e.clientX + o.x) / 2, (e.clientY + o.y) / 2);
+      pinch(p, bx - ax, by - ay, Math.hypot(e.clientX - o.x, e.clientY - o.y) / Math.max(1, Math.hypot(old.x - o.x, old.y - o.y)), bx, by);
+    } else if (from) {
+      if (!dragged && Math.abs(e.clientX - from.x) < 6 && Math.abs(e.clientY - old.y) < 6) return;
+      dragged = true;
+      if (mode === 'compare' && (layer ? look === 'mix' || zoomAll.s > 1 : p.zoom.s > 1)) pinch(p, e.clientX - old.x, e.clientY - old.y, 1, 0, 0);
+      else {
+        const to = from.at + (e.clientX - from.x) / p.el.clientWidth;
+        if (mode === 'align') p.seek(to); else { stop(); goTo(to); }
+      }
+    }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  const up = (e) => { if (!pts.delete(e.pointerId)) return; if (e.type === 'pointerup' && !dragged && mode === 'compare') toggle(); from = null; };
+  p.el.addEventListener('pointerup', up); p.el.addEventListener('pointercancel', up);
+  p.el.addEventListener('wheel', (e) => { if (mode === 'compare') { e.preventDefault(); pinch(p, 0, 0, Math.exp(-e.deltaY / 400), ...center(e.clientX, e.clientY)); } }, { passive: false });
+}
+
+// ---- 見比べる ----
+const tipped = new Set();
+function showTip(text) {
+  if (tipped.has(text) || !PHONE) return; // 同じ案内は1回だけ
+  tipped.add(text); $('tip').textContent = text; $('tip').hidden = false; if (!layer) setTimeout(() => { if ($('tip').textContent === text) $('tip').hidden = true; }, 4000); // 重ねているときは、動かすまで出しておく
+}
+function startCompare() {
+  lo = Math.max(-BEFORE, ...panes.map((p) => -p.mark));
+  hi = Math.min(AFTER, ...panes.map((p) => p.end - p.mark));
+  moved = false; for (const p of panes) { p.zoom = { s: 1, x: 0, y: 0 }; p.fit = { s: 1, x: 0, y: 0 }; } zoomAll = { s: 1, x: 0, y: 0 };
+  show('compare'); drawSwing();
+  $('seek').querySelector('i').style.left = `${-lo / (hi - lo) * 100}%`;
+  if (!model.body || !self.body) showTip(layer ? '指で動かして、自分に重ねられます' : '2本の指で大きくできます');
+  play(lo);
+}
+$('look').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  look = b.dataset.look; $('stage').dataset.look = look; drawControls();
+  $('tip').hidden = true;
+});
+// 見ているほうを合わせ直す。重ねているときは、自分
+$('btnAgain').addEventListener('click', () => { const p = look === 'model' ? model : self; stop(); p.seek(p.mark); show('align', p); });
+$('btnPlay').addEventListener('click', toggle);
+$('speeds').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  rate = +b.dataset.rate; drawControls();
+  if (playing) for (const p of panes) p.video.playbackRate = rate;
+});
+function drawControls() {
+  $('btnPlay').innerHTML = playing ? PAUSE : PLAY;
+  $('btnPlay').setAttribute('aria-label', playing ? '一時停止' : '再生');
+  for (const b of $('look').children) b.setAttribute('aria-pressed', String(b.dataset.look === look));
+  for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(+b.dataset.rate === rate));
+}
+function drawSeek() {
+  const el = $('seek'); el.querySelector('b').style.left = `${(t - lo) / (hi - lo) * 100}%`;
+  el.setAttribute('aria-valuemin', lo.toFixed(2)); el.setAttribute('aria-valuemax', hi.toFixed(2)); el.setAttribute('aria-valuenow', t.toFixed(2));
+}
+function goTo(x) { t = clamp(x, lo, hi); drawSeek(); for (const p of panes) p.seek(p.mark + t); }
+function stop() {
+  playNo++;
+  if (playing) for (const p of panes) p.video.pause();
+  playing = false; drawControls();
+}
+function toggle() { if (playing) { stop(); goTo(t); } else play(t >= hi - FRAME ? lo : t); }
+
+async function play(from) {
+  stop();
+  const no = playNo; playing = true; drawControls();
+  goTo(from);
+  await Promise.all(panes.map((p) => p.settled())); // 2本とも位置が決まってから、いっしょに始める
+  if (no !== playNo) return;
+  for (const p of panes) p.video.playbackRate = rate;
+  try { await Promise.all(panes.map((p) => p.video.play())); } catch (e) { if (no === playNo) stop(); return; }
+  if (no === playNo) requestAnimationFrame(() => tick(no));
+}
+// お手本に自分を合わせ続ける。ずれが小さいうちは速さで寄せ、大きいときだけ位置を直す
+function tick(no) {
+  if (no !== playNo) return;
+  const a = model.video, b = self.video;
+  t = clamp(a.currentTime - model.mark, lo, hi); drawSeek();
+  if (t >= hi - 0.005 || a.ended || b.ended) {
+    for (const p of panes) p.video.pause();
+    goTo(hi);
+    setTimeout(() => { if (no === playNo) play(lo); }, LOOP_HOLD);
+    return;
+  }
+  const gap = (b.currentTime - self.mark) - (a.currentTime - model.mark);
+  if (Math.abs(gap) > 0.3) { if (!b.seeking) b.currentTime = self.mark + t; }
+  else if (Math.abs(gap) > 0.02) b.playbackRate = rate * (gap > 0 ? 0.8 : 1.25);
+  else if (Math.abs(gap) < 0.008 && b.playbackRate !== rate) b.playbackRate = rate;
+  requestAnimationFrame(() => tick(no));
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+
+// ---- 始まり ----
+show('home');
+loadModel().then(() => { if (mode === 'home') show('home'); });
+</script>
+</body>
+</html>

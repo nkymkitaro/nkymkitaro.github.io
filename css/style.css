@@ -2046,7 +2046,7 @@ body.mode-monitor #btnRewind::before {
 
 /* =========================================================
    ホーム画面への追加の案内(2026-10-28。依頼: 2026-10-28-to-coder-home-screen-nudge.md)
-   最初のVARのあとに1回だけ。画面の下(縦向きは「カメラを追加」の上、横向きは映像の左下)に置く小さなカード。新しい色は足さない
+   VAR・ディレイ・録画を終えたあとに出す。画面の下(縦向きは「カメラを追加」の上、横向きは映像の左下)に置く小さなカード。新しい色は足さない
    ========================================================= */
 .home-nudge {
   position: fixed;
@@ -2073,7 +2073,7 @@ body.mode-monitor #btnRewind::before {
 .home-nudge-pointer { position: absolute; top: -38px; width: 28px; height: 32px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.8)); animation: nudge-up 1.2s ease-in-out infinite; }
 @keyframes nudge-up { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .home-nudge-pointer { animation: none; } }
-.home-nudge-text { margin: 0; flex: 1; font-size: 0.95rem; font-weight: 800; line-height: 1.5; text-wrap: balance; }
+.home-nudge-text { margin: 0; flex: 1; font-size: 0.95rem; font-weight: 800; line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
 .home-nudge-close {
   flex: 0 0 auto; width: 48px; height: 48px; margin: 0; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; background: transparent; border-color: transparent;
@@ -2087,6 +2087,7 @@ body.mode-monitor #btnRewind::before {
 .home-nudge-steps svg { width: 36px; height: 36px; }
 .home-nudge-steps .nudge-arrow { width: 22px; height: 22px; color: var(--text-dim); }
 .home-nudge-hint { margin: 4px 8px 0 0; text-align: center; font-size: 0.8rem; font-weight: 800; color: var(--text-soft); }
+.home-nudge-hint small { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 700; word-break: auto-phrase; }
 
 
 /* =========================================================
@@ -2269,3 +2270,12 @@ body.mode-monitor #monitorArea:not(.replaying) .cam-selector button.has-thumb { 
     background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 13px; font-weight: 800; line-height: 18px;
   }
 }
+
+/* カメラを自動で再開できなかったときのボタン(js/camera-resume.js。2026-12-23)。映像の真ん中 */
+.cam-resume { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 8; width: auto; min-height: 56px; margin: 0; padding: 0 22px; border: 0; border-radius: 14px; background: #fff; color: #0c1636; font: inherit; font-size: 1rem; font-weight: 900; white-space: nowrap; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+.cam-resume[hidden] { display: none; }
+
+/* テレビに映す(試験中。js/tv-cast.js) */
+.tv-cast-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tv-cast-row .link-btn { margin: 0; }
+.tv-code { width: 6.5em; padding: 11px 12px; font-size: 1.1rem; font-weight: 800; letter-spacing: 0.15em; color: var(--text); background: var(--glass); border: 1px solid var(--hairline); border-radius: var(--radius-md); }

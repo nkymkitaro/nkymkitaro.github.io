@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>コア数のくらべ(試作)</title>
+<!-- 2026-12-24 試作: 計算を複数のコア(スレッド)で分けると速くなるかを測る。GitHub Pages は必要な設定(COOP/COEP)を送れないので、
+     このフォルダだけ coi-serviceworker(MIT)で設定を足す。ほかのページには効かない(登録の範囲は /lab/mt/ だけ) -->
+<script>window.coi = { coepCredentialless: () => false }; // 読むものは全部このサイトの中なので、どのブラウザでも同じ require-corp にする(Safari は credentialless に対応していないことがある)</script>
+<script src="./coi-serviceworker.min.js"></script>
+<style>
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", sans-serif; background: #fff; color: #111; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.15rem; color: #12264f; margin: 4px 0 12px; }
+  .st { padding: 10px 12px; border-radius: 10px; background: #f2f4f8; margin-bottom: 12px; font-size: .95rem; }
+  .ok { color: #12264f; font-weight: 700; } .ng { color: #c62828; font-weight: 700; }
+  button { min-height: 48px; padding: 0 18px; border-radius: 10px; border: 0; background: #12264f; color: #fff; font-size: 1rem; font-weight: 700; margin: 0 8px 8px 0; }
+  button.sub { background: #fff; color: #12264f; border: 1px solid #12264f; }
+  button:disabled { opacity: .4; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: .95rem; }
+  th, td { border-bottom: 1px solid #dde2ea; padding: 8px 4px; text-align: right; } th:first-child, td:first-child { text-align: left; }
+  pre { white-space: pre-wrap; font-size: .8rem; background: #f7f7f7; padding: 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>コア数のくらべ(試作)</h1>
+  <div class="st" id="st">しらべています…</div>
+  <button id="go">はかる(1〜2分)</button><button id="copy" class="sub" disabled>数字をコピー</button>
+  <table id="tb"><thead><tr><th>モデル</th><th>コア1</th><th>コア2</th><th>コア4</th></tr></thead><tbody></tbody></table>
+  <pre id="log"></pre>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const NAMES = { multi: '骨格(本番)', single: '骨格(1人用)', sword: '竹刀', p4: '骨格(小さい p4)' }, MODELS = Object.keys(NAMES), TH = [1, 2, 4];
+const iso = self.crossOriginIsolated === true, cores = navigator.hardwareConcurrency || '?';
+$('st').innerHTML = (iso ? '<span class="ok">複数のコアを使えます</span>' : '<span class="ng">複数のコアを使えません(1つだけで測ります)</span>') + ` ・ 端末のコア ${cores}個`;
+const res = {}; let text = '';
+const tb = $('tb').tBodies[0];
+for (const k of MODELS) { const tr = tb.insertRow(); tr.insertCell().textContent = NAMES[k]; for (const t of TH) { const c = tr.insertCell(); c.id = `c_${k}_${t}`; c.textContent = '—'; } }
+const run = (t) => new Promise((ok) => {
+  const w = new Worker(`./mt-worker.js?v=20261224a&t=${t}`);
+  w.onmessage = (e) => {
+    const d = e.data;
+    if (d.part) { const r = d.r; $(`c_${d.part}_${t}`).textContent = r.err ? 'エラー' : `${r.ms.toFixed(1)}ms`; if (r.err) $('log').textContent += `${NAMES[d.part]} コア${t}: ${r.err}\n`; }
+    if (d.done) { w.terminate(); ok(d.out); }
+  };
+  w.onerror = (e) => { $('log').textContent += `コア${t}: ${e.message}\n`; w.terminate(); ok({}); };
+  w.postMessage({ models: MODELS, n: 15 });
+});
+$('go').onclick = async () => {
+  $('go').disabled = true; $('copy').disabled = true;
+  for (const t of TH) { if (t > 1 && !iso) break; res[t] = await run(t); }
+  const ua = navigator.userAgent;
+  text = `コア数のくらべ 20261224a\n複数のコア: ${iso ? '使える' : '使えない'} ・ 端末のコア ${cores}個\n` +
+    MODELS.map((k) => `${NAMES[k]}: ` + TH.filter((t) => res[t]).map((t) => { const r = res[t][k]; return `コア${t} ${r && !r.err ? r.ms.toFixed(1) + 'ms' : 'エラー'}`; }).join(' / ')).join('\n') + `\n${ua}`;
+  $('log').textContent += text + '\n';
+  $('go').disabled = false; $('copy').disabled = false;
+};
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copy').textContent = 'コピーしました'; } catch (e) { $('copy').textContent = 'コピーできません(下の文を長押し)'; } };
+</script>
+</body>
+</html>
