@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja" data-lab data-mw-log>
 <head>
-  <!-- 試作: 撮影画面に「素振ログ」を足した版。中身は index.html の写し(2026-12-23 に写し直し)で、違いは この data-lab data-mw-log・base・題名と、⚙の「素振りを測る」がないこと・使い方の「素振ログ」の行 だけ。計測は送らない(data-lab) -->
+  <!-- 試作: 撮影画面に「素振ログ」を足した版。中身は index.html の写し(2026-12-25 に写し直し)で、違いは この data-lab data-mw-log・base・題名と、⚙の「素振りを測る」がないこと・使い方の「素振ログ」の行・ホーム画面に置いたときに開く先(manifest) だけ。計測は送らない(data-lab) -->
   <base href="../">
   <meta name="robots" content="noindex">
   <meta charset="UTF-8">
@@ -51,11 +51,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="MITORI">
+  <meta name="apple-mobile-web-app-title" content="MITORI 試作">
   <meta name="theme-color" content="#000000">
 
   <!-- Web App Manifest(ホーム画面に追加したとき、アドレスバーなしで開くため) -->
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="lab/mitori-suburog.webmanifest">
 
   <!-- アプリアイコン (iOS用) -->
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -474,7 +474,7 @@
 
     <div class="install-section">
       <h4>ホーム画面に追加</h4>
-      <p>iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。</p>
+      <p>iPhoneは共有から、Androidは︙から「ホーム画面に追加」を選んでください。iPhoneの共有は、アドレス欄の横のメニューの中にもあります。</p>
       <button class="link-btn install-btn" type="button">ホーム画面に追加</button>
     </div>
 
