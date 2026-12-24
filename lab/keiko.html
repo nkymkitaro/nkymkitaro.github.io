@@ -70,6 +70,7 @@ footer p{margin:0}
 .tile:only-child{grid-column:1/-1}.sm{font-size:.85rem}
 .st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}.st .nm.on{background:var(--ink);color:#fff}
 .st .del{grid-column:1/-1;background:none;min-height:44px;font-weight:500;font-size:.85rem;text-align:left;text-decoration:underline;color:var(--soft)}
+.hd{margin:16px 0 2px;font-size:.9rem;font-weight:900;color:var(--soft)}
 .nw{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px;margin-top:14px}.nw button{background:var(--tint);border-radius:8px;font-weight:900}
 .see{margin:16px 0}.see b{font-weight:900}.see p{margin:4px 0 0}
 .mm{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}.mm span{flex:1}.mm b{display:block;font-weight:900}.mm small{font-size:.85rem;color:var(--soft)}.mm .tx{margin:0;flex:none}
@@ -138,8 +139,9 @@ import * as K from './js/kensoku-log.js?v=20261218a';
 const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal'; // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
 // 候補。[最初に見せるもの, 「もっと細かく」で出すもの]
 const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],
-  kd:[['切り返し','面','小手','胴','小手面','掛かり稽古'],['突き','小手胴','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴','打ち込み']],
-  w:[['面','小手','胴','突き'],['小手面','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴']]};
+  kd:[['切り返し','打ち込み','掛かり稽古','面','小手','胴','突き','小手面'],['小手胴','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴']],
+  w:[['面','小手','胴','突き','小手面'],['小手胴','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴']]};
+const HEAD={'面':'技'}; // 基本稽古の中身の見出し(この名前の前に出す)
 // 記録の1件(LIST): [{id,at,d,ki,ji,su,memo,w:{技:数。0は数なし},[自分の稽古のk]:数,sk:{素振りの種類:本数。''は種類なし},kd:{基本稽古の中身:数。0は数なし},l:{打たれた技:数},od:{自分の稽古のk:{中身:数}}}]
 // ふりかえり。memo(次に気をつけること)は、次に開いたとき一番上に出す
 const FB=[['good','よかったこと','例：面のあと、まっすぐ抜けられた'],['memo','次に気をつけること','例：打ったあと、左足を引きつける'],['said','先生や相手に言われたこと','例：手元が上がると言われた']];
@@ -177,7 +179,7 @@ function push(){ // 残せたら true
 const own=()=>S.own.filter(o=>!o.off||(D&&D[o.k])).map(o=>[o.k,o.n,o.u]);
 const items=()=>[...ITEMS,...own()];
 const mins=e=>e.ki+e.ji+S.own.reduce((a,o)=>a+(o.u==='分'&&e[o.k]||0),0);
-const pool=g=>g==='l'?'w':g[0]==='o'?'kd':g; // 候補と、足した名前をどこから出すか
+const pool=g=>g==='l'||g[0]==='o'?'w':g; // 候補と、足した名前をどこから出すか
 const box=(g,e)=>g[0]==='o'?(e.od[g]=e.od[g]||{}):e[g];
 const names=(g,e)=>[...new Set([...BASE[pool(g)][0],...BASE[pool(g)][1],...S.names[pool(g)],...Object.keys(box(g,e)).filter(x=>x)])];
 const parts=(g,e)=>{const o=box(g,e);return names(g,e).filter(x=>x in o).map(x=>o[x]?`${x} ${o[x]}本`:x)}; // 中身の一覧(「面 20本」「切り返し」)
@@ -212,7 +214,7 @@ const MAX=u=>u==='分'?300:5000;
 const btns=(key,name,a,b)=>`<button data-add="${esc(key)}" data-n="${-a}" aria-label="${esc(name)}を${a}へらす">−${a}</button><input id="n-${esc(key)}" data-in="${esc(key)}" inputmode="numeric" maxlength="4" placeholder="0" value="${get(key)||''}" aria-label="${esc(name)}の本数"><button data-add="${esc(key)}" data-n="${a}" aria-label="${esc(name)}を${a}ふやす">＋${a}</button><button data-add="${esc(key)}" data-n="${b}" aria-label="${esc(name)}を${b}ふやす">＋${b}</button>`;
 // 名前と本数の一覧(素振りの種類 sk・基本稽古の中身 kd・打った技 w)。sk は本数だけ、ほかは名前を押すと「やった」だけでも残せる
 function lines(g){const rest=BASE[pool(g)][1],my=S.names[pool(g)],o=box(g,D),see=x=>more||!rest.includes(x)||x in o;
-  const line=x=>`<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm" data-tog="${esc(x)}">${esc(x)}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
+  const line=x=>`${g==='kd'&&HEAD[x]?`<h3 class="hd">${HEAD[x]}</h3>`:''}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm" data-tog="${esc(x)}">${esc(x)}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
   return `${names(g,D).filter(see).map(line).join('')}${!more&&rest.length?'<button class="tx" data-more>もっと細かく</button>':''}${(more||!rest.length)&&my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'例：かつぎ面'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
 const row=(key,name,sub,v,u)=>`<button class="row ${hit===key?'hit':''}" data-p="${key}"><span><b>${esc(name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:sub?'<em class="no">›</em>':'<em class="no" aria-label="まだ入れていません">＋</em>'}</button>`;
 const kinds=()=>[...parts('sk',D),...(D.sk['']?[`種類なし ${D.sk['']}本`]:[])];
