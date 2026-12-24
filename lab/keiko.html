@@ -68,9 +68,10 @@ footer p{margin:0}
 .tile{min-height:62px;background:var(--tint);border-radius:10px;padding:8px 12px;text-align:left}
 .tile b{display:block;font-weight:900;overflow-wrap:anywhere;line-height:1.35}.tile small{display:block;font-size:.82rem;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile:only-child{grid-column:1/-1}.sm{font-size:.85rem}
-.st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}.st .nm.on{background:var(--ink);color:#fff}
+.st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}.st .nm.lg{font-size:.82rem}.st .nm.on{background:var(--ink);color:#fff}
 .st .del{grid-column:1/-1;background:none;min-height:44px;font-weight:500;font-size:.85rem;text-align:left;text-decoration:underline;color:var(--soft)}
 .hd{margin:16px 0 2px;font-size:.9rem;font-weight:900;color:var(--soft)}
+.no2{display:block;width:100%;min-height:52px;margin-top:10px;background:var(--tint);border-radius:12px;font-weight:900}
 .nw{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px;margin-top:14px}.nw button{background:var(--tint);border-radius:8px;font-weight:900}
 .see{margin:16px 0}.see b{font-weight:900}.see p{margin:4px 0 0}
 .mm{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}.mm span{flex:1}.mm b{display:block;font-weight:900}.mm small{font-size:.85rem;color:var(--soft)}.mm .tx{margin:0;flex:none}
@@ -136,12 +137,16 @@ footer p{margin:0}
 
 <script type="module">
 import * as K from './js/kensoku-log.js?v=20261218a';
-const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal'; // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
+const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal', NOASK='mitori.keiko.noask'; // NOASK: 「今回はしない」と答えた中身(同じ中身では、もう聞かない)
+ // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
 // 候補。[最初に見せるもの, 「もっと細かく」で出すもの]
-const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],
-  kd:[['切り返し','打ち込み','掛かり稽古','面','小手','胴','突き','小手面'],['小手胴','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴']],
-  w:[['面','小手','胴','突き','小手面'],['小手胴','出ばな面','出ばな小手','返し胴','抜き胴','すり上げ面','引き面','引き小手','引き胴']]};
-const HEAD={'面':'技'}; // 基本稽古の中身の見出し(この名前の前に出す)
+const WAZA=['面','小手','胴','逆胴','突き','小手面'];
+// 「もっと細かく」で出す技。[見出し, 技]
+const FINE=[['連続技・仕掛け技',['小手胴','面面','払い面','払い小手','かつぎ面','巻き技','フェイント技']],['出ばな技',['出ばな面','出ばな小手']],
+  ['応じ技',['返し胴','返し逆胴','面返し面','小手返し面','小手返し小手','抜き胴','小手抜き面','すり上げ面','小手すり上げ面','切り落とし']],['引き技',['引き面','引き小手','引き胴']],['上段',['上段技','片手面','片手小手']]];
+const REST=FINE.flatMap(x=>x[1]);
+const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],kd:[['切り返し','打ち込み','掛かり稽古',...WAZA],REST],w:[WAZA,REST]};
+const HEAD=Object.fromEntries(FINE.map(x=>[x[1][0],x[0]])); // 見出しは、この名前の前に出す
 // 記録の1件(LIST): [{id,at,d,ki,ji,su,memo,w:{技:数。0は数なし},[自分の稽古のk]:数,sk:{素振りの種類:本数。''は種類なし},kd:{基本稽古の中身:数。0は数なし},l:{打たれた技:数},od:{自分の稽古のk:{中身:数}}}]
 // ふりかえり。memo(次に気をつけること)は、次に開いたとき一番上に出す
 const FB=[['good','よかったこと','例：面のあと、まっすぐ抜けられた'],['memo','次に気をつけること','例：打ったあと、左足を引きつける'],['said','先生や相手に言われたこと','例：手元が上がると言われた']];
@@ -214,8 +219,8 @@ const MAX=u=>u==='分'?300:5000;
 const btns=(key,name,a,b)=>`<button data-add="${esc(key)}" data-n="${-a}" aria-label="${esc(name)}を${a}へらす">−${a}</button><input id="n-${esc(key)}" data-in="${esc(key)}" inputmode="numeric" maxlength="4" placeholder="0" value="${get(key)||''}" aria-label="${esc(name)}の本数"><button data-add="${esc(key)}" data-n="${a}" aria-label="${esc(name)}を${a}ふやす">＋${a}</button><button data-add="${esc(key)}" data-n="${b}" aria-label="${esc(name)}を${b}ふやす">＋${b}</button>`;
 // 名前と本数の一覧(素振りの種類 sk・基本稽古の中身 kd・打った技 w)。sk は本数だけ、ほかは名前を押すと「やった」だけでも残せる
 function lines(g){const rest=BASE[pool(g)][1],my=S.names[pool(g)],o=box(g,D),see=x=>more||!rest.includes(x)||x in o;
-  const line=x=>`${g==='kd'&&HEAD[x]?`<h3 class="hd">${HEAD[x]}</h3>`:''}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm" data-tog="${esc(x)}">${esc(x)}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
-  return `${names(g,D).filter(see).map(line).join('')}${!more&&rest.length?'<button class="tx" data-more>もっと細かく</button>':''}${(more||!rest.length)&&my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'例：かつぎ面'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
+  const line=x=>`${(h=>h?`<h3 class="hd">${h}</h3>`:'')(x==='面'&&g==='kd'?'技':more?(x===my[0]&&rest.length?'自分で足した技':HEAD[x]):'')}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm${x.length>5?' lg':''}" data-tog="${esc(x)}">${esc(x)}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
+  return `${names(g,D).filter(see).map(line).join('')}${!more&&rest.length?'<button class="tx" data-more>もっと細かく</button>':''}${(more||!rest.length)&&my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'例：三段打ち'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
 const row=(key,name,sub,v,u)=>`<button class="row ${hit===key?'hit':''}" data-p="${key}"><span><b>${esc(name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:sub?'<em class="no">›</em>':'<em class="no" aria-label="まだ入れていません">＋</em>'}</button>`;
 const kinds=()=>[...parts('sk',D),...(D.sk['']?[`種類なし ${D.sk['']}本`]:[])];
 const filled=()=>items().some(i=>D[i[0]])||!!D.chk||FB.some(x=>D[x[0]].trim())||[D.w,D.l,D.kd,...Object.values(D.od)].some(o=>Object.keys(o).length>0);
@@ -240,6 +245,7 @@ const VIEW={
   goal(){return ['稽古の目標',`<textarea class="line" id="gt" rows="2" maxlength="60" aria-label="稽古の目標" placeholder="例：小手面を自分から打つ">${esc(S.goal)}</textarea><p class="fl">迷ったら、伸ばしたいことを選んでください</p><div class="pk" id="ga">${Object.keys(GOALS).map(x=>`<button data-aid="${x}">${x}</button>`).join('')}</div><div id="gx"></div>`]},
   make(){const pick=(k,a,u='')=>`<div class="c">${a.map(v=>`<button data-plan="${k}" data-to="${v}">${v}${u}</button>`).join('')}</div>`;
     return ['メニューを作る',`<p class="fl">どこで</p>${pick('where',['道場で','ひとりで'])}<p class="fl">時間</p>${pick('time',[15,30,60,90],'分')}<p class="fl">伸ばしたいこと</p>${pick('aim',['技','足さばき','体力','試合'])}<p class="k">たたき台が出ます。数や中身は、自由に変えられます。</p>`,'たたき台を見る']},
+  ask(){return ['記録しました',`<p class="fl">この内容を、いつものメニューにしますか</p><p class="k">次からは、1回押すだけで全部入ります。</p><div class="see">${detail({...D,w:{},l:{}})}</div><label class="fl" for="mn">メニューの名前</label><input class="line" id="mn" maxlength="12" value="${esc(askName(D))}" autocomplete="off"><p class="k" id="om" role="status"></p><button class="no2" data-no>今回はしない</button>`,'いつものメニューに登録']},
   save(){return ['いつものメニューに登録',`<input class="line" id="mn" maxlength="12" aria-label="メニューの名前" placeholder="例：火曜の道場、朝の素振り" autocomplete="off"><div class="see">${detail(D)}</div><p class="k" id="om" role="status"></p>`,'登録する']},
   menus(){return ['いつものメニュー',(S.menus.map(m=>`<div class="mm"><span><b>${esc(m.n)}</b><small>${esc(say(m.e))}</small></span><button class="tx" data-mdel="${esc(m.id)}">外す</button></div>`).join('')||'<p class="k">入力したあとに「いつものメニューに登録」を押すと、ここに並びます。</p>')+(S.menus.length<MENU_MAX?'<button class="row add" data-p="make"><span><b>＋ メニューを作る</b></span></button>':'')]},
   add(){return ['自分の稽古を追加',`<input class="line" id="on" maxlength="12" aria-label="稽古の名前" placeholder="例：足さばき、打ち込み台、形" autocomplete="off"><div class="pk" style="margin-top:10px">${[['打ち込み台','回'],['足さばき','分'],['形','回'],['試合','回'],['筋トレ','分'],['ランニング','分']].filter(x=>!S.own.some(o=>!o.off&&o.n===x[0])).map(x=>`<button data-ex="${x[0]}" data-eu="${x[1]}">${x[0]}</button>`).join('')}</div><p class="k">何で数えますか</p><div class="c"><button data-u="分">時間（分）</button><button data-u="回">回数（回）</button></div><p class="k" id="om" role="status"></p>`,'追加する']},
@@ -257,10 +263,10 @@ function list(){const l=newest(main),a=D.draft?0:meas(D.d),n=S.own.filter(o=>!o.
   return `${note?`<p class="k" role="status">${esc(note)}</p>`:''}${!D.id&&!f&&!D.draft&&tiles.length?`<div class="tiles">${tiles.join('')}</div>`:''}${!D.id&&!f&&!D.draft?`<button class="tx sm" data-p="${S.menus.length?'menus':'make'}">${S.menus.length?'いつものメニューを作る・整理':'いつものメニューを作る'}</button>`:''}
   ${row('ki','基本稽古',parts('kd',D).join('・'),D.ki,'分')}${row('ji','地稽古',[...(parts('w',D).length?['決まった技 '+parts('w',D).join('・')]:[]),...(parts('l',D).length?['打たれた技 '+parts('l',D).join('・')]:[])].join(' ／ '),D.ji,'分')}${row('su','素振り',[a&&`素振ログ ${a}本`,...(a||kinds().some(x=>!x.startsWith('種類なし '))?kinds():[])].filter(Boolean).join('・'),D.su+a,'本')}${own().map(([k,n,u])=>row(k,n,parts(k,D).join('・'),D[k],u)).join('')}
   ${D.draft?'':`<button class="row ${hit==='fb'?'hit':''}" data-p="fb"><span><b>ふりかえり</b><small>${FB.some(x=>D[x[0]].trim())?FB.filter(x=>D[x[0]].trim()).map(x=>esc(D[x[0]])).join('<br>'):'よかったこと、次に気をつけること'}</small></span><em class="no">›</em></button>`}
-  ${n<OWN_MAX?`<button class="row add" data-p="add"><span><b>＋ 自分の稽古を追加</b></span></button>`:''}${f&&!D.draft?`<button class="row add" data-p="save"><span><b>＋ いつものメニューに登録</b></span></button>`:''}`}
+  ${n<OWN_MAX?`<button class="row add" data-p="add"><span><b>＋ 自分の稽古を追加</b></span></button>`:''}${f&&D.id?`<button class="row add" data-p="save"><span><b>＋ いつものメニューに登録</b></span></button>`:''}`}
 function sheet(){
   const o=!!(D||P); $('sh').hidden=$('ov').hidden=!o; document.body.classList.toggle('lock',o); if(!o)return;
-  const dr=!!D&&!!D.draft; $('bk').hidden=!D||!P&&!dr; $('dl').hidden=!!P||dr; $('x').hidden=!!(P&&D)||dr;
+  const dr=!!D&&!!D.draft; $('bk').hidden=!D||P==='ask'||!P&&!dr; $('dl').hidden=!!P||dr; $('x').hidden=!!(P&&D)||dr;
   if(P){const [t,h,b]=(VIEW[P]||(P.endsWith(':')?sub:one))();$('st').textContent=t;$('p').innerHTML=h;$('ok').textContent=b||'決定'}
   else{$('st').textContent=dr?'メニューのたたき台':`${D.d===back(0)?'今日 ':D.d===back(1)?'昨日 ':''}${md(D.d)}`;$('di').max=back(0);$('di').value=D.d;$('p').innerHTML=list();hit=note=''}
   live();
@@ -288,13 +294,13 @@ const open=(d,e)=>{P=null;hit='';D=e?JSON.parse(JSON.stringify(e)):blank(d);show
 const shut=()=>{D=P=null;sheet();draw();if(opener&&opener.isConnected)opener.focus()};
 const close=()=>{shut();if(history.state&&history.state.keiko){skip=true;history.back()}};
 // 端末の「戻る」: 稽古の画面からは一覧へ、一覧からは閉じる
-addEventListener('popstate',()=>{if(skip){skip=false;return}if(D&&(P||D.draft)){try{history.pushState({keiko:1},'')}catch(e){}prev()}else if(D||P)shut()});
+addEventListener('popstate',()=>{if(skip){skip=false;return}if(P==='ask'){const e=D;shut();recorded(e)}else if(D&&(P||D.draft)){try{history.pushState({keiko:1},'')}catch(e){}prev()}else if(D||P)shut()});
 const toast=(s,un=true)=>{$('undo').hidden=!un;$('tt').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,7000)};
 const keep=()=>{before=JSON.stringify([S.list,hand])};
 
-$('go').onclick=()=>open(back(0)); $('x').onclick=$('ov').onclick=close;
+$('go').onclick=()=>open(back(0)); $('x').onclick=$('ov').onclick=()=>{const e=P==='ask'?D:null;close();if(e)recorded(e)};
 const blank=d=>({d,ki:0,ji:0,su:0,memo:'',good:'',said:'',w:{},l:{},sk:{},kd:{},od:{}});
-const prev=()=>{if(!P&&D.draft){D=blank(D.d);go('make')}else go(up())}; // 画面の「‹」と端末の「戻る」
+const prev=()=>{if(P==='ask')noAsk();else if(!P&&D.draft){D=blank(D.d);go('make')}else go(up())}; // 画面の「‹」と端末の「戻る」
 $('bk').onclick=prev;
 addEventListener('keydown',e=>{if(!D&&!P)return;if(e.key==='Escape')D&&(P||D.draft)?$('bk').click():close();
   if(e.key==='Tab'){const f=[...$('sh').querySelectorAll('button,input,textarea')].filter(q=>q.offsetParent),a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}});
@@ -327,6 +333,7 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
   else if(q.plan){plan[q.plan]=q.plan==='time'?+q.to:q.to;live()}
   else if(q.hint){$('f-memo').value=D.memo=D.memo===q.hint?'':q.hint;live()}
   else if(q.ex){$('on').value=q.ex;unit=q.eu;live()}
+  else if('no' in q)noAsk()
   else if('new' in q)addName()
   else if(q.add){$('n-'+q.add).value=set(q.add,get(q.add)+ +q.n)||'';live()}
   else if(q.v){$('n-'+P).value=set(P,+q.v);live()}
@@ -337,16 +344,24 @@ $('p').addEventListener('focusin',e=>{if(e.target.dataset.in)e.target.select();}
 $('p').addEventListener('focusout',e=>{const k=e.target.dataset.in;if(k&&e.target.isConnected&&(D||P))e.target.value=get(k)||''});
 $('p').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target.id==='nn')addName();else if(P)$('ok').click();else e.target.blur()}};
 // 前の記録・メニューの中身を入れる。素振ログで数えた日は、素振りを重ねない
-function fill(e){D.ki=+e.ki||0;D.ji=+e.ji||0;D.kd={...e.kd};D.w={...e.w};D.l={...e.l};D.od=JSON.parse(JSON.stringify(e.od||{}));S.own.forEach(o=>{if(o.off)delete D.od[o.k]});D.sk=meas(D.d)?{}:{...e.sk};D.su=total(D.sk);S.own.forEach(o=>{D[o.k]=o.off?0:+e[o.k]||0})}
+function fill(e){D.ki=+e.ki||0;D.ji=+e.ji||0;D.kd={...e.kd};D.od=JSON.parse(JSON.stringify(e.od||{}));S.own.forEach(o=>{if(o.off)delete D.od[o.k]});D.sk=meas(D.d)?{}:{...e.sk};D.su=total(D.sk);S.own.forEach(o=>{D[o.k]=o.off?0:+e[o.k]||0})}
 function addName(){const n=$('nn').value.trim();if(!n)return $('nn').focus();
   const g=P==='su'?'sk':grp();if(!names(g,D).includes(n)){S.names[pool(g)].push(n);if(!push())return}
   if(g!=='sk'&&!(n in box(g,D)))box(g,D)[n]=0;sheet();$('n-'+g+':'+n).focus()}
+// 記録したあと、新しい中身なら「いつものメニューにしますか」と聞く
+const nz=o=>Object.entries(o||{}).filter(x=>x[0]).sort().map(x=>x.join(':')).join();
+const sig=e=>[...ITEMS.map(i=>e[i[0]]||0),...S.own.map(o=>`${o.k}:${e[o.k]||0}:${nz((e.od||{})[o.k])}`),nz(e.kd),nz(e.sk)].join('|');
+const worth=e=>items().some(i=>e[i[0]])&&S.menus.length<MENU_MAX&&!S.menus.some(m=>sig(m.e)===sig(e))&&!read(NOASK,[]).includes(sig(e));
+const askName=e=>{const b=`${'日月火水木金土'[at(e.d).getDay()]}曜の${e.ki||e.ji?'稽古':e.su?'素振り':'稽古'}`;let n=b,i=2;while(S.menus.some(m=>m.n===n))n=b+i++;return n};
+const recorded=e=>toast(`${e.d===back(0)?'今日':md(e.d)}の稽古を記録しました`);
+const noAsk=()=>{const e=D;try{localStorage.setItem(NOASK,JSON.stringify([...read(NOASK,[]),sig(e)].slice(-20)))}catch(x){/* また聞くだけ */}close();recorded(e)};
 function saveMenu(){const n=$('mn').value.trim(),i=S.menus.findIndex(m=>m.n===n),msg=t=>{$('om').textContent=t;$('mn').focus()};
   if(!n)return msg('メニューの名前を入れてください');
   if(i<0&&S.menus.length>=MENU_MAX)return msg(`登録できるのは${MENU_MAX}つまでです。同じ名前にすると、入れ替えられます`);
-  const {id,at:t,d,memo,good,said,chk,draft:dr,...e}=JSON.parse(JSON.stringify(D)),m={id:i<0?uid():S.menus[i].id,n,e};
+  const {id,at:t,d,memo,good,said,chk,w,l,draft:dr,ask,...e}=JSON.parse(JSON.stringify(D)),m={id:i<0?uid():S.menus[i].id,n,e:{...e,w:{},l:{}}};
   if(i<0)S.menus.push(m);else S.menus[i]=m;
-  if(push()){note=`「${n}」を登録しました。次から1回押すだけです`;if(D.draft)D=blank(D.d);go(null)}}
+  if(push()&&D.ask){close();toast(`記録して、「${n}」を登録しました`,false)}
+  else if(S.menus.includes(m)){note=`「${n}」を登録しました。次から1回押すだけです`;if(D.draft)D=blank(D.d);go(null)}}
 // メニューのたたき台。時間と本数の割りふりだけを決まりで作る(中身は本人が直す)
 function draft(d){const D2=blank(d),{where,time:t,aim:a}=plan,r5=n=>Math.max(5,Math.round(n/5)*5);D2.draft=true;
   if(where==='ひとりで'){const n=t<=15?100:t<=30?200:t<=60?300:500,mix={'技':[['正面',.5],['左右面',.5]],'足さばき':[['正面',.5],['早素振り',.5]],'体力':[['正面',.4],['早素振り',.6]],'試合':[['正面',.6],['片手',.4]]}[a];
@@ -365,13 +380,13 @@ $('ok').onclick=()=>{
   if(P==='goal'){S.goal=$('gt').value.trim();if(push())close();return}
   if(P==='make'){D=draft(D.d);return go(null)}
   if(!P&&D.draft)return go('save');
-  if(P==='save')return saveMenu();
+  if(P==='save'||P==='ask')return saveMenu();
   if(P==='kg'){if(push())close();return}
   if(P)return go(up());
   keep();FB.forEach(([k])=>{D[k]=D[k].trim()});const e=D,was=!!e.id;
   if(was)S.list=S.list.map(x=>x.id===e.id?e:x);else{e.id=uid();e.at=new Date().toISOString();S.list.push(e)}
   if(!push()){if(!was)delete e.id;return}
-  sel=e.d;view=e.d.slice(0,7);close();toast(was?'直しました':`${e.d===back(0)?'今日':md(e.d)}の稽古を記録しました`)};
+  sel=e.d;view=e.d.slice(0,7);if(was){close();toast('直しました')}else if(worth(e)){D={...JSON.parse(JSON.stringify(e)),ask:true};draw();go('ask')}else{close();recorded(e)}};
 $('undo').onclick=()=>{[S.list,hand]=JSON.parse(before);$('toast').hidden=true;if(push())draw()};
 // バックアップ: 素振ログと同じファイルに、稽古の記録(keiko)を足す。素振ログの画面でも、素振りの分は読める
 $('save').onclick=()=>{const b={...K.makeBackup(read(K.LOG_KEY,[]),days,read(K.GOAL_KEY,{}),hand),keiko:{list:S.list,own:S.own,menus:S.menus,names:S.names,goal:S.goal}};
