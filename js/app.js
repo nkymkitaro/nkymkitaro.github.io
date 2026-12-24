@@ -1116,7 +1116,7 @@ document.getElementById('btnGoLive').addEventListener('click', () => {
     showToast('LIVEに戻りました', { duration: BACK_TO_REPLAY_MS, low: true, action: { label: '元に戻す', onClick: resumeLastVar } });
   }
   maybeAskRole(); // 見返し終わった直後に、立場を聞く(条件は role-survey.js)
-  maybeShowHomeNudge(); // 初めて見終えたとき1回だけ、ホーム画面への追加を勧める(条件は home-nudge.js)
+  maybeShowHomeNudge(); // ホーム画面への追加を勧める(条件は home-nudge.js)
 });
 function returnToDelay() {
   monitorArea.classList.add('delaying');
@@ -1353,6 +1353,7 @@ function showDelayCountdown(ready, remain) {
 function hideDelayCountdown() { clearTimeout(countdownTimer); delayCountdown.hidden = true; delayCountdown.innerHTML = ''; countdownLast = null; }
 function stopDelayDisplay() {
   if (!player.delayMode) return;
+  const seen = delayCountdown.hidden || !!delayCountdown.querySelector('.go'); // さっきの映像が映るところまで見たか
   hideDelayCountdown();
   clearInterval(delayBandTimer);
   if (delaySubShown) { if (subBandText() === delaySubShown) hideSubBand(); delaySubShown = ''; }
@@ -1364,6 +1365,7 @@ function stopDelayDisplay() {
   monitorArea.classList.remove('delaying');
   exitBrowserFullscreen();
   updateStateBand();
+  if (seen) maybeShowHomeNudge(); // VARのあとと同じ(条件は home-nudge.js)
 }
 document.getElementById('btnDelayExit').addEventListener('click', stopDelayDisplay);
 attachPress(document.getElementById('btnDelayExit'), { vibrate: 12 });

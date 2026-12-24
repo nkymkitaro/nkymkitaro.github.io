@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>素振ログのアカウント(試験中)</title>
+<!-- 登録して、素振ログの記録を預け、ほかのスマホで見るまでを試すページ(yuta 2026-12-24)。通常のページからはリンクしない。
+     登録・ログインと記録の出し入れは lab/js/account.js、Firebase の設定は lab/js/account-config.js、守りの決まりは tools/account/firestore.rules。
+     見た目と文言は、yuta が見た見本(2026-12-24)に合わせる -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Murecho:wght@500;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: light; --ink: #0c1636; --shade: #2c4aa0; --red: #d6231b; --soft: #4a5478; --rule: #dfe3ee; --tint: #eef1f8; }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 500 16px/1.6 "Murecho", -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  h1, h2, p, ul { margin: 0; }
+  p { word-break: auto-phrase; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  .head { background: var(--ink); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .top { max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
+  .t { padding: 6px 24px 6px 12px; background: #fff; font-size: 18px; font-weight: 900; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  .try { color: #fff; font-size: 14px; font-weight: 800; }
+  main { max-width: 480px; margin: 0 auto; padding: 22px 16px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  main:focus { outline: 0; }
+  h1 { font-size: 24px; line-height: 1.35; font-weight: 900; }
+  .s { color: var(--soft); font-size: 15px; }
+  .ok { padding: 12px 14px; background: var(--tint); font-weight: 800; }
+  .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nums div { padding: 2px 10px; border-left: 2px solid var(--rule); font-size: 14px; font-weight: 800; color: var(--soft); }
+  .nums div:first-child { border: 0; padding-left: 0; }
+  .nums b { display: block; font-size: 34px; line-height: 1.15; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .nums .r b { color: var(--red); }
+  .btn { width: 100%; min-height: 56px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-size: 17px; font-weight: 900; }
+  .btn.main { background: var(--ink); color: #fff; box-shadow: 0 4px 0 var(--shade); }
+  .btn.red { border-color: var(--red); color: var(--red); }
+  .btn:active { transform: translateY(2px); }
+  .btn:disabled { opacity: .5; }
+  .link { align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; font-weight: 800; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+  :is(button, input):focus-visible { outline: 3px solid var(--shade); outline-offset: 2px; }
+  input { width: 100%; min-height: 56px; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-size: 17px; }
+  form { display: flex; flex-direction: column; gap: 14px; }
+  .keep { list-style: none; padding: 0; border-top: 2px solid var(--ink); }
+  .keep li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--rule); font-weight: 800; }
+  .keep li span:last-child { color: var(--soft); text-align: right; overflow-wrap: anywhere; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .ax { stroke: var(--rule); stroke-width: 2; } .ln { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+  circle { fill: var(--ink); } .z { fill: var(--red); }
+  figure { margin: 0; } figcaption { margin-top: 6px; font-size: 14px; font-weight: 800; color: var(--soft); }
+  #msg { min-height: 1.6em; font-weight: 800; color: var(--red); }
+</style>
+</head>
+<body>
+<header class="head"><div class="top"><div class="t">素振ログ</div><span class="try">アカウントの試験中</span></div></header>
+<main id="view" tabindex="-1"><p>読み込んでいます</p></main>
+<main style="padding-top:0"><p id="msg" role="status"></p></main>
+<script type="module">
+import { openAccount, localDays } from './js/account.js';
+import { countOn, daysFor, tools, AVG_MIN_N } from './js/kensoku-log.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const say = (t = '') => { $('msg').textContent = t; };
+let acc = null; let user = null; let data = null; let guardian = false; let busy = false; let first = false; let arm = 0; let view = '';
+
+const chart = (list, tool) => { // 平均の線(古い順)。1日だけなら出さない
+  if (list.length < 2) return '';
+  const W = 340; const H = 110; const v = list.map((s) => s.sum / s.n); const lo = Math.min(...v); const hi = Math.max(...v);
+  const p = v.map((a, i) => [10 + (i * (W - 20)) / (v.length - 1), hi > lo ? H - 14 - ((a - lo) / (hi - lo)) * (H - 28) : H / 2]);
+  const z = p[p.length - 1];
+  return `<figure><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="平均の速さ"><path class="ax" d="M0 ${H - 1}H${W}"/><path class="ln" d="M${p.map((q) => q.join(' ')).join('L')}"/>${p.map((q) => `<circle cx="${q[0]}" cy="${q[1]}" r="3"/>`).join('')}<circle class="z" cx="${z[0]}" cy="${z[1]}" r="6"/></svg><figcaption>${esc(tool)}の平均の速さ(${v[0].toFixed(1)} → ${v[v.length - 1].toFixed(1)} m/秒)</figcaption></figure>`;
+};
+
+const VIEWS = {
+  soon: () => '<h1>ただいま準備中です</h1><p>用意ができると、ここで登録を試せます。</p>',
+  start: () => { const n = Object.keys(localDays()).length; return `<h1>登録すると、伸びが分かります</h1><p>自己ベストや合計の本数も見られます。<br>預かるのは、メールアドレスと素振りの記録だけです。</p>${n ? `<p class="ok">このスマホの記録(${n}日分)も引き継ぎます。</p>` : ''}<button class="btn main" data-do="google">Googleで登録・ログイン</button><button class="btn" data-go="mail">メールで登録・ログイン</button><button class="link" data-go="parent">15歳以下の方</button>`; },
+  parent: () => '<h1>保護者の方と登録してください</h1><ul class="keep"><li><span>預かるもの</span><span>メールアドレス、<br>本数・速さ・日付・道具</span></li><li><span>預からないもの</span><span>映像・写真</span></li><li><span>削除</span><span>いつでもできます</span></li></ul><p class="s">ここからは、保護者の方が操作してください。</p><button class="btn main" data-do="google" data-g="1">同意してGoogleで登録</button><button class="btn" data-go="mail" data-g="1">同意してメールで登録</button><button class="link" data-go="start">戻る</button>',
+  mail: () => `<h1>メールアドレスを入力してください</h1><form id="f"><input id="mail" type="email" required autocomplete="email" inputmode="email" aria-label="メールアドレス"><button class="btn main">確認メールを送る</button></form><button class="link" data-go="${guardian ? 'parent' : 'start'}">戻る</button>`,
+  sent: () => '<h1>確認メールを送りました</h1><p>メールの中のリンクを押すと、続きに進めます。</p><button class="link" data-go="mail">アドレスを入力し直す</button>',
+  // 別のブラウザでリンクを開いたとき: アドレスをもう一度聞く
+  again: () => '<h1>メールアドレスを確認します</h1><p>確認メールを受け取ったアドレスを入力してください。</p><form id="f"><input id="mail" type="email" required autocomplete="email" inputmode="email" aria-label="メールアドレス"><button class="btn main">続ける</button></form>',
+  log: () => {
+    const all = Object.values(data.days); const dates = [...new Set(all.map((s) => s.d))].filter((d) => countOn(data.days, d) > 0).sort();
+    const tool = tools(data.days)[0]; const list = tool ? daysFor(data.days, tool).filter((s) => s.n >= AVG_MIN_N).reverse() : [];
+    const total = dates.reduce((n, d) => n + countOn(data.days, d), 0); const best = tool ? Math.max(...daysFor(data.days, tool).map((s) => s.best)) : 0;
+    return `${data.other ? '<p class="ok">このスマホの記録は、別のアカウントのものです。混ざらないように、分けてあります。</p>' : first ? '<p class="ok">記録を引き継ぎました。</p>' : ''}<h1>${dates.length ? 'これまでの記録' : '記録は、これからです'}</h1>${dates.length ? `<div class="nums"><div>合計<b>${total}</b>本</div><div>稽古した日<b>${dates.length}</b>日</div><div class="r">自己ベスト<b>${best ? best.toFixed(1) : '—'}</b>m/秒</div></div>${chart(list, tool)}` : '<p>素振ログで測ると、ここに記録が出ます。</p>'}<button class="btn main" data-do="reload">最新にする</button><button class="btn" data-go="account">アカウント</button>`;
+  },
+  account: () => `<h1>アカウント</h1><ul class="keep"><li><span>${user.providerData.some((p) => p.providerId === 'google.com') ? 'Google' : 'メール'}</span><span>${esc(user.email || '')}</span></li></ul><button class="btn" data-do="out">ログアウト</button><button class="btn red" data-do="remove">${performance.now() < arm ? 'もう一度押すと、預けた記録もすべて消えます' : 'アカウントを削除'}</button><p class="s">このスマホの素振ログの記録は、削除しても残ります。</p><button class="link" data-go="log">戻る</button>`,
+};
+function show(k, focus = true) { view = k; $('view').innerHTML = VIEWS[k](); if (focus) { window.scrollTo(0, 0); $('view').focus({ preventScroll: true }); } }
+
+const WORDS = {
+  'auth/popup-closed-by-user': '', 'auth/cancelled-popup-request': '', 'auth/user-cancelled': '',
+  'auth/popup-blocked': 'ブラウザの設定で、Googleの画面を開けるようにしてください',
+  'auth/network-request-failed': '電波のよい所で、もう一度押してください',
+  'auth/invalid-email': 'メールアドレスを確かめてください',
+  'auth/invalid-action-code': 'もう一度、確認メールを送ってください', 'auth/expired-action-code': 'もう一度、確認メールを送ってください',
+  'auth/quota-exceeded': '今日送れる確認メールの数に達しました。Googleで登録するか、明日お試しください', 'auth/too-many-requests': '少し時間をおいて、もう一度押してください',
+  'mitori/login-again': '一度ログアウトして、ログインし直してから削除してください', 'auth/requires-recent-login': '一度ログアウトして、ログインし直してから削除してください',
+};
+async function run(work) { // 押した操作を1つずつ行う。うまくいかなければ、次にすることを出す
+  if (busy) return; busy = true; say(); $('view').querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try { await work(); } catch (err) { console.error(err); say(err.code in WORDS ? WORDS[err.code] : `もう一度押してください(${err.code || err.message})`); } finally { busy = false; $('view').querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+}
+async function load() { data = await acc.sync(); show('log'); }
+
+$('view').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-go], button[data-do]'); if (!b || busy) return;
+  if (b.dataset.go) { say(); if (b.dataset.go === 'start') guardian = false; if (b.dataset.g) guardian = true; else if (view === 'start') guardian = false; show(b.dataset.go); return; }
+  const k = b.dataset.do;
+  if (k === 'google') run(async () => { user = await acc.withGoogle(!!b.dataset.g); first = true; await load(); });
+  if (k === 'reload') run(async () => { first = false; await load(); });
+  if (k === 'out') run(async () => { await acc.signOut(); show('start'); });
+  if (k === 'remove') {
+    if (performance.now() > arm) { arm = performance.now() + 5000; show('account', false); setTimeout(() => { if (view === 'account' && !busy) show('account', false); }, 5100); return; }
+    arm = 0; run(async () => { await acc.remove(); show('start'); say('アカウントを削除しました'); });
+  }
+});
+$('view').addEventListener('submit', (e) => {
+  e.preventDefault(); const mail = $('mail').value.trim(); const k = view;
+  run(async () => { if (k === 'mail') { await acc.sendMail(mail, guardian); show('sent'); } else { user = await acc.finishMail(mail); first = true; await load(); } });
+});
+
+let ready; const known = new Promise((r) => { ready = r; });
+try { acc = await openAccount((u) => { user = u; ready(); }); } catch (err) { console.error(err); }
+if (!acc) show('soon', false);
+else {
+  await known;
+  if (acc.fromMail()) { show('again', false); const m = acc.mailSaved(); if (m) await run(async () => { user = await acc.finishMail(m); first = true; await load(); }); }
+  else if (user) await run(load);
+  else show('start', false);
+  if (view === '') show('start', false);
+}
+</script>
+</body>
+</html>

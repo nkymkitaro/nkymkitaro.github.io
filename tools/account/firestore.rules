@@ -1,0 +1,23 @@
+rules_version = '2';
+// 素振ログのアカウント(lab/js/account.js)。自分の記録だけ、読み書き・削除できる。ここにない場所は、だれも読み書きできない
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+    match /users/{uid} {
+      allow read, delete: if mine(uid);
+      allow write: if mine(uid)
+        && request.resource.data.keys().hasOnly(['guardian', 'at'])
+        && request.resource.data.guardian is bool
+        && request.resource.data.at == request.time;
+      match /days/{id} {
+        allow read, delete: if mine(uid);
+        allow write: if mine(uid)
+          && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-z0-9]{8,16}$')
+          && request.resource.data.keys().hasOnly(['d', 'dev', 'rows', 'hand'])
+          && id == request.resource.data.d + '_' + request.resource.data.dev
+          && request.resource.data.rows is list && request.resource.data.rows.size() <= 40
+          && request.resource.data.hand is list && request.resource.data.hand.size() <= 100;
+      }
+    }
+  }
+}
