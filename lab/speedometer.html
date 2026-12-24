@@ -212,6 +212,7 @@
   html.embed .top { min-height: 64px; }
   /* 撮影画面の中では、振っている間は数字を出さない(yuta 2026-12-25「リアルタイムでは数字を出す必要はなく、気持ちよく素振りをしてもらうことがだいじ」)。自分の映像だけを大きく見せ、数えたときだけ画面のふちが静かに光る */
   body.calm :is(.view, .cnt, .rej, .pop, .big, .wip, #ov) { display: none !important; }
+  .stage:has(.cs) #ov { display: none !important; } /* 結果の後ろに、最後の線が残らないように */
   .beat { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 5px #fff; }
   .beat.on { animation: beat .6s ease-out; } @keyframes beat { 0% { opacity: 0; } 20% { opacity: .75; } 100% { opacity: 0; } }
   /* 終わったあと: 本数を主役にし、速さはたたんでおく */
