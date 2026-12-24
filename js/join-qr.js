@@ -76,17 +76,22 @@ function toSvg(qr, label) {
     + `<rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
 
-// 番号からQRの SVG を作る(読み込めなければ null)
-export async function createJoinQrSvg(code) {
+// URLからQRの SVG を作る(読み込めなければ null)
+export async function createQrSvg(url, label) {
   try {
     const { qrcode } = await import('./vendor/qrcode.mjs');
     const qr = qrcode(0, ERROR_CORRECTION); // 0 = 長さに合わせて最小のバージョンを選ぶ
-    qr.addData(buildJoinUrl(code), 'Byte');
+    qr.addData(url, 'Byte');
     qr.make();
-    return toSvg(qr, `カメラで参加するためのQRコード。番号 ${code}`);
+    return toSvg(qr, label);
   } catch (err) {
     return null;
   }
+}
+
+// 番号から参加用のQRを作る
+export function createJoinQrSvg(code) {
+  return createQrSvg(buildJoinUrl(code), `カメラで参加するためのQRコード。番号 ${code}`);
 }
 
 let overlay = null;

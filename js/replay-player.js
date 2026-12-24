@@ -663,7 +663,8 @@ export class ReplayPlayer {
       // N秒たつまでは出さない(いちばん古いコマが、まだ「いま − N秒」に届いていない)
       const ready = ids.some((id) => { const fr = this.recorder.getFrames(id); return fr.length > 0 && fr[0].ts <= targetTs + 150; });
       // 準備中は、あと何秒で始まるかも知らせる(いちばん早く届くカメラ基準)
-      const remain = ready ? 0 : Math.max(1, Math.ceil(Math.min(...ids.map((id) => {
+      // 映すカメラが1台もないとき、Math.min() は Infinity になるので、選んだ秒数を入れておく
+      const remain = ready ? 0 : Math.max(1, Math.ceil(Math.min(this.delaySec, ...ids.map((id) => {
         const fr = this.recorder.getFrames(id);
         return fr.length ? this.delaySec - (performance.now() - fr[0].ts) / 1000 : this.delaySec;
       }))));

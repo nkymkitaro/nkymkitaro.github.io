@@ -70,7 +70,7 @@ export class CameraLink {
       };
     } catch (err) {
       console.error(err);
-      showToast('カメラを使えませんでした。カメラの利用を許可してください。');
+      if (this.onLocalCameraError) this.onLocalCameraError(err); // 案内を出す(js/camera-guide.js)
     }
 
     this.peer = new Peer('kendo-var-room-' + this.myId, peerOptions());
