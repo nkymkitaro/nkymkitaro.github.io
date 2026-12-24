@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ja" data-lab>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<!-- 試作: お手本の動画と自分の素振りを並べ、振り下ろした瞬間を手で合わせて、ゆっくり見比べる(2026-12-24)。
+     口で伝えやすいように、短いURL(kendovar.jp/otehon)に置く。撮影画面からの入口はまだない。
+     骨格の読み取り・登録はなし。動画はどこにも送らず、お手本だけを端末の中(IndexedDB)に残す。計測の出来事(GA4)も送らない。
+     良し悪しは言わない。お手本は使う人が選ぶ -->
+<title>お手本と見比べる(MITORI 試作)</title>
+<meta name="apple-mobile-web-app-title" content="お手本と見比べる">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+  :root { color-scheme: light; --paper: #fff; --ink: #0c1636; --shade: #2c4aa0; --red: #d6231b; --soft: #4a5478; --rule: #dfe3ee; --tint: #eef1f8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--shade); outline-offset: 2px; }
+
+  .app { position: fixed; inset: 0; display: grid; grid-template: "head" auto "stage" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .head { grid-area: head; display: flex; align-items: center; gap: 10px; padding: calc(4px + env(safe-area-inset-top)) 12px 4px 4px; background: var(--ink); color: #fff; }
+  .head a { flex: none; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .head h1 { margin: 0; font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
+  .head span { margin-left: auto; font-size: .8rem; font-weight: 700; color: #c8d0ea; }
+
+  /* 2本の映像。並べる向き(左右・上下)は、大きく映るほうを place() が選ぶ */
+  .stage { grid-area: stage; display: flex; gap: 2px; min-height: 0; background: var(--ink); }
+  .stage.stack { flex-direction: column; }
+  .pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--paper); }
+  .view { position: relative; flex: 1 1 0; min-height: 0; background: #000; touch-action: none; }
+  .view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .tag { position: absolute; left: 0; top: 0; padding: 4px 10px; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 800; pointer-events: none; }
+  .swap { position: absolute; right: 0; top: 0; min-width: 56px; height: 44px; padding: 0 10px; border: 0; background: rgba(12, 22, 54, .75); color: #fff; font-size: .85rem; font-weight: 700; }
+  .pick { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; border: 0; background: var(--tint); }
+  .pick b { font-size: 1.15rem; font-weight: 800; }
+  .pick span { display: flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 800; white-space: nowrap; }
+  .pick small { font-size: .85rem; line-height: 1.5; min-height: 3em; color: var(--soft); text-wrap: balance; }
+  .tune { padding: 0 8px 6px; }
+  .steps { display: flex; gap: 6px; }
+  .steps button { flex: 1 1 0; height: 48px; padding: 0; border: 0; border-radius: 10px; background: var(--tint); display: flex; align-items: center; justify-content: center; }
+  svg { width: 24px; height: 24px; fill: currentColor; }
+  input[type=range] { display: block; width: 100%; height: 40px; margin: 0; accent-color: var(--ink); touch-action: none; }
+
+  .foot { grid-area: foot; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 10px; border-top: 1px solid var(--rule); }
+  .foot p { margin: 0; font-size: .95rem; line-height: 1.6; text-align: center; font-weight: 600; text-wrap: balance; }
+  .foot p.sub { font-size: .85rem; font-weight: 500; color: var(--soft); }
+  .foot p.sub button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--shade); font-weight: 700; text-decoration: underline; }
+  .main { min-height: 56px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font-size: 1.1rem; font-weight: 800; }
+  .group { display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; gap: 8px; }
+  .play { flex: none; width: 72px; height: 56px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; }
+  .play svg { width: 30px; height: 30px; }
+  .speeds { flex: 1; display: flex; border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; }
+  .speeds button { flex: 1 1 0; padding: 0; border: 0; background: #fff; font-weight: 800; }
+  .speeds button[aria-pressed=true] { background: var(--ink); color: #fff; }
+  .again { min-height: 48px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-weight: 800; }
+  /* つまみの上の印 = 合わせた瞬間 */
+  .seek { position: relative; }
+  .seek i { position: absolute; top: 2px; width: 2px; height: 36px; background: var(--red); pointer-events: none; }
+
+  /* スマホの横向き: 操作を右に寄せて、映像の高さを取る */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .app { grid-template: "stage head" auto "stage foot" minmax(0, 1fr) / minmax(0, 1fr) 216px; }
+    .head h1 { font-size: .95rem; }
+    .head span { display: none; }
+    .foot { border-top: 0; overflow-y: auto; }
+    .tune { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+    .tune input { flex: 1; min-width: 0; }
+    .steps { flex: none; }
+    .steps button { width: 44px; height: 44px; flex: none; }
+    #compare .row { flex-direction: column; }
+    .play { width: 100%; }
+    .speeds { flex: none; height: 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <a href="../" aria-label="撮影画面へ"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <h1>お手本と見比べる</h1>
+    <span>試作</span>
+  </header>
+  <main class="stage" id="stage"></main>
+  <div class="foot">
+    <div class="group" id="choose">
+      <p id="chooseMsg"></p>
+      <p class="sub">動画は、この端末の中だけで使います。</p>
+    </div>
+    <div class="group" id="align" hidden>
+      <p id="alignMsg"></p>
+      <button type="button" class="main" id="btnCompare">この瞬間で見比べる</button>
+    </div>
+    <div class="group" id="compare" hidden>
+      <div class="seek"><i id="markLine"></i><input type="range" id="seek" step="any" aria-label="見る位置"></div>
+      <div class="row">
+        <button type="button" class="play" id="btnPlay"></button>
+        <div class="speeds" id="speeds" role="group" aria-label="速さ">
+          <button type="button" data-rate="0.25">1/4倍</button>
+          <button type="button" data-rate="0.5">1/2倍</button>
+          <button type="button" data-rate="1">1倍</button>
+        </div>
+      </div>
+      <button type="button" class="again" id="btnAgain">合わせ直す</button>
+    </div>
+    <p class="sub" id="kept" hidden>お手本は、次に開いたときも残っています。<button type="button" id="btnForget">残さない</button></p>
+  </div>
+</div>
+
+<template id="paneTpl">
+  <section class="pane">
+    <button type="button" class="pick"><b></b><span>動画を選ぶ</span><small></small></button>
+    <div class="view" hidden>
+      <video playsinline muted preload="auto"></video>
+      <div class="tag"></div>
+      <button type="button" class="swap">変更</button>
+    </div>
+    <div class="tune" hidden>
+      <input type="range" min="0" step="any">
+      <div class="steps">
+        <button type="button" data-step="-1"><svg viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h2.6v14H5z"/></svg></button>
+        <button type="button" data-play></button>
+        <button type="button" data-step="1"><svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16.4 5H19v14h-2.6z"/></svg></button>
+      </div>
+    </div>
+    <input type="file" accept="video/*" hidden>
+  </section>
+</template>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const FRAME = 1 / 30;            // 1コマ送りの幅(秒)
+const BEFORE = 1.5, AFTER = 1;   // 見比べる範囲: 合わせた瞬間の前と後ろ(秒)
+const MIN_RANGE = 0.4;           // これより短いと見比べにくい(動画の端で合わせたとき)
+const LOOP_HOLD = 500;           // 最後まで来たら、少し見せてから先頭へ(ミリ秒)
+const KEEP_MAX = 300 * 1024 * 1024; // 端末に残すお手本の大きさの上限
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// ---- お手本を端末に残す。使えない端末(プライベートブラウズなど)では、残さずに動く ----
+const keep = {
+  async run(mode, fn) {
+    const db = await new Promise((ok, ng) => {
+      const r = indexedDB.open('mitori.otehon', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('videos');
+      r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+    });
+    try {
+      return await new Promise((ok, ng) => {
+        const tx = db.transaction('videos', mode);
+        const r = fn(tx.objectStore('videos'));
+        tx.oncomplete = () => ok(r.result); tx.onerror = tx.onabort = () => ng(tx.error);
+      });
+    } finally { db.close(); }
+  },
+  load: () => keep.run('readonly', (s) => s.get('model')),
+  save: (rec) => keep.run('readwrite', (s) => s.put(rec, 'model')),
+  clear: () => keep.run('readwrite', (s) => s.delete('model')),
+};
+
+// ---- 映像1本ぶん ----
+class Pane {
+  constructor(name, hint) {
+    const el = $('paneTpl').content.firstElementChild.cloneNode(true);
+    this.el = el; this.name = name;
+    this.video = el.querySelector('video');
+    this.view = el.querySelector('.view'); this.tune = el.querySelector('.tune');
+    this.pick = el.querySelector('.pick'); this.swap = el.querySelector('.swap');
+    this.range = el.querySelector('.tune input'); this.playBtn = el.querySelector('[data-play]');
+    this.file = el.querySelector('input[type=file]');
+    this.ready = false; this.blob = null; this.mark = 0; this.want = null; this.at = null; this.painted = true; this.paintTimer = 0; this.loadNo = 0;
+    el.setAttribute('aria-label', name);
+    el.querySelector('.pick b').textContent = name;
+    el.querySelector('.pick small').textContent = hint;
+    el.querySelector('.tag').textContent = name;
+    this.swap.setAttribute('aria-label', `${name}の動画を変更`);
+    this.range.setAttribute('aria-label', `${name}の位置`);
+    el.querySelector('[data-step="-1"]').setAttribute('aria-label', '1コマ戻す');
+    el.querySelector('[data-step="1"]').setAttribute('aria-label', '1コマ進める');
+    this.video.addEventListener('seeked', () => { if (this.want != null) this.flush(); else this.repaint(); });
+    this.video.addEventListener('play', () => { this.at = null; clearTimeout(this.paintTimer); });
+    for (const ev of ['play', 'pause', 'ended']) this.video.addEventListener(ev, () => this.drawPlay());
+    this.drawPlay();
+    $('stage').append(el);
+  }
+  drawPlay() {
+    this.playBtn.innerHTML = this.video.paused ? PLAY : PAUSE;
+    this.playBtn.setAttribute('aria-label', this.video.paused ? '再生' : '一時停止');
+  }
+  // 読み込む。後から選んだ動画があれば、先の結果は捨てる(false)
+  async load(blob, mark) {
+    const no = ++this.loadNo; const v = this.video;
+    this.ready = false; this.want = null; this.at = null; this.blob = blob;
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(blob);
+    await new Promise((ok, ng) => {
+      v.onloadeddata = ok; v.onerror = () => ng(new Error('video'));
+      v.src = this.url; v.load();
+      // iPhone は再生を始めるまで最初のコマを読まないことがある
+      v.play().then(() => { if (no === this.loadNo) v.pause(); }).catch(() => {});
+    });
+    if (no !== this.loadNo) return false;
+    if (!v.videoWidth) throw new Error('no picture');
+    if (!Number.isFinite(v.duration)) { // ブラウザで録画した動画は長さが書かれていないことがある。最後まで送ると分かる
+      await new Promise((ok) => {
+        const done = () => { if (Number.isFinite(v.duration)) { v.removeEventListener('durationchange', done); clearTimeout(timer); ok(); } };
+        const timer = setTimeout(() => { v.removeEventListener('durationchange', done); ok(); }, 5000);
+        v.addEventListener('durationchange', done);
+        v.currentTime = 1e9;
+      });
+      if (no !== this.loadNo) return false;
+      if (!Number.isFinite(v.duration)) throw new Error('duration');
+    }
+    v.pause();
+    this.end = Math.max(0, v.duration - FRAME); // 最後のコマの手前まで。ちょうど終わりは黒くなる端末がある
+    this.range.max = this.end;
+    this.ready = true;
+    this.seek(mark ?? this.end / 2);
+    return true;
+  }
+  // 位置を変える。前の移動が終わる前に来たぶんは、最後の1つだけ行う(なぞったときに詰まらせない)
+  seek(t) { this.want = clamp(t, 0, this.end); this.range.value = this.want; if (!this.video.seeking) this.flush(); }
+  flush() {
+    if (this.want == null) return;
+    const t = this.want; this.want = null;
+    clearTimeout(this.paintTimer); this.painted = false; this.at = t;
+    if (Math.abs(this.video.currentTime - t) > 0.001) this.video.currentTime = t;
+  }
+  // Chrome は、止めてすぐ位置を変えると、位置は合っているのに前のコマが画面に残ることがある(2026-12-24 に再現。約15〜20%)。
+  // 落ち着いたら同じコマの中でごくわずかに動かして、描き直させる。1回の移動につき1度だけ
+  repaint() {
+    if (this.painted || this.at == null) return;
+    this.painted = true;
+    this.paintTimer = setTimeout(() => {
+      if (this.video.paused && this.want == null && this.at != null) this.video.currentTime = this.at + 0.002;
+    }, 100);
+  }
+  // at = 止めているときの位置(repaint のわずかな動きを含めない)。再生を始めたら使わない
+  get pos() { return this.want ?? this.at ?? this.video.currentTime; }
+  settled() {
+    return new Promise((ok) => {
+      const v = this.video; const t0 = performance.now();
+      const check = () => (!v.seeking && this.want == null && v.readyState >= 2) || performance.now() - t0 > 3000 ? ok() : setTimeout(check, 15);
+      check();
+    });
+  }
+}
+
+const model = new Pane('お手本', '先生の素振りや、自分の会心の1本');
+const self = new Pane('自分', '見比べたい素振り');
+const panes = [model, self];
+let mode = 'choose';
+let t = 0, lo = 0, hi = 0;       // 見比べる位置。0 = 合わせた瞬間
+let rate = 0.25, playing = false, playNo = 0;
+let kept = false;
+
+// ---- 画面 ----
+const ALIGN_MSG = '竹刀を振り下ろした瞬間に合わせてください。';
+function show(next) {
+  mode = next;
+  for (const id of ['choose', 'align', 'compare']) $(id).hidden = id !== mode;
+  for (const p of panes) {
+    p.pick.hidden = p.ready; p.view.hidden = !p.ready;
+    p.tune.hidden = !(p.ready && mode === 'align');
+    p.swap.hidden = mode === 'compare';
+  }
+  $('chooseMsg').textContent = model.ready ? '次は、自分の素振りを選んでください。' : self.ready ? '次は、お手本を選んでください。' : '2本の動画を並べて、ゆっくり見比べられます。';
+  $('alignMsg').textContent = ALIGN_MSG;
+  $('kept').hidden = !(kept && mode !== 'compare');
+  place();
+}
+// 左右と上下のうち、映像が大きく映るほうに並べる(縦の動画は左右、縦持ちで横の動画は上下になる)
+function place() {
+  const st = $('stage'); const W = st.clientWidth, H = st.clientHeight;
+  const extra = mode === 'align' ? model.tune.offsetHeight : 0;
+  const area = (w, h) => panes.reduce((sum, p) => {
+    const a = p.video.videoWidth / p.video.videoHeight; const hh = Math.max(0, h - extra);
+    return sum + (w / hh > a ? hh * hh * a : w * w / a);
+  }, 0);
+  st.classList.toggle('stack', panes.every((p) => p.ready) && area(W, H / 2) > area(W / 2, H) * 1.1); // 差が小さければ左右のまま
+}
+new ResizeObserver(place).observe($('stage'));
+
+// ---- 動画を選ぶ ----
+async function open(p, blob, mark) {
+  stop();
+  try {
+    if (!await p.load(blob, mark)) return false;
+  } catch (e) {
+    p.ready = false; show('choose');
+    $('chooseMsg').textContent = 'この端末で開ける、別の動画をお選びください。';
+    return false;
+  }
+  show(panes.every((x) => x.ready) ? 'align' : 'choose');
+  return true;
+}
+const keepModel = async () => {
+  const { blob, mark } = model;
+  try { await keep.save({ blob, mark }); return true; } catch (e) { return false; }
+};
+for (const p of panes) {
+  const choose = () => p.file.click();
+  p.pick.addEventListener('click', choose); p.swap.addEventListener('click', choose);
+  p.file.addEventListener('change', async () => {
+    const f = p.file.files[0]; p.file.value = '';
+    if (!f || !await open(p, f) || p !== model) return;
+    p.mark = p.pos;
+    kept = f.size <= KEEP_MAX && await keepModel();
+    if (!kept) keep.clear().catch(() => {}); // 前のお手本が残って、次に開いたとき入れ替わって見えないように
+    $('kept').hidden = !(kept && mode !== 'compare');
+  });
+}
+$('btnForget').addEventListener('click', async () => {
+  try { await keep.clear(); kept = false; $('kept').hidden = true; } catch (e) { /* 消せなかったら、表示は残したまま */ }
+});
+
+// ---- 合わせる ----
+for (const p of panes) {
+  p.range.addEventListener('input', () => { p.video.pause(); p.seek(+p.range.value); });
+  p.video.addEventListener('timeupdate', () => { if (!p.video.paused) p.range.value = p.video.currentTime; });
+  p.playBtn.addEventListener('click', () => {
+    if (!p.video.paused) { p.video.pause(); return; }
+    p.video.playbackRate = 0.5; // 瞬間を見つけやすい速さ
+    if (p.pos >= p.end - FRAME) p.seek(0);
+    p.video.play().catch(() => {});
+  });
+  for (const b of p.el.querySelectorAll('[data-step]')) {
+    const step = () => { p.video.pause(); p.seek(p.pos + b.dataset.step * FRAME); };
+    let timer = 0;
+    const end = () => { clearInterval(timer); clearTimeout(timer); };
+    b.addEventListener('pointerdown', () => { end(); timer = setTimeout(() => { timer = setInterval(step, 80); }, 400); }); // 押し続けると続けて送る
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, end);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('click', step);
+  }
+}
+// 映像をなぞって送る(画面の幅で約1秒)。合わせるときは1本ずつ、見比べるときは2本いっしょに
+for (const p of panes) {
+  let from = null;
+  p.view.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || mode === 'choose' || !e.isPrimary) return;
+    from = { x: e.clientX, at: mode === 'align' ? p.pos : t, moved: false }; p.view.setPointerCapture(e.pointerId);
+  });
+  p.view.addEventListener('pointermove', (e) => {
+    if (!from || !e.isPrimary) return;
+    const dx = e.clientX - from.x;
+    if (!from.moved && Math.abs(dx) < 6) return;
+    from.moved = true;
+    const to = from.at + dx / p.view.clientWidth;
+    if (mode === 'align') { p.video.pause(); p.seek(to); } else { stop(); goTo(to); }
+  });
+  p.view.addEventListener('pointerup', () => { if (from && !from.moved && mode === 'compare') toggle(); from = null; });
+  p.view.addEventListener('pointercancel', () => { from = null; });
+}
+
+// ---- 見比べる ----
+$('btnCompare').addEventListener('click', () => {
+  for (const p of panes) { p.video.pause(); p.mark = p.pos; }
+  lo = Math.max(-BEFORE, ...panes.map((p) => -p.mark));
+  hi = Math.min(AFTER, ...panes.map((p) => p.end - p.mark));
+  if (hi - lo < MIN_RANGE) { $('alignMsg').textContent = '動画の端から少し離れた瞬間に合わせてください。'; return; }
+  if (kept) keepModel();
+  $('seek').min = lo; $('seek').max = hi;
+  // つまみの中心が動く幅に合わせて、印を置く
+  const f = -lo / (hi - lo); $('markLine').style.left = `calc(8px + (100% - 16px) * ${f} - 1px)`;
+  show('compare');
+  play(lo);
+});
+$('btnAgain').addEventListener('click', () => { stop(); for (const p of panes) p.seek(p.mark); show('align'); });
+$('seek').addEventListener('input', () => { stop(); goTo(+$('seek').value); });
+$('btnPlay').addEventListener('click', toggle);
+$('speeds').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  rate = +b.dataset.rate; drawControls();
+  if (playing) for (const p of panes) p.video.playbackRate = rate;
+});
+function drawControls() {
+  $('btnPlay').innerHTML = playing ? PAUSE : PLAY;
+  $('btnPlay').setAttribute('aria-label', playing ? '一時停止' : '再生');
+  for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(+b.dataset.rate === rate));
+}
+function goTo(x) { t = clamp(x, lo, hi); $('seek').value = t; for (const p of panes) p.seek(p.mark + t); }
+function stop() {
+  playNo++;
+  if (playing) for (const p of panes) p.video.pause();
+  playing = false; drawControls();
+}
+function toggle() { if (playing) { stop(); goTo(t); } else play(t >= hi - FRAME ? lo : t); }
+
+async function play(from) {
+  stop();
+  const no = playNo; playing = true; drawControls();
+  goTo(from);
+  await Promise.all(panes.map((p) => p.settled())); // 2本とも位置が決まってから、いっしょに始める
+  if (no !== playNo) return;
+  for (const p of panes) p.video.playbackRate = rate;
+  try { await Promise.all(panes.map((p) => p.video.play())); } catch (e) { if (no === playNo) stop(); return; }
+  if (no === playNo) requestAnimationFrame(() => tick(no));
+}
+// お手本に自分を合わせ続ける。ずれが小さいうちは速さで寄せ、大きいときだけ位置を直す
+function tick(no) {
+  if (no !== playNo) return;
+  const a = model.video, b = self.video;
+  t = clamp(a.currentTime - model.mark, lo, hi); $('seek').value = t;
+  if (t >= hi - 0.005 || a.ended || b.ended) {
+    for (const p of panes) p.video.pause();
+    goTo(hi);
+    setTimeout(() => { if (no === playNo) play(lo); }, LOOP_HOLD);
+    return;
+  }
+  const gap = (b.currentTime - self.mark) - (a.currentTime - model.mark);
+  if (Math.abs(gap) > 0.3) { if (!b.seeking) b.currentTime = self.mark + t; }
+  else if (Math.abs(gap) > 0.02) b.playbackRate = rate * (gap > 0 ? 0.8 : 1.25);
+  else if (Math.abs(gap) < 0.008 && b.playbackRate !== rate) b.playbackRate = rate;
+  requestAnimationFrame(() => tick(no));
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); for (const p of panes) p.video.pause(); } });
+
+// ---- 始まり: 前に選んだお手本があれば、出しておく ----
+drawControls(); show('choose');
+keep.load().then(async (rec) => {
+  if (!rec || model.blob) return; // 先に選び始めていたら、そちらを使う
+  model.mark = rec.mark; kept = true;
+  if (!await open(model, rec.blob, rec.mark) && model.blob === rec.blob) { kept = false; show('choose'); }
+}).catch(() => {});
+</script>
+</body>
+</html>
