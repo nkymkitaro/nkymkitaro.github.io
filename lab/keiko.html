@@ -75,6 +75,11 @@ footer p{margin:0}
 .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-bottom:4px}
 .g label{font-weight:800;font-size:.9rem}
 .g input,#memo,.line{width:100%;height:46px;border:0;border-bottom:2px solid var(--ink);background:var(--tint);padding:0 10px;font-size:1rem;border-radius:0}
+.pk{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pk button{min-height:44px;padding:0 12px;border-radius:8px;border:2px solid var(--rule);font-weight:800;font-size:.92rem;font-variant-numeric:tabular-nums}
+.pk .has{border-color:var(--ink)}.pk .on{border-color:var(--ink);background:var(--ink);color:#fff}
+.r .same{margin:6px 0 0}.same.on{background:var(--ink);color:#fff}
+.ed{background:var(--tint);padding:10px;margin-top:6px}.ed .c button,.ed .pk button{background:#fff}.ed .pk .on{background:var(--ink)}.ed .same{background:var(--ink);color:#fff}
 .off{margin:0;font-size:.85rem;font-weight:500;color:var(--soft)}
 #of{padding-bottom:8px}#om{margin:4px 0 0}#ob,#wt{display:block}
 .c #oa{background:#fff;border:2px solid var(--ink);font-weight:900}
@@ -122,7 +127,9 @@ footer p{margin:0}
 
 <script type="module">
 import * as K from './js/kensoku-log.js?v=20261218a';
-const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg'; // LIST: [{id,at,d,ki,ji,su,memo,w:{技:数},[自分の稽古のk]:数}]
+const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menu'; // MENU: 道場のいつもの基本稽古 {m:分,p:[中身]}
+const KINDS=['正面','上下','左右面','早素振り','片手'], PARTS=['切り返し','面','小手','胴','突き','小手面','出ばな技','応じ技','引き技','打ち込み','掛かり稽古'];
+// 記録の1件(LIST): // LIST: [{id,at,d,ki,ji,su,memo,w:{技:数},[自分の稽古のk]:数,sk:{素振りの種類:本数。''は種類なし},kp:[基本稽古の中身]}]
 const OWN_MAX=5; // 自分で足せる稽古の数(外したものは数えない)
 const $=i=>document.getElementById(i), p2=n=>String(n).padStart(2,'0'), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
@@ -134,18 +141,20 @@ const num=s=>parseInt(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.ch
 const hm=m=>m<60?`${m}分`:`${Math.floor(m/60)}時間${m%60?m%60+'分':''}`;
 const ITEMS=[['ki','基本稽古','分',[10,15,20,30,45,60],300],['ji','地稽古','分',[10,15,20,30,45,60],300],['su','素振り','本',[50,100,200,300,500],5000]];
 const WAZA=['面','小手','胴','突き'], METS={ki:6.5,ji:7.5};
+const total=o=>Object.values(o||{}).reduce((a,v)=>a+(+v||0),0);
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null||Array.isArray(v)!==Array.isArray(d)?d:v}catch(e){return d}};
-let S={list:[],kg:0,own:[]}, days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
+let S={list:[],kg:0,own:[],menu:null}, kind='', ed=null, days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
 const mine=h=>h&&/^k-/.test(h.id); // hand のうち、この画面で入れた素振り(id は k-記録のid)
 function pull(){
   days=K.mergeDays(read(K.DAYS_KEY,{}),K.summarize(read(K.LOG_KEY,[]))); hand=read(K.HAND_KEY,[]);
   const su=Object.fromEntries(hand.filter(mine).map(h=>[h.id,h.n]));
-  S.list=read(LIST,[]).filter(e=>e&&e.id&&/^\d{4}-\d\d-\d\d$/.test(e.d)).map(e=>({...e,ki:+e.ki||0,ji:+e.ji||0,su:+su['k-'+e.id]||0,memo:String(e.memo||''),w:e.w||{}}));
+  S.list=read(LIST,[]).filter(e=>e&&e.id&&/^\d{4}-\d\d-\d\d$/.test(e.d)).map(e=>({...e,ki:+e.ki||0,ji:+e.ji||0,su:+su['k-'+e.id]||0,memo:String(e.memo||''),w:e.w||{},kp:Array.isArray(e.kp)?e.kp:[]})).map(e=>({...e,sk:total(e.sk)===e.su?e.sk||{}:{'':e.su}}));
+  const mn=read(MENU,{}); S.menu=mn.m>0&&Array.isArray(mn.p)?mn:null;
   S.own=read(OWN,[]).filter(o=>o&&/^o/.test(o.k)); S.kg=+read(KG,0)||0;
 }
 function push(){ // 残せたら true
   hand=hand.filter(h=>!mine(h)).concat(S.list.filter(e=>e.su).map(e=>({id:'k-'+e.id,at:e.at,d:e.d,n:e.su})));
-  try{localStorage.setItem(LIST,JSON.stringify(S.list));localStorage.setItem(OWN,JSON.stringify(S.own));localStorage.setItem(K.HAND_KEY,JSON.stringify(hand));localStorage.setItem(KG,JSON.stringify(S.kg));return true}
+  try{localStorage.setItem(LIST,JSON.stringify(S.list));localStorage.setItem(OWN,JSON.stringify(S.own));localStorage.setItem(K.HAND_KEY,JSON.stringify(hand));localStorage.setItem(KG,JSON.stringify(S.kg));localStorage.setItem(MENU,JSON.stringify(S.menu||{}));return true}
   catch(e){pull();draw();toast('この端末の空きが足りず、残せませんでした',false);return false}
 }
 const items=()=>[...ITEMS,...S.own.filter(o=>!o.off||(D&&D[o.k])).map(o=>[o.k,o.n,o.u,o.u==='分'?[10,15,20,30,45,60]:[10,20,30,50,100],o.u==='分'?300:5000])];
@@ -170,9 +179,13 @@ function draw(){
   $('mt').textContent=`${y}年${mo}月`; $('next').disabled=view>=t.slice(0,7);
   $('cal').innerHTML=[...'月火水木金土日'].map(c=>`<i>${c}</i>`).join('')+'<span></span>'.repeat(lead)+ds.map((d,i)=>`<button data-d="${d}" class="${has(d)?'on':''} ${d===sel?'sel':''}" ${d>t?'disabled':''} aria-label="${md(d)}${has(d)?' 記録あり':''}" aria-pressed="${d===sel}">${i+1}</button>`).join('');
   const li=on(sel).map(e=>{const w=WAZA.filter(x=>e.w[x]).map(x=>`${x} ${e.w[x]}本`).join('・'),c=kcal(e);
-    return `<li><b>${esc(say(e))}</b>${w?`<p>${w}</p>`:''}${e.memo?`<p>${esc(e.memo)}</p>`:''}${c?`<p class="k">約${c}kcal</p>`:''}<button class="tx" data-e="${e.id}">直す</button><button class="tx" data-x="${e.id}">消す</button></li>`}).join('');
+    const kp=e.ki?e.kp.join('・'):'',sk=KINDS.filter(x=>e.sk[x]).map(x=>`${x} ${e.sk[x]}本`).join('・');
+    return `<li><b>${esc(say(e))}</b>${kp?`<p>基本稽古：${esc(kp)}</p>`:''}${sk?`<p>素振り：${sk}</p>`:''}${w?`<p>${w}</p>`:''}${e.memo?`<p>${esc(e.memo)}</p>`:''}${c?`<p class="k">約${c}kcal</p>`:''}<button class="tx" data-e="${e.id}">直す</button><button class="tx" data-x="${e.id}">消す</button></li>`}).join('');
   $('day').innerHTML=`<h2>${sel===t?'今日　':''}${md(sel)}</h2><ul>${meas(sel)?`<li><b>素振り ${meas(sel)}本</b><p class="k">素振ログの分</p>${K.shotOn(days,sel)?'<button class="tx" data-fix>本数を直す</button><p id="fx" hidden><span class="v"><input id="fn" inputmode="numeric" maxlength="4" aria-label="正しい本数">本</span>　<button class="tx" data-fok>この本数にする</button></p>':''}</li>`:''}${li}</ul>${sel===t?'':`<button class="tx" data-a>この日の稽古を記録する</button>`}${!has(sel)&&sel===t?'<p class="k">記録すると、ここに出ます。</p>':''}`;
 }
+function menuHtml(){const m=S.menu;
+  if(ed)return `<div class="ed"><b>いつもの基本稽古</b><div class="pk">${PARTS.map(x=>`<button data-part="${x}" class="${ed.p.includes(x)?'on':''}" aria-pressed="${ed.p.includes(x)}">${x}</button>`).join('')}</div><div class="r"><div><label for="em">時間</label><span class="v"><input id="em" inputmode="numeric" maxlength="3" value="${ed.m||''}" placeholder="0">分</span></div></div><button class="same" data-mok>この内容を登録する</button></div>`;
+  return m?`<button class="same" data-menu>いつもの基本稽古 ${m.m}分<small>${esc(m.p.join('・'))}</small></button><button class="tx off" data-med>いつもの内容を変える</button>`:'<button class="tx" data-med>道場のいつもの内容を登録する</button>'}
 function sheet(){
   const o=!!D; $('sh').hidden=$('ov').hidden=!o; document.body.classList.toggle('lock',o); if(!o)return;
   const t=back(0), y=back(1), other=D.d!==t&&D.d!==y;
@@ -181,19 +194,24 @@ function sheet(){
   $('dl').classList.toggle('on',other); $('dn').textContent=other?md(D.d):'日付を選ぶ'; $('di').max=t; $('di').value=D.d;
   const l=newest(main); $('same').hidden=!!D.id||!l; if(l)$('same').innerHTML=`前回と同じ<small>${esc(say(l))}</small>`;
   $('rows').innerHTML=items().map(([k,n,u,c])=>{const a=k==='su'?meas(D.d):0;
-    return `<div class="r"><div><label for="i-${k}">${a?'ほかに振った素振り':esc(n)}</label><span class="v"><input id="i-${k}" data-k="${k}" inputmode="numeric" maxlength="4" placeholder="0" value="${D[k]||''}">${u}</span></div>${a?`<p class="auto">素振ログの${a}本は、もう入っています</p>`:''}<div class="c">${c.map(v=>`<button data-c="${k}" data-v="${v}">${v}</button>`).join('')}</div>${k[0]==='o'?`<button class="tx off" data-off="${k}" aria-label="${esc(n)}を項目から外す">項目から外す</button>`:''}</div>`}).join('');
+    return `<div class="r"><div><label for="i-${k}">${a?'ほかに振った素振り':esc(n)}</label><span class="v"><input id="i-${k}" data-k="${k}" inputmode="numeric" maxlength="4" placeholder="0" value="${(k==='su'?D.sk[kind]:D[k])||''}">${u}</span></div>${a?`<p class="auto">素振ログの${a}本は、もう入っています</p>`:''}${k==='su'?`<div class="pk" id="kd">${KINDS.map(x=>`<button data-kind="${x}"></button>`).join('')}</div>`:''}<div class="c">${c.map(v=>`<button data-c="${k}" data-v="${v}">${v}</button>`).join('')}</div>${k==='ki'?menuHtml():''}${k[0]==='o'?`<button class="tx off" data-off="${k}" aria-label="${esc(n)}を項目から外す">項目から外す</button>`:''}</div>`}).join('');
   $('wz').innerHTML=WAZA.map((w,i)=>`<label>${w}<input id="w-${i}" data-w="${w}" inputmode="numeric" maxlength="4" placeholder="0" value="${D.w[w]||''}"></label>`).join('');
   $('wz').hidden=!wOpen; $('wt').setAttribute('aria-expanded',wOpen); $('memo').value=D.memo; live();
 }
+const first=()=>D.sk['']?'':Object.keys(D.sk)[0]||''; // 開いたときに選んでおく素振りの種類
+const usual=()=>!!S.menu&&D.ki===S.menu.m&&D.kp.join()===S.menu.p.join();
+const setSu=n=>{if(n)D.sk[kind]=n;else delete D.sk[kind];D.su=total(D.sk)};
 function live(){
-  document.querySelectorAll('[data-c]').forEach(b=>{const o=D[b.dataset.c]===+b.dataset.v;b.classList.toggle('on',o);b.setAttribute('aria-pressed',o)});
+  document.querySelectorAll('[data-c]').forEach(b=>{const o=(b.dataset.c==='su'?D.sk[kind]:D[b.dataset.c])===+b.dataset.v;b.classList.toggle('on',o);b.setAttribute('aria-pressed',o)});
+  document.querySelectorAll('[data-kind]').forEach(b=>{const x=b.dataset.kind,n=D.sk[x];b.textContent=n?`${x} ${n}`:x;b.classList.toggle('on',x===kind);b.classList.toggle('has',!!n);b.setAttribute('aria-pressed',x===kind)});
+  const mb=document.querySelector('[data-menu]'); if(mb){const o=usual();mb.classList.toggle('on',o);mb.setAttribute('aria-pressed',o)}
   const c=kcal(D), m=mins(D), some=m||D.su||S.own.some(o=>D[o.k])||D.memo.trim()||WAZA.some(w=>D.w[w]);
-  $('tot').textContent=m?`合計 ${hm(m)}${c?`・約${c}kcal`:''}`:'';
+  $('tot').textContent=[m&&`合計 ${hm(m)}`,c&&`約${c}kcal`,D.su&&`素振り ${D.su}本`].filter(Boolean).join('・');
   $('kb').textContent=S.kg?`体重 ${S.kg}kg`:'カロリーの目安も出す';
   $('ok').textContent=D.id?'直した内容で記録する':some?'記録する':'稽古した日として記録する';
 }
 let opener=null;
-const open=(d,e)=>{opener=document.activeElement;D=e?JSON.parse(JSON.stringify(e)):{d,ki:0,ji:0,su:0,memo:'',w:{}};wOpen=!!e&&WAZA.some(w=>e.w[w]);$('kw').hidden=true;form(false);$('toast').hidden=true;sheet();$('sh').scrollTop=0;$('x').focus()};
+const open=(d,e)=>{opener=document.activeElement;D=e?JSON.parse(JSON.stringify(e)):{d,ki:0,ji:0,su:0,memo:'',w:{},sk:{},kp:[]};kind=first();ed=null;wOpen=!!e&&WAZA.some(w=>e.w[w]);$('kw').hidden=true;form(false);$('toast').hidden=true;sheet();$('sh').scrollTop=0;$('x').focus()};
 const close=()=>{D=null;sheet();if(opener&&opener.isConnected)opener.focus()};
 const toast=(s,un=true)=>{$('undo').hidden=!un;$('tt').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,7000)};
 const keep=()=>{before=JSON.stringify([S.list,hand])};
@@ -212,10 +230,16 @@ $('day').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   else open(sel)};
 document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{D.d=back(+b.dataset.b);sheet()});
 $('di').onchange=()=>{const v=$('di').value;if(v&&v<=back(0))D.d=v;sheet()};
-$('same').onclick=()=>{const l=newest(main);D.ki=l.ki;D.ji=l.ji;D.su=meas(D.d)?0:l.su;S.own.forEach(o=>{D[o.k]=o.off?0:l[o.k]||0});sheet()};
-$('rows').onclick=e=>{const q=e.target.closest('[data-off]');if(q){const o=S.own.find(o=>o.k===q.dataset.off);o.off=true;D[o.k]=0;push();sheet();$('ob').focus();return}const b=e.target.closest('[data-c]');if(!b)return;const k=b.dataset.c,v=+b.dataset.v;D[k]=D[k]===v?0:v;$('i-'+k).value=D[k]||'';live()};
-$('rows').oninput=e=>{const k=e.target.dataset.k;if(k){D[k]=Math.min(num(e.target.value),items().find(i=>i[0]===k)[4]);live()}};
-$('rows').addEventListener('focusout',e=>{const k=e.target.dataset.k;if(k&&D)e.target.value=D[k]||''});
+$('same').onclick=()=>{const l=newest(main);D.ki=l.ki;D.ji=l.ji;D.kp=[...l.kp];D.sk=meas(D.d)?{}:{...l.sk};D.su=total(D.sk);kind=first();S.own.forEach(o=>{D[o.k]=o.off?0:l[o.k]||0});sheet()};
+$('rows').onclick=e=>{const q=e.target.closest('[data-off]');if(q){const o=S.own.find(o=>o.k===q.dataset.off);o.off=true;D[o.k]=0;push();sheet();$('ob').focus();return}const g=e.target.closest('button');if(!g)return;
+  if(g.dataset.kind){kind=kind===g.dataset.kind?'':g.dataset.kind;$('i-su').value=D.sk[kind]||'';live();return}
+  if('menu' in g.dataset){if(usual()){D.ki=0;D.kp=[]}else{D.ki=S.menu.m;D.kp=[...S.menu.p]}$('i-ki').value=D.ki||'';live();return}
+  if('med' in g.dataset){ed=S.menu?{m:S.menu.m,p:[...S.menu.p]}:{m:D.ki||30,p:[]};sheet();document.querySelector('[data-part]').focus();return}
+  if(g.dataset.part){const x=g.dataset.part;ed.p=PARTS.filter(y=>y===x?!ed.p.includes(x):ed.p.includes(y));const o=ed.p.includes(x);g.classList.toggle('on',o);g.setAttribute('aria-pressed',o);return}
+  if('mok' in g.dataset){if(!ed.m){$('em').focus();return}S.menu=ed;ed=null;D.ki=S.menu.m;D.kp=[...S.menu.p];if(push()){sheet();document.querySelector('[data-menu]').focus()}return}
+  const b=e.target.closest('[data-c]');if(!b)return;const k=b.dataset.c,v=+b.dataset.v;if(k==='su'){setSu(D.sk[kind]===v?0:v);$('i-su').value=D.sk[kind]||'';live();return}D[k]=D[k]===v?0:v;$('i-'+k).value=D[k]||'';live()};
+$('rows').oninput=e=>{if(e.target.id==='em'){ed.m=Math.min(num(e.target.value),300);return}const k=e.target.dataset.k;if(k==='su'){setSu(Math.min(num(e.target.value),5000));live()}else if(k){D[k]=Math.min(num(e.target.value),items().find(i=>i[0]===k)[4]);live()}};
+$('rows').addEventListener('focusout',e=>{const k=e.target.dataset.k;if(k&&D)e.target.value=(k==='su'?D.sk[kind]:D[k])||''});
 $('wz').oninput=e=>{D.w[e.target.dataset.w]=num(e.target.value);live()};
 let unit='分';
 const units=()=>document.querySelectorAll('[data-u]').forEach(b=>{b.classList.toggle('on',b.dataset.u===unit);b.setAttribute('aria-pressed',b.dataset.u===unit)});
@@ -240,13 +264,14 @@ $('ok').onclick=()=>{keep();D.memo=D.memo.trim();const e=D,ed=!!e.id;
   sel=e.d;view=e.d.slice(0,7);close();draw();toast(ed?'直しました':`${e.d===back(0)?'今日':md(e.d)}の稽古を記録しました`)};
 $('undo').onclick=()=>{[S.list,hand]=JSON.parse(before);$('toast').hidden=true;if(push())draw()};
 // バックアップ: 素振ログと同じファイルに、稽古の記録(keiko)を足す。素振ログの画面でも、素振りの分は読める
-$('save').onclick=()=>{const b={...K.makeBackup(read(K.LOG_KEY,[]),days,read(K.GOAL_KEY,{}),hand),keiko:{list:S.list,own:S.own}};
+$('save').onclick=()=>{const b={...K.makeBackup(read(K.LOG_KEY,[]),days,read(K.GOAL_KEY,{}),hand),keiko:{list:S.list,own:S.own,menu:S.menu}};
   const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(b)],{type:'application/json'}));a.href=u;a.download=`mitori-keiko-${back(0)}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('書き出しました',false)};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;
   try{const b=JSON.parse(await f.text()),m=K.mergeBackup({log:read(K.LOG_KEY,[]),days,goal:read(K.GOAL_KEY,{}),hand},b),k=b.keiko||{},map={};
     for(const o of k.own||[]){const same=S.own.find(x=>x.n===o.n&&x.u===o.u);if(same)map[o.k]=same.k;else{map[o.k]=o.k;S.own.push({...o,off:o.off||S.own.filter(x=>!x.off).length>=OWN_MAX})}}
     const ids=new Set(S.list.map(e=>e.id)),add=(k.list||[]).filter(e=>e&&e.id&&!ids.has(e.id)).map(e=>Object.fromEntries(Object.entries(e).map(([q,v])=>[map[q]||q,v])));
+    if(!S.menu&&k.menu&&k.menu.m>0&&Array.isArray(k.menu.p))S.menu=k.menu;
     S.list=S.list.concat(add);hand=m.hand;
     localStorage.setItem(K.LOG_KEY,JSON.stringify(m.log.slice(-5000)));localStorage.setItem(K.DAYS_KEY,JSON.stringify(m.days));localStorage.setItem(K.GOAL_KEY,JSON.stringify(m.goal));
     if(push()){pull();draw();toast(add.length||m.added?'読み込みました':'新しい記録はありませんでした',false)}
