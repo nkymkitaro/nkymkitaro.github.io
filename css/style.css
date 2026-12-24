@@ -2275,6 +2275,26 @@ body.mode-monitor #monitorArea:not(.replaying) .cam-selector button.has-thumb { 
 .cam-resume { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 8; width: auto; min-height: 56px; margin: 0; padding: 0 22px; border: 0; border-radius: 14px; background: #fff; color: #0c1636; font: inherit; font-size: 1rem; font-weight: 900; white-space: nowrap; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
 .cam-resume[hidden] { display: none; }
 
+/* 自分のカメラの映像がまだないときの案内(js/camera-guide.js。2026-12-25)。映像の場所の真ん中 */
+.cam-guide { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 8; width: min(84vw, 360px); color: #fff; }
+.cam-guide[hidden] { display: none; }
+.cam-guide p { margin: 0; }
+.cam-guide span { display: inline-block; }
+.cam-guide-title { font-size: 1.25rem; font-weight: 900; line-height: 1.5; }
+.cam-guide .cam-guide-body { margin-top: 10px; font-size: 1rem; line-height: 1.6; color: rgba(255,255,255,.85); }
+.cam-guide-btn { width: auto; min-height: 56px; margin: 20px 0 0; padding: 0 28px; border: 0; border-radius: 14px; background: #fff; color: #0c1636; font: inherit; font-size: 1rem; font-weight: 900; }
+.cam-guide-qr { width: 180px; height: 180px; margin: 16px auto 0; border-radius: 12px; overflow: hidden; background: #fff; }
+.cam-guide-qr svg { display: block; width: 100%; height: 100%; }
+.cam-guide.is-nudged { animation: cam-guide-nudge var(--dur-slow) var(--ease-out); }
+@keyframes cam-guide-nudge { 50% { transform: translate(-50%, -50%) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .cam-guide.is-nudged { animation: none; } }
+body.cam-guide-on :is(.state-bands, .mw-guide, #mwFlip) { visibility: hidden; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .cam-guide { left: 36%; top: 56%; }
+  .cam-guide-btn { min-height: 48px; margin-top: 14px; }
+  .cam-guide-qr { width: 130px; height: 130px; margin-top: 10px; }
+}
+
 /* テレビに映す(試験中。js/tv-cast.js) */
 .tv-cast-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tv-cast-row .link-btn { margin: 0; }

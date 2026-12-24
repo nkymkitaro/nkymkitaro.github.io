@@ -344,6 +344,8 @@ function init() {
   main.addEventListener('click', () => {
     markOp();
     const k = MODES[cur].k;
+    // カメラの映像がまだないとき(js/camera-guide.js の案内が出ている間)は始めない。案内のほうへ目を向けてもらう
+    if (k !== 'log' && !st.rec && !st.delay && document.body.classList.contains('cam-guide-on')) { document.dispatchEvent(new CustomEvent('kendovar-need-camera')); return; }
     // 素振ログから離れた直後は、カメラが撮影に戻ってから押したことにする
     if (sub && k !== 'log' && (sub.busy || sub.open)) { sub.set(false).then(() => { if (MODES[cur].k === k) main.click(); }); return; }
     if (k === 'var') {

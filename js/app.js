@@ -14,6 +14,7 @@ import { attachPress } from './press-feedback.js';
 import { diagOn, diagSet, diagTime } from './diag.js';
 import { DelayCodec } from './delay-codec.js';
 import { watchCamera } from './camera-resume.js';
+import { createCameraGuide } from './camera-guide.js';
 import { motionMs } from './motion.js';
 import { initInstallPrompt } from './install-prompt.js';
 import { maybeShowHomeNudge, maybeShowHomeNudgeLandscape } from './home-nudge.js';
@@ -131,6 +132,20 @@ function leaveSetupScreen() {
 }
 
 let liveStartSent = false;
+// 自分のカメラの映像がまだないときの案内(js/camera-guide.js)
+const cameraGuide = createCameraGuide({
+  parent: document.getElementById('monitorArea'),
+  onRetry: () => {
+    try { sessionStorage.setItem(RETURNED_KEY, '1'); } catch (err) { /* 数え直すだけ */ }
+    window.location.reload(); // 断ったあとは、開き直さないと許可を聞き直さない端末がある
+  },
+});
+cameraLink.localMonitorVideo.addEventListener('playing', () => cameraGuide.hide()); // 切り替えボタンなど、ほかの道で映り始めたとき
+document.addEventListener('kendovar-need-camera', () => cameraGuide.nudge()); // 案内が出ている間に、撮影のボタンを押した(lab/js/mode-wheel.js)
+// 映せる映像があるか(自分のカメラか、つながっているスマホ)
+function hasAnyVideo() {
+  return !!cameraLink.localMonitorVideo.srcObject || cameraLink.getAllSources().some((src) => src.id !== 'local' && src.connected);
+}
 function startMonitor() {
   leaveSetupScreen();
   document.getElementById('monitorArea').style.display = 'block';
@@ -144,7 +159,10 @@ function startMonitor() {
   // 親機のカメラの向き: 初めては自撮り(前面)、そのあとは最後に使った向き(中山さん 2026-11-22 案A)
   cameraLink.monitorFacing = readLocal(FACING_KEY) === 'environment' ? 'environment' : 'user';
   // 表示サイズは映像の縦横比に合わせてReplayPlayer側で自動調整する
+  cameraGuide.wait();
+  cameraLink.onLocalCameraError = (err) => { if (!hasAnyVideo()) cameraGuide.fail(err); };
   cameraLink.startAsMonitor(() => {
+    cameraGuide.hide();
     { // 実際に開いた向きに合わせる(前面がない端末などでは、頼んだ向きと違うことがある)
       const tr = cameraLink.localMonitorVideo.srcObject && cameraLink.localMonitorVideo.srcObject.getVideoTracks()[0];
       const f = tr && tr.getSettings ? tr.getSettings().facingMode : null;
@@ -417,6 +435,7 @@ function handleCamsChanged(sources) {
   const hasNewCamera = connectedIds.some((id) => !knownCamIds.has(id));
   connectedIds.forEach((id) => knownCamIds.add(id));
   if (hasNewCamera && knownCamIds.size > 1) closeJoinQr();
+  if (connectedIds.some((id) => id !== 'local')) cameraGuide.hide(); // スマホの映像が映るので、案内は要らない
   sources.forEach((src) => {
     if (!recorder.listCameraIds().includes(src.id)) {
       recorder.registerCamera(src.id, src.label, () => src.videoEl);
@@ -1008,6 +1027,7 @@ function fsTouch(e) {
   const anyTap = document.body.classList.contains('mode-monitor') && !document.fullscreenElement
     && (btn || Date.now() - fsExitAt > 20000) && !(t.closest && t.closest('[role="dialog"], dialog'));
   const rec = e.type === 'click' && t.closest && t.closest('#labRec');
+  if (!btn && document.body.classList.contains('cam-guide-on')) return; // カメラの許可の案内が出ている間は入らない(アドレス欄を使うため)
   if (!anyTap && (!rec || document.getElementById('monitorArea').classList.contains('lab-recording'))) return; // 録画を始めるときだけ
   pendingKeep = true;
   enterBrowserFullscreen(); // 触った操作の中で呼ぶ(ブラウザの決まり)
@@ -1019,6 +1039,7 @@ document.addEventListener('click', fsTouch, true);
 // 横向きにしたのに全画面でないとき、1回だけ「押すと全画面」と知らせる(Android の Chrome など、全画面に入れる端末だけ)
 let fsHintShown = false;
 function maybeHintFullscreen() {
+  if (document.body.classList.contains('cam-guide-on')) return; // カメラの許可の案内が先
   if (cameraLink.localLent) return; // 素振ログを測っている間は、測る画面の知らせを優先する
   if (!document.fullscreenEnabled && document.body.classList.contains('mode-monitor') && window.innerWidth > window.innerHeight) { maybeShowHomeNudgeLandscape(); return; } // iPhone: 全画面にできないので、ホーム画面への追加を1回だけ勧める
   if (fsHintShown || document.fullscreenElement || !document.fullscreenEnabled || getDisplayMode() === 'home_screen') return;
@@ -1275,6 +1296,7 @@ let delayStarting = false;
 async function startDelayDisplay(sec) {
   if (player.delayMode && !player.isReplay) { changeDelaySec(sec); return; } // ディレイ中に秒数を選んだら、止めずに切り替える(2026-11-22)
   if (player.isReplay || player.delayMode || delayStarting) return;
+  if (!hasAnyVideo()) { cameraGuide.nudge(); return; }
   delayStarting = true;
   diagSet('ディレイ秒', sec);
   closeSettings();
