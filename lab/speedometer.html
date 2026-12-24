@@ -85,7 +85,7 @@
   .pgs { display: flex; gap: 12px; justify-content: center; } .pg { width: clamp(84px, 26vw, 120px); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 18px; background: rgba(255,255,255,.07); border: 1.5px solid rgba(255,255,255,.18); } .pg { position: relative; } .pgk { position: absolute; top: 7px; left: 9px; font-style: normal; font-size: .9rem; font-weight: 900; color: #e0353b; } .pg svg { width: 70%; height: auto; } .pgw { display: flex; flex-direction: column; align-items: center; } .help .pg b, .help .pgn b { border: 0; } .pg b { font-size: .95rem; font-weight: 900; white-space: nowrap; } .pgn { margin-top: 16px; font-size: .9rem; color: rgba(255,255,255,.8); } .pgn b { font-size: 1.4rem; color: #fff; margin: 0 2px; } @media (orientation: landscape) { .pgw { margin-top: 40px; } .pg { width: clamp(80px, 15vw, 110px); padding: 10px 4px 8px; } .pgn { margin-top: 10px; } } /* 撮り方はピクトグラム3枚(2026-12-10 中山さん「ピクトグラムにしたい」) */
   .help .steps { text-align: left; margin: 0; padding-left: 1.6em; line-height: 1.7; }
   .help .steps li { margin: 6px 0; }
-  .help .steps b, .help div div b { color: #fff; border-bottom: 2px solid #d6343a; }
+  .help .steps b, .help > div:not(.cs) div b { color: #fff; border-bottom: 2px solid #d6343a; }
   .help { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1rem; font-weight: 800; line-height: 1.8; padding: 16px; background: rgba(7,13,34,.55); }
   /* 下の段: 表示の切り替え(名前の帯)と、はじめる・とめる */
   .dock { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--n900); }
@@ -186,12 +186,12 @@
   .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
   /* 横向きの結果(2026-12-19 中山さん「横向きにした時にGUIが崩壊しがち」): 画面全体の真ん中に置くと、上のボタン列・下の保存ボタンと重なっていた → 左側(右の列を除く)に置き、上下の余白を取り、はみ出したら中で上下に動かせるように */
   /* 縦向きも(2026-12-19 iPhone SE2 のスクショ: 「この本数で残す」が保存ボタンに重なった)。結果は中で上下に動かせるようにし、保存ボタンの分だけ下をあける */
-  .help:has(.sum) { align-items: safe center; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
-  body:has(#saveBar[style*="flex"]) .help:has(.sum) { bottom: 72px; } /* 結果は保存ボタンの上で止め、はみ出した分は中で動かす(下に潜らせない) */
-  .stage:has(.sum) .wip { opacity: 0; } /* 結果の見出しと重なるので隠す */
+  .help:has(.sum, .cs) { align-items: safe center; overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
+  body:has(#saveBar[style*="flex"]) .help:has(.sum, .cs) { bottom: 72px; } /* 結果は保存ボタンの上で止め、はみ出した分は中で動かす(下に潜らせない) */
+  .stage:has(.sum, .cs) .wip { opacity: 0; } /* 結果の見出しと重なるので隠す */
   .help:has(.sum) .sum { margin: auto 0; }
   @media (orientation: landscape) {
-    .help:has(.sum) { right: var(--rc); align-items: safe center; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; pointer-events: auto; }
+    .help:has(.sum, .cs) { right: var(--rc); align-items: safe center; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 12px; pointer-events: auto; }
     body:has(#saveBar[style*="flex"]) .wip { opacity: 0; } /* 保存ボタンと重なるので、そのあいだは隠す */
     .help:has(.sum) .sum { margin: auto 0; }
   }
@@ -210,6 +210,19 @@
   /* 撮影画面(MITORI)の中に出すとき(?embed=1。lab/js/suburi-mode.js。2026-12-23): 始める・止める・閉じる・カメラの向きは、撮影画面のボタンでする */
   html.embed #btnBack, html.embed .dock, html.embed .band[data-state="idle"] { display: none; }
   html.embed .top { min-height: 64px; }
+  /* 撮影画面の中では、振っている間は数字を出さない(yuta 2026-12-25「リアルタイムでは数字を出す必要はなく、気持ちよく素振りをしてもらうことがだいじ」)。自分の映像だけを大きく見せ、数えたときだけ画面のふちが静かに光る */
+  body.calm :is(.view, .cnt, .rej, .pop, .big, .wip, #ov) { display: none !important; }
+  .beat { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 5px #fff; }
+  .beat.on { animation: beat .6s ease-out; } @keyframes beat { 0% { opacity: 0; } 20% { opacity: .75; } 100% { opacity: 0; } }
+  /* 終わったあと: 本数を主役にし、速さはたたんでおく */
+  .cs { width: min(100%, 360px); text-align: left; line-height: 1.5; margin: auto 0; }
+  .cs h2 { margin: 0; font-size: 1.1rem; font-weight: 900; }
+  .csn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .csn b { font-size: 5.4rem; line-height: 1.15; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .csn b span { font-size: 1.4rem; letter-spacing: 0; margin-left: 4px; }
+  .csn button { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: transparent; color: #fff; font: inherit; font-size: 1.4rem; font-weight: 900; line-height: 1; }
+  .cs p { margin: 4px 0 0; font-size: .95rem; } .cs .csfb { margin-top: 12px; font-size: 1.1rem; font-weight: 900; }
+  .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .cs > div > .csr:first-child { border-top: 2px solid #fff; } .csr span { color: var(--soft); }
+  .cs details { margin-top: 4px; } .cs summary { min-height: 44px; display: flex; align-items: center; font-size: .95rem; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; list-style: none; } .cs summary::-webkit-details-marker { display: none; }
   @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
 </style>
 </head>
@@ -257,7 +270,7 @@
   <button id="camResume" class="camresume" type="button" hidden>押すと、カメラを再開します</button>
   <div id="coach" role="status" aria-live="polite"></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="cnt" id="cnt"><b id="cntN">0</b><span>本</span></div><div class="rej" id="rej"></div>
+  <div class="cnt" id="cnt"><b id="cntN">0</b><span>本</span></div><div class="rej" id="rej"></div><div class="beat" id="beat"></div>
 </main>
 <footer class="dock">
   <button class="flip" id="btnFlip" type="button" aria-label="カメラを切り替える"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><path d="M9.5 13.5a2.8 2.8 0 0 1 5 -1.2M14.5 15.5a2.8 2.8 0 0 1-5 1.2"/></svg><span id="flipTxt">インカメ</span></button>
@@ -266,10 +279,10 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wireBack } from './js/kensoku-log.js?v=20261218a';
+import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261224a';
+const PAGE_VER = '20261225a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -666,10 +679,27 @@ const REL_MIN = 10;
 function aiFracAt(t) { const w = aiTL.filter((q) => q[0] >= t - 0.6 && q[0] <= t + 0.1); return w.length ? w.reduce((m, q) => m + q[1], 0) / w.length : 0; }
 // 緩めにしておく(速い人の振りを落とさないため): 頭打ちの振りは値を抑えてあるので使う。竹刀が見えた割合は 0.35 以上(歩いて近づく所の空振りは1〜3割)
 function isRel(s) { if (s.lowFps) return false; if (s.relAi == null) s.relAi = aiOn() ? aiFracAt(s.hitT != null ? s.hitT : s.t) : 1; return s.relAi >= 0.35; }
+// 前半と後半のテンポ(1分あたりの本数)。間の休みに引っぱられないよう、となりの振りとの間隔の真ん中の値から出す。20本から
+function paceOf(D) {
+  const T = D.map((s) => s.at || 0).filter(Boolean); if (T.length < 20) return null;
+  const G = T.slice(1).map((t, i) => t - T[i]), half = Math.floor(G.length / 2);
+  const mid = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; }, p = [G.slice(0, half), G.slice(-half)].map((a) => Math.round(60000 / Math.max(200, mid(a))));
+  return p;
+}
+const todayTotal = () => { const d = todayStr(); return readLog().filter((r) => dayOf(r.at) === d).length + readJ(HAND_KEY).reduce((n, h) => n + (h.d === d ? h.n : 0), 0); };
+// 撮影画面の中の結果: 本数が主役。−/＋ で直すと、そのまま記録も直る
+function calmSummary(D, speed) {
+  const n = D.length, T = D.map((s) => s.at || 0).filter(Boolean), sec = T.length > 1 ? Math.round((T[T.length - 1] - T[0]) / 1000) : 0, p = paceOf(D);
+  const prev = readJ(SESS_KEY).filter((x) => x.id !== sessId).pop(), row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
+  return `<div class="cs"><h2>おつかれさまでした</h2><div class="csn"><button type="button" data-fx="-1" aria-label="1本減らす">−</button><b><i id="csN" style="font-style:normal">${n}</i><span>本</span></b><button type="button" data-fx="1" aria-label="1本増やす">＋</button></div>`
+    + `${p && p[1] >= p[0] * 0.95 ? '<p class="csfb">最後までテンポよく振れました</p>' : ''}<div style="margin-top:12px">${row('今日の合計', `<i id="csT" style="font-style:normal">${todayTotal()}</i>本`)}${prev ? row('前回', `${prev.n}本`) : ''}${sec ? row('時間', sec >= 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec}秒`) : ''}${p ? row('1分の本数(前半 → 後半)', `${p[0]} → ${p[1]}本`) : ''}</div>`
+    + `${speed ? `<details><summary>速さの目安を見る</summary><div>${row('平均', `${speed[0]} m/秒`)}${row('最高', `${speed[1]} m/秒`)}</div></details>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
+}
 function summaryHTML() {
   const D = downs(); if (!D.length || isFile) return '';
   const n = D.length, Rl = D.filter(isRel), m = Rl.length, okSpeed = m >= REL_MIN;
   const a = okSpeed ? trimMean(Rl.map(val)) : 0, b = okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
+  if (EMBED) return calmSummary(D, okSpeed ? [fmtAvg(a, m), fmtSw(b)] : null);
   const speedNote = okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`;
   return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
@@ -909,7 +939,7 @@ function prepTick(st, vis) {
   const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: $('detMode').value === 'ai' && swWs.some((W) => W.ready) ? aiOkHist.length >= 10 && aiOkHist.filter(Boolean).length >= aiOkHist.length * 0.5 : vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10 };
   // 重いスマホ(骨格が1秒5回未満・カメラが25コマ未満)は、止めずに1回だけ正直に伝える
   slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
-  if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); toast('このスマホでは、数え落としが出ることがあります'); }
+  if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); if (!EMBED) toast('このスマホでは、数え落としが出ることがあります'); }
   let iss = null, key = '';
   const dark = ['もう少し明るい場所へお願いします', '少し暗いようです。明るい場所へお願いします'];
   if (!c.still) { iss = ['スマホを置いて、固定してください', 'スマホを置いて、固定してください']; key = 'still'; }
@@ -956,6 +986,7 @@ const REJ = { noRaise: 'もう少し振りかぶると数えます', aiStill: '�
 function drawCount(n) {
   const on = running && prepPhase >= 2 && !isFile, c = $('cnt'); c.style.display = on ? 'flex' : 'none';
   if (!on) { cntLast = 0; $('rej').style.display = 'none'; return; }
+  if (EMBED) { if (n > cntLast) { const b = $('beat'); b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); } cntLast = n; return; } // 数字は出さず、ふちが光るだけ
   $('cntN').textContent = n; if (n > cntLast) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } if (n > cntLast && (n === 10 || n === SET_N)) toast(`${n}本！`); cntLast = n; // 区切りの本数で一言(2026-12-10 レビュー: 達成の瞬間をつくる)
   const r = eng.lastRej, now = performance.now();
   if (r && r.at > rejShown && r.at > prepDoneAt && REJ[r.why]) { rejShown = r.at; rejHide = now + 2400; $('rej').textContent = REJ[r.why]; }
@@ -976,11 +1007,13 @@ function draw() {
     tempo += (tempoN - tempo) * (tempoN > tempo ? 0.3 : 0.08);
   }
   display += ((ready ? avg : 0) - display) * 0.12; if (ready && Math.abs(display - avg) < 0.02) display = avg;
-  drawOverlay();
+  const calm = EMBED && running && prepPhase >= 2 && !isFile; document.body.classList.toggle('calm', calm);
+  if (!calm) drawOverlay();
   const hint = coachMsg;
   const cb = $('coach'); if (hint) { cb.style.display = 'flex'; if (cb.textContent !== hint) cb.textContent = hint; } else cb.style.display = 'none';
   speakNew(); drawCount(countNow());
   $('bigTag').textContent = WHICH[which()];
+  if (calm) return; // メーターは描かない(その分、数えるほうに計算を回す)
   if (ui === 'a') drawGauge(last, avg, best, D.length);
   else if (ui === 'b') drawBars(last, avg, best, D);
   else { $('bigN').innerHTML = (running ? fmtSw(display) : '--') + '<span class="u">m/秒</span>'; $('bigN').style.color = colorOf(display); $('bigS').textContent = `今の1本 ${last ? val(last).toFixed(1) : '--'} ・ ${avgLabel(D.length)} ${avg.toFixed(1)} ・ 最高 ${best.toFixed(1)}(${D.length}本)\n${three(last)}`; }
@@ -1165,15 +1198,17 @@ function showPop(vv, pb, pkv) { clearTimeout(popT); document.body.classList.add(
 let saidN = 0, sumDue = 0, pbDue = '';
 function speakNew() {
   if (prepPhase < 2) return;
+  // 撮影画面の中では、振っている間は話さない(本人が声に出して数えることが多い)
   const D = downs(), now = performance.now(), nNow = countNow();
   // 1本ごとの本数は、数えたらすぐ短く読む(2026-12-12 中山さん: 長い読み上げの間に振った分が、数えていないように聞こえた)
-  if (nNow > saidN) { saidN = nNow; lastSwingAt = now; if (nNow % 5 === 0) sumDue = nNow; say(`${nNow}`, true); }
+  if (nNow > saidN) { saidN = nNow; lastSwingAt = now; if (EMBED) return; if (nNow % 5 === 0) sumDue = nNow; say(`${nNow}`, true); }
   else if (nNow < saidN) saidN = nNow;
   // 平均・自己ベストの長い読み上げは、振るのが1.5秒止まってから(振っている最中に話さない)
   if ((sumDue || pbDue) && now - lastSwingAt > 1500 && D.length) {
     let txt = sumDue ? `${D.length}本、平均${fmtAvg(trimMean(D.map(val)), D.length)}、最高${fmtSw(D.reduce((m, x) => Math.max(m, pkOf(x)), 0))}` : '';
     if (pbDue) txt = (txt ? txt + '。' : '') + pbDue; sumDue = 0; pbDue = ''; say(txt, true);
   }
+  if (EMBED) return;
   const s = D[D.length - 1]; if (!s || spoken.has(s)) return;
   if (s.at && now - s.at < 450) return; // 0.45秒待つ: 1本が2つの山に割れたとき、速いほうに替わってから出す
   spoken.add(s); if (now - (s.at || 0) > 3000 && s.at) return;
@@ -1236,12 +1271,13 @@ document.addEventListener('click', (e) => {
   const t = e.target && e.target.closest ? e.target.closest('#btnFixOpen,[data-fx],#btnFixOk') : null; if (!t) return;
   const el = $('sumLog');
   if (t.id === 'btnFixOpen') { selfDone = false; if (el) el.innerHTML = selfBoxHTML(); return; }
-  if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); if (el) el.innerHTML = selfBoxHTML(); return; }
+  if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); if (!EMBED) { if (el) el.innerHTML = selfBoxHTML(); return; } }
   const d = fixN - logged.size; let hand = readJ(HAND_KEY);
   hand = hand.filter((h) => h.id !== fixId); // 同じ回で直し直したときは、前の直しを置きかえる
   if (d !== 0) { fixId = `f${Date.now().toString(36)}`; hand.push({ id: fixId, at: new Date().toISOString(), d: todayStr(), n: d, fix: true, ss: sessId }); } else fixId = null;
   try { localStorage.setItem(HAND_KEY, JSON.stringify(hand)); } catch (x) { toast('残せませんでした'); return; }
   selfDone = true; saveSess(true); if (el) el.innerHTML = selfBoxHTML();
+  if ($('csN')) { $('csN').textContent = fixN; $('csT').textContent = todayTotal(); }
 });
 document.addEventListener('click', async (e) => {
   if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();
