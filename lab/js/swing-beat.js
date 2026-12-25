@@ -18,7 +18,7 @@ export class SwingBeat {
   // out: 鳴らすと決めてからスピーカーに届くまでの秒数。
   // 戻り値: 振り下ろしを見つけたら { at: 鳴らす時刻(now 以降), hit: 手が下り切るころの時刻, late: 間に合わなかった秒数 }、なければ null
   // big: その回のふつうの振りに対する、振りかぶりの大きさ(1 = いつもどおり。音の深さに使う。速さは鳴らす時点ではまだ分からない)
-  // done に、振り終わった1本の { speed, best } を渡す(best: その回でいちばん速い)
+  // done に、振り終わった1本の { speed, best, power } を渡す(best: その回でいちばん速い、power: その人のふだんの速さに対する割合。1 = いつもどおり)
   push(t, y, now, out = 0, done = null) {
     const p = this.prev;
     if (y == null || (p && t <= p[0])) return null;
@@ -54,7 +54,7 @@ export class SwingBeat {
       v = Math.max(v, (P[i - 1][1] - P[i][1]) / (P[i][0] - P[i - 1][0]));
       if (P[i - 1][1] >= goal && P[i][1] <= goal && P[i - 1][1] > P[i][1]) this.leads.push(Math.max(0, Math.min(0.25, P[i - 1][0] + (P[i - 1][1] - goal) / (P[i - 1][1] - P[i][1]) * (P[i][0] - P[i - 1][0]) - f.tc)));
     }
-    const before = this.speeds, best = before.length >= 10 && v > Math.max(...before) * 1.05;
-    before.push(v); if (done) done({ speed: v, best });
+    const before = this.speeds, best = before.length >= 10 && v > Math.max(...before) * 1.05, usual = before.length >= 3 ? mid(before.slice(-20)) : v, power = usual > 0 ? v / usual : 1;
+    before.push(v); if (done) done({ speed: v, best, power });
   }
 }

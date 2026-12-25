@@ -8,37 +8,21 @@ const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) 
 const mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 const sound = new SwingSound(), beat = new SwingBeat();
 let kind = load('mitori.oto.kind', 'taiko'); if (!KINDS[kind]) kind = 'taiko';
-let voice = load('mitori.oto.voice', '1') === '1', facing = load('mitori.cameraFacing', 'user');
+let facing = load('mitori.cameraFacing', 'user');
 
 // ---- はじめの画面 ----
 const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>';
 for (const [k, name] of Object.entries(KINDS)) {
   const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.dataset.k = k; b.innerHTML = `<i></i><span>${name}</span>${SPK}`;
-  b.onclick = () => { kind = k; save('mitori.oto.kind', k); paint(); sound.unlock(); sound.play(k, 0.1); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
+  b.onclick = () => { kind = k; save('mitori.oto.kind', k); paint(); sound.unlock(); sound.play(k, 0.1); sound.ring(1.2, 0.3); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
   $('kinds').append(b);
 }
-function paint() { for (const b of $('kinds').children) b.setAttribute('aria-checked', String(b.dataset.k === kind)); $('voice').setAttribute('aria-checked', String(voice)); }
-$('voice').onclick = () => { voice = !voice; save('mitori.oto.voice', voice ? '1' : '0'); paint(); if (voice) say('いまの、速いです！'); else if (window.speechSynthesis) speechSynthesis.cancel(); };
+function paint() { for (const b of $('kinds').children) b.setAttribute('aria-checked', String(b.dataset.k === kind)); }
 paint();
 function show(id) { for (const x of ['home', 'live', 'result']) $(x).hidden = x !== id; scrollTo(0, 0); }
 function fail(text) { $('msg').textContent = text; $('msg').hidden = false; show('home'); }
 
-// ---- 声。見えたことだけを言う(数は言わない: おわったあとの本数とずれることがあるため) ----
-function say(text) {
-  if (!voice || !window.speechSynthesis) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.15; u.pitch = 1.05; const j = speechSynthesis.getVoices().find((x) => /^ja/i.test(x.lang)); if (j) u.voice = j; speechSynthesis.speak(u); } catch (e) { /* 読み上げのない端末は音だけ */ }
-}
-let hits = [], saidAt = 0, turn = 0; // hits: 音を鳴らした時刻
-function cheer(best) { // 1本ごとに、振り終わってから呼ぶ
-  const n = hits.length; if (n - saidAt < 5) return;
-  let t = '';
-  if (best) t = 'いまの、速いです！';
-  else if (n - saidAt >= 10) {
-    const g = hits.slice(-9).slice(1).map((x, i) => x - hits.slice(-9)[i]), m = g.reduce((a, b) => a + b, 0) / g.length, sd = Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length);
-    t = sd < m * 0.15 ? 'いいリズムです！' : (turn++ % 2 ? 'いい音、鳴っています！' : 'どんどんいきましょう！');
-  }
-  if (t) { saidAt = n; say(t); }
-}
+let hits = []; // 音を鳴らした時刻
 
 // ---- 骨格 ----
 let worker = null, ready = false, busy = false, sentAt = 0, box = null, boxAt = 0;
@@ -67,12 +51,14 @@ function got(d) {
   const y = d.kp ? wristHeight(d.kp) : null;
   guide(y != null, now); if (!opened) return;
   log.push([d.t, y]); lag.push(now / 1000 - d.t);
-  const hit = beat.push(d.t, y, now / 1000, sound.out, (s) => { speeds.push(s.speed); if (s.best) best = hits.length; cheer(s.best); });
+  const hit = beat.push(d.t, y, now / 1000, sound.out, (s) => { speeds.push(s.speed); if (s.best) best = hits.length; sound.ring(s.power); });
   if (!hit) return;
-  hits.push(hit.hit); late.push(hit.late); const wait = hit.at - now / 1000, fushi = hits.length % 10 === 0;
-  sound.play(kind, wait, hit.big); if (fushi) sound.play('fushi', wait + (kind === 'taiko' ? 0.16 : 0.05));
-  setTimeout(() => { const g = $('glow'); g.className = ''; void g.offsetWidth; g.className = fushi ? 'red on' : 'on'; }, Math.max(0, (wait + sound.out) * 1000));
+  hits.push(hit.hit); late.push(hit.late); const wait = hit.at - now / 1000;
+  sound.play(kind, wait, hit.big);
+  glow('on', wait + sound.out);
 }
+// ふちの光
+function glow(cls, wait) { setTimeout(() => { const g = $('glow'); g.className = ''; void g.offsetWidth; g.className = cls; }, Math.max(0, wait * 1000)); }
 // 体が見えたら始める。見えなくなったら、立つ場所を伝える
 function guide(see, now) {
   if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.play('fushi', 0.05); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
@@ -97,11 +83,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && on
 
 function start() {
   if (!navigator.mediaDevices || !v.requestVideoFrameCallback) { fail('ブラウザを新しくしてから、もう一度開いてください'); return; }
-  sound.unlock(); if (voice && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // 声も、押したときに一度呼んでおく(スマホの決まり)
-  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; speeds = []; saidAt = 0; best = 0; beat.reset(); show('live'); startWorker(); openCamera(); awake();
+  sound.unlock();
+  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; speeds = []; best = 0; beat.reset(); show('live'); startWorker(); openCamera(); awake();
 }
 function stop() {
-  on = false; ask++; stopCamera(); if (lock) lock.release().catch(() => {}); if (window.speechSynthesis) speechSynthesis.cancel();
+  on = false; ask++; stopCamera(); if (lock) lock.release().catch(() => {});
   if (!hits.length) { show('home'); return; }
   const n = finalCount(log, hits).n, F = [['いちばん速かったのは', best ? `${best}本目あたり` : ''], ['いちばん長く続いたのは', streak()]].filter((x) => x[1]);
   $('n').textContent = n; $('facts').replaceChildren(...F.map(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); t.textContent = a; x.textContent = b; d.append(t, x); return d; }));

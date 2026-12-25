@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="robots" content="noindex,nofollow">
-<!-- 見本: 素振りに音と声で返す(2026-12-25 中山さん「楽しく振る仕組みはどうする？」「伸びるでしょどう考えても。嬉しいもんね」)。
+<!-- 見本: 素振りに音で返す(2026-12-25 中山さん「楽しく振る仕組みはどうする？」「伸びるでしょどう考えても。嬉しいもんね」)。
      確かめたいのは、振ってから音が出るまでの間が気持ちよく感じられるか。本番の画面からはリンクしない。
      映像は端末の中だけで使い、残さない・送らない。計測の出来事(GA4)も送らない。
+     声はかけず、音だけで表す(同日 中山さん「音で表現しようや」)。
      振っている間は数字を出さない。本数は、おわったあとに swing-recount.js で数え直す。 -->
 <title>素振りの音(MITORI 見本)</title>
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
@@ -29,11 +30,6 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 .kinds [aria-checked=true] i{border:8px solid var(--red)}
 .kinds svg{margin-left:auto;width:26px;height:26px;flex:none;color:var(--shade)}
 .kinds .hit svg{color:var(--red)}
-.sw{display:flex;align-items:center;width:100%;min-height:64px;font-weight:800;text-align:left}
-.sw b{margin-left:auto;flex:none;width:52px;height:32px;border-radius:16px;background:#9aa3bd;padding:3px;transition:background .15s}
-.sw b::after{content:"";display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
-.sw[aria-checked=true] b{background:var(--ink)}
-.sw[aria-checked=true] b::after{transform:translateX(20px)}
 .go{display:block;width:100%;min-height:60px;border-radius:12px;background:var(--red);color:#fff;font-weight:900;font-size:1.15rem}
 .go:disabled{background:#9aa3bd}
 .sub{display:block;width:100%;min-height:52px;margin-top:8px;font-weight:800;color:var(--shade)}
@@ -44,7 +40,6 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 #v.me{transform:scaleX(-1)}
 #glow{position:absolute;inset:0;border:14px solid #fff;opacity:0;pointer-events:none}
 #glow.on{animation:g .45s ease-out}
-#glow.red.on{border-color:var(--red);border-width:26px;animation-duration:.9s}
 @keyframes g{0%{opacity:1}100%{opacity:0}}
 #tell{position:absolute;left:16px;right:16px;top:calc(20px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:clamp(1.3rem,5.4vmin,2.4rem);line-height:1.4;text-shadow:0 0 8px #000,0 0 2px #000}
 .bar{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px}
@@ -60,9 +55,8 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
 <body>
 <main class="w" id="home">
   <h1>振るたびに、音で返します</h1>
-  <p class="lead">押すと、音を聞けます。</p>
+  <p class="lead">速く振るほど、よく響きます。</p>
   <div class="kinds" role="radiogroup" aria-label="音" id="kinds"></div>
-  <button class="sw" role="switch" id="voice"><span>声もかける</span><b></b></button>
   <div class="end">
     <p id="msg" role="alert" hidden></p>
     <button class="go" id="start">素振りをはじめる</button>
