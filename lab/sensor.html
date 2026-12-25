@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>撮りながら測る(試作)</title>
+<style>
+  :root { --navy: #14264d; --red: #c8202f; --line: #d9dee8; --sub: #5b6579; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #111; font: 16px/1.6 -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-bottom: 2px solid var(--navy); padding-bottom: 12px; }
+  h1 { font-size: 1.15rem; margin: 0; color: var(--navy); flex: 1 1 auto; }
+  #state { color: var(--sub); font-size: .9rem; }
+  button, select { font: inherit; border-radius: 8px; border: 1px solid var(--navy); background: #fff; color: var(--navy); padding: 9px 16px; cursor: pointer; }
+  button.main { background: var(--navy); color: #fff; font-weight: 700; }
+  button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  button:disabled { opacity: .35; cursor: default; }
+  button:focus-visible, select:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0; }
+  .big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 8px; }
+  .big div { border-top: 1px solid var(--line); padding-top: 8px; }
+  .big i { display: block; font-style: normal; color: var(--sub); font-size: .85rem; }
+  .big b { font-size: clamp(1.7rem, 8vw, 3.2rem); line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--navy); }
+  .big span { font-size: .85rem; color: var(--sub); margin-left: 4px; }
+  #stage { position: relative; background: #0b1020; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; }
+  #stage.tall { aspect-ratio: 9 / 16; max-height: 74vh; margin: 0 auto; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #hud { position: absolute; right: 14px; bottom: 10px; color: #fff; text-align: right; text-shadow: 0 1px 6px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #hud b { font-size: clamp(2.6rem, 13vw, 5.5rem); line-height: 1; } #hud span { font-size: 1rem; margin-left: 4px; }
+  #dot { position: absolute; left: 14px; top: 12px; color: #fff; background: var(--red); border-radius: 99px; padding: 2px 12px; font-size: .9rem; }
+  [hidden] { display: none !important; }
+  tbody tr { cursor: pointer; } tbody tr:hover, tbody tr.sel { background: #eef3ff; }
+  #seek { flex: 1 1 160px; min-width: 0; accent-color: var(--navy); }
+  canvas { width: 100%; height: 140px; display: block; border: 1px solid var(--line); border-radius: 8px; }
+  #msg { min-height: 1.6em; margin: 10px 0; }
+  .wrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; } th { color: var(--sub); font-weight: 500; font-size: .85rem; }
+  .over { color: var(--red); } details { margin-top: 20px; color: var(--sub); }
+</style></head><body><main>
+<header><h1>撮りながら測る</h1><span id="state">未接続</span><button id="bConn" class="main">接続する</button></header>
+<div id="stage" style="margin-top:16px"><video id="cam" autoplay muted playsinline></video><video id="play" playsinline hidden></video><div id="dot" hidden>撮影中</div><div id="hud" hidden><b id="hudN">0.0</b><span>m/秒</span></div></div>
+<p id="msg" role="status"></p>
+<div class="row"><button id="bRec" class="main" disabled>撮影と計測を始める</button></div>
+<div class="row" id="ctl" hidden><button id="bPlay">再生</button><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="動画の位置"><button id="bSlow">ゆっくり</button></div>
+<div class="row" id="ctl2" hidden><button id="bSaveV" class="main">速さ入りの動画を保存</button><button id="bBack">もう一度撮る</button><span>速さと動画のタイミング <button id="bAdjM" aria-label="速さを0.02秒早める">−</button> <b id="adjN">0.00</b>秒 <button id="bAdjP" aria-label="速さを0.02秒あとにする">＋</button></span></div>
+<div class="row">
+  <button id="bCam">カメラを開く</button><button id="bStill" disabled>向きを合わせる</button><button id="bTurn" disabled>1回転で確かめる</button>
+  <label>竹刀 <select id="len"><option value="120">120cm(一般)</option><option value="117">117cm(高校)</option><option value="114">114cm(中学)</option><option value="101.5">木刀 101.5cm</option></select></label>
+</div>
+<canvas id="cv"></canvas>
+<div class="big"><div><i>今の1本(剣先)</i><b id="now">--</b><span>m/秒</span></div><div><i>平均</i><b id="avg">--</b><span>m/秒</span></div><div><i>本数</i><b id="cnt">0</b><span>本</span></div></div>
+<div class="row"><button id="bCopy" disabled>数字をコピー</button><button id="bCsv" disabled>生の記録を保存</button><button id="bFlip" disabled>上げと下ろしを入れ替える</button></div>
+<div class="wrap"><table><thead><tr><th>本</th><th>時刻</th><th>剣先 m/秒</th><th>回る速さ 度/秒</th><th>下ろす時間 秒</th></tr></thead><tbody id="tb"></tbody></table></div>
+<details><summary>この速さの出し方</summary><p>竹刀が回る速さ × 両手の真ん中から剣先までの長さ(全長−13cm)です。手が前へ進むぶんは入りません。ケンソク！の「剣先」は手の速さも足しているので、その差を見込んで比べます。</p></details>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id), U = (n) => `7d1a000${n}-6b5e-4c3a-9f2d-4d49544f5249`;
+const DPS = 0.07, G = 0.000488, RAD = Math.PI / 180;      // LSM6DS3TR-C: ±2000度/秒は70m度/秒、±16gは0.488mg きざみ
+const ON = 3, MIN_PEAK = 8, MIN_ANG = 50 * RAD;            // 区切り(ラジアン/秒)、1本とみなす最高の回る速さ・回った角度
+let dev = null, bias = [0, 0, 0], axis = null, still = null, turn = null, rec = false, flip = false;
+let raw = [], segs = [], seg = null, S = [0, 0, 0, 0, 0, 0], side = null, clock = null, nextIdx = null, lost = 0, got = [], view = [], mv = 0;
+let stream = null, mr = null, chunks = [], vStart = 0, blob = null, spd = [], burn = null, lock = null, slow = false, adj = 0;
+try { adj = parseFloat(localStorage.getItem('mitori.sensor.adj')) || 0; } catch (e) { /* 保存できない環境 */ }
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+const say = (t) => { $('msg').textContent = t; };
+const arm = () => ($('len').value - 13) / 100;
+const down = () => { // 上げと下ろしは回る向きが逆。平均の速いほうを下ろしとみなす(逆なら入れ替えボタン)
+  const m = (s) => { const a = segs.filter((x) => x.sign === s); return a.length ? a.reduce((p, x) => p + x.w, 0) / a.length : 0; };
+  const s = (m(1) >= m(-1) ? 1 : -1) * (flip ? -1 : 1); return segs.filter((x) => x.sign === s);
+};
+
+function onData(e) {
+  const now = performance.now();
+  const d = e.target.value, n = Math.floor((d.byteLength - 6) / 14); let t = d.getUint32(0, true); const idx = d.getUint16(4, true);
+  if (nextIdx != null && idx !== nextIdx) { lost += (idx - nextIdx + 65536) % 65536; seg = null; }
+  nextIdx = (idx + n) & 65535;
+  for (let i = 0; i < n; i++) {
+    const o = 6 + i * 14, dt = d.getUint16(o, true), v = []; for (let k = 0; k < 6; k++) v.push(d.getInt16(o + 2 + k * 2, true));
+    if (i) t = (t + dt) >>> 0;
+    if (!clock) clock = { t, base: 0, off: Infinity };
+    if (t < clock.t && clock.t - t > 2 ** 31) clock.base += 2 ** 32;
+    clock.t = t; if (clock.t0 == null) clock.t0 = clock.base + t;
+    sample((clock.base + t - clock.t0) / 1e6, Math.min(dt / 1e6, 0.02), v);
+  }
+  clock.off = Math.min(clock.off, now - (clock.base + t - clock.t0) / 1000); // 届くまでが一番短かったときの差を、2つの時計の差とみなす
+}
+function sample(t, dt, v) {
+  got.push(t); while (got[0] < t - 1) got.shift();
+  const g = [0, 1, 2].map((k) => v[k] * DPS * RAD - bias[k]), a = [3, 4, 5].map((k) => v[k] * G);
+  if (rec) raw.push([t, ...v]);
+  if (still) stillStep(t, [0, 1, 2].map((k) => v[k] * DPS * RAD), a);
+  if (turn && turn.wait) { turn.wait.push([0, 1, 2].map((k) => v[k] * DPS * RAD)); if (turn.wait.length >= 416) { bias = mean(turn.wait); turn = [0, 0, 0]; } }
+  else if (turn) { for (let k = 0; k < 3; k++) turn[k] += g[k] * dt; say(`回った角度 ${(len3(turn) / RAD).toFixed(1)}度。ちょうど1回転したら、もう一度ボタンを押してください`); }
+  const w = axis ? ((p) => g.map((x, k) => x - p * axis[k]))(dot(g, axis)) : g, W = len3(w); // 竹刀の軸まわりのひねりは、剣先を動かさないので除く
+  view.push([t, W * arm()]); while (view[0][0] < t - 6) view.shift();
+  if (!rec) return;
+  spd.push([t, W * arm()]);
+  // 振りの主な回転の向き(速く回っているときの向きをためて、いちばん大きい向きを取る)
+  if (W > ON) { const f = dt; S[0] += w[0] * w[0] * f; S[1] += w[1] * w[1] * f; S[2] += w[2] * w[2] * f; S[3] += w[0] * w[1] * f; S[4] += w[0] * w[2] * f; S[5] += w[1] * w[2] * f;
+    let q = side || w.slice(); for (let i = 0; i < 3; i++) { q = [S[0] * q[0] + S[3] * q[1] + S[4] * q[2], S[3] * q[0] + S[1] * q[1] + S[5] * q[2], S[4] * q[0] + S[5] * q[1] + S[2] * q[2]]; const l = len3(q) || 1; q = q.map((x) => x / l); }
+    side = q; }
+  const s = side ? dot(w, side) : 0, sg = Math.abs(s) > ON ? Math.sign(s) : 0;
+  if (seg && sg !== seg.sign) { if (seg.w >= MIN_PEAK && seg.ang >= MIN_ANG) { segs.push(seg); show(); } seg = null; }
+  if (sg && !seg) seg = { sign: sg, t0: t, w: 0, ang: 0, tp: t, over: false };
+  if (seg) { seg.t1 = t; seg.ang += Math.abs(s) * dt; if (W > seg.w) { seg.w = W; seg.tp = t; } if (v[0] > 28500 || v[0] < -28500 || Math.abs(v[1]) > 28500 || Math.abs(v[2]) > 28500) seg.over = true; }
+}
+const mean = (r) => [0, 1, 2].map((k) => r.reduce((p, x) => p + x[k], 0) / r.length);
+function stillStep(t, w, a) { // 押してから5秒は構える時間。そのあと、1.5秒止まっていたところで向きを決める
+  const e = t - (still.t ??= t); if (e < 5) { const c = Math.ceil(5 - e); if (c !== still.c) { still.c = c; say(`剣先を真上に向けて、そのままで … ${c}`); } return; }
+  if (still.c) { still.c = 0; say('そのままで …'); }
+  still.g.push(w); still.a.push(a); if (still.g.length > 624) { still.g.shift(); still.a.shift(); }
+  if (still.g.length === 624 && (still.n = (still.n || 0) + 1) % 40 === 1) {
+    const g = mean(still.g), m = mean(still.a), n = len3(m), shake = Math.sqrt(still.g.reduce((p, x) => p + (x[0] - g[0]) ** 2 + (x[1] - g[1]) ** 2 + (x[2] - g[2]) ** 2, 0) / 624);
+    if (shake < 0.15 && len3(g) < 0.35 && Math.abs(n - 1) < 0.1) { still = null; bias = g; axis = m.map((x) => x / n); $('bRec').disabled = false; beep(); say('向きが合いました。「撮影と計測を始める」を押して振ってください'); return; }
+  }
+  if (e > 20) { still = null; say('動きが残っていました。竹刀を壁などに軽く添えて、もう一度「向きを合わせる」を押してください'); }
+}
+let ac = null; function beep() { try { const o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0.2; o.frequency.value = 880; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.25); } catch (e) { /* 音が出ない環境 */ } }
+const at = (x) => new Date(performance.timeOrigin + clock.off + x.tp * 1000), f1 = (x) => x.toFixed(1);
+function show() {
+  const D = down(), L = arm(); $('cnt').textContent = D.length;
+  $('hudN').textContent = D.length ? f1(D.at(-1).w * L) : '0.0';
+  $('now').textContent = D.length ? f1(D.at(-1).w * L) : '--'; $('avg').textContent = D.length ? f1(D.reduce((p, x) => p + x.w, 0) / D.length * L) : '--';
+  $('tb').innerHTML = D.map((x, i) => `<tr data-i="${i}"${x.over ? ' class="over"' : ''}><td>${i + 1}</td><td>${at(x).toLocaleTimeString('ja-JP')}</td><td>${x.over ? '測れる上限をこえました' : f1(x.w * L)}</td><td>${Math.round(x.w / RAD)}</td><td>${(x.t1 - x.t0).toFixed(2)}</td></tr>`).reverse().join('');
+  for (const b of ['bCopy', 'bFlip']) $(b).disabled = !D.length; $('bCsv').disabled = !raw.length;
+}
+function text() {
+  const D = down(), L = arm();
+  return [`センサー計測 ${new Date().toLocaleString('ja-JP')}`, `竹刀 ${$('len').value}cm / ${D.length}本 / 平均 ${D.length ? f1(D.reduce((p, x) => p + x.w, 0) / D.length * L) : '--'} m/秒 / 抜けた数 ${lost} / 電池 ${mv}mV`,
+    '本,時刻,剣先(回転のぶん)m/秒,度/秒,下ろす時間,上限ごえ', ...D.map((x, i) => [i + 1, at(x).toTimeString().slice(0, 8) + '.' + String(at(x).getMilliseconds()).padStart(3, '0'), f1(x.w * L), Math.round(x.w / RAD), (x.t1 - x.t0).toFixed(2), x.over ? 1 : 0].join(','))].join('\n');
+}
+function closed() { still = turn = null; $('state').textContent = '未接続'; $('bConn').textContent = '接続する'; for (const b of ['bStill', 'bTurn', 'bRec']) $(b).disabled = true; if (rec) toggleRec(); say('センサーとの接続が終わりました。青い点滅を見て、もう一度「接続する」を押してください'); }
+$('bConn').onclick = async () => {
+  if (dev?.gatt.connected) { dev.gatt.disconnect(); return; }
+  if (!navigator.bluetooth) { say('このページは、AndroidかMacのChromeで開いてください'); return; }
+  try {
+    say('一覧から MITORI- で始まるものを選んでください');
+    const d = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(1)] }, { namePrefix: 'MITORI-' }], optionalServices: [U(1)] });
+    if (d !== dev) d.addEventListener('gattserverdisconnected', closed); dev = d;
+    $('state').textContent = '接続中…'; const sv = await (await d.gatt.connect()).getPrimaryService(U(1));
+    const inf = await sv.getCharacteristic(U(3)), rd = (v) => { mv = v.getUint16(0, true); }; rd(await inf.readValue()); inf.addEventListener('characteristicvaluechanged', (e) => rd(e.target.value)); await inf.startNotifications();
+    clock = null; nextIdx = null; lost = 0; got = []; view = []; axis = null; bias = [0, 0, 0]; raw = []; segs = []; seg = null; side = null; S.fill(0); show();
+    const c = await sv.getCharacteristic(U(2)); c.addEventListener('characteristicvaluechanged', onData); await c.startNotifications();
+    $('bConn').textContent = '接続を切る'; $('bStill').disabled = $('bTurn').disabled = false; say('つながりました。次は「向きを合わせる」です。押してから5秒のあいだに、竹刀の剣先を真上に向けます');
+  } catch (e) { $('state').textContent = '未接続'; say(e.name === 'NotFoundError' ? 'センサーが選ばれませんでした。青く点滅しているか見てください' : `接続できませんでした(${e.message})。もう一度押してください`); }
+};
+$('bStill').onclick = () => { try { ac = ac || new AudioContext(); ac.resume(); } catch (e) { /* そのまま */ } still = { g: [], a: [] }; };
+$('bTurn').onclick = () => { if (turn) { if (turn.wait) return; const x = len3(turn) / RAD; turn = null; $('bTurn').classList.remove('on'); $('bTurn').textContent = '1回転で確かめる'; say(`回った角度 ${x.toFixed(1)}度(360度との差 ${((x / 360 - 1) * 100).toFixed(1)}%)`); } else { turn = { wait: [] }; say('センサーを机に置いたまま、1秒そのままで'); $('bTurn').classList.add('on'); $('bTurn').textContent = '1回転した'; } };
+async function openCam() {
+  if (stream) return true;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } }); }
+  catch (e) { say('カメラの使用を許可してから、もう一度「カメラを開く」を押してください'); return false; }
+  const c = $('cam'); c.srcObject = stream; c.onresize = c.onloadedmetadata = () => tall(c); $('bCam').hidden = true; live(true); return true;
+}
+const tall = (v) => $('stage').classList.toggle('tall', v.videoHeight > v.videoWidth);
+function live(on) { $('cam').hidden = !on; $('play').hidden = on; $('ctl').hidden = $('ctl2').hidden = on; $('bRec').parentNode.hidden = !on; $('hud').hidden = on; if (on) { $('play').pause(); if ($('cam').videoWidth) tall($('cam')); } }
+const MIME = ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+const save = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+async function toggleRec() {
+  if (!rec) {
+    if (!await openCam()) return;
+    raw = []; segs = []; spd = []; seg = null; side = null; S.fill(0); flip = false; lost = 0; blob = null; chunks = [];
+    mr = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: 8e6 }); mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    mr.onstop = () => { blob = new Blob(chunks, { type: mr.mimeType }); chunks = []; review(); };
+    mr.start(1000); vStart = performance.now(); rec = true; if (clock) clock.off = Infinity; /* 2つの時計は少しずつずれるので、撮るたびに合わせ直す */ try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* 対応しない端末 */ }
+    say('撮影と計測をしています');
+  } else { rec = false; seg = null; if (mr.state !== 'inactive') mr.stop(); if (lock) { lock.release(); lock = null; } say(`${down().length}本を記録しました。表の行を押すと、その1本が見られます`); }
+  $('dot').hidden = $('hud').hidden = !rec; $('bRec').textContent = rec ? '止める' : '撮影と計測を始める'; $('bRec').classList.toggle('on', rec); show();
+}
+// 動画の秒 ⇔ センサーの秒
+const toT = (v) => (vStart + (v - adj) * 1000 - clock.off) / 1000, toV = (t) => (clock.off + t * 1000 - vStart) / 1000 + adj;
+function speedAt(t) { let a = 0, b = spd.length - 1; if (b < 0 || t < spd[0][0] || t > spd[b][0]) return 0; while (b - a > 1) { const m = (a + b) >> 1; if (spd[m][0] <= t) a = m; else b = m; } return spd[b][0] - spd[a][0] > 0.05 ? 0 : spd[a][1]; }
+function lastAt(t) { let r = null; for (const x of down()) if (x.tp <= t) r = x; return r; }
+const seeked = (v, x) => new Promise((ok) => { v.addEventListener('seeked', ok, { once: true }); v.currentTime = x; });
+async function review() {
+  const v = $('play'); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(blob); v.muted = true; live(false);
+  await new Promise((ok) => { v.onloadedmetadata = ok; }); tall(v);
+  if (!Number.isFinite(v.duration)) { await seeked(v, 1e7); await seeked(v, 0); } // 録画したての動画は長さが書かれていないことがある
+  $('seek').max = Number.isFinite(v.duration) ? v.duration : v.seekable.end(0); $('adjN').textContent = adj.toFixed(2); const D = down(); if (D.length) jump(D[0], 0);
+}
+function jump(x, i) { if (!blob || burn) return; $('play').currentTime = Math.max(0, toV(x.t0) - 0.3); for (const r of $('tb').rows) r.classList.toggle('sel', +r.dataset.i === i); }
+$('tb').onclick = (e) => { const r = e.target.closest('tr'); if (!r || !blob) return; const i = +r.dataset.i; jump(down()[i], i); $('play').play(); $('stage').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+$('bPlay').onclick = () => { const v = $('play'); v.paused ? v.play() : v.pause(); };
+$('play').onplay = $('play').onpause = () => { $('bPlay').textContent = $('play').paused ? '再生' : '一時停止'; };
+$('seek').oninput = () => { if (!burn) $('play').currentTime = +$('seek').value; };
+$('bSlow').onclick = () => { slow = !slow; $('play').playbackRate = slow ? 0.25 : 1; $('bSlow').textContent = slow ? 'ふつうの速さ' : 'ゆっくり'; };
+const nudge = (d) => { adj = Math.round((adj + d) * 100) / 100; $('adjN').textContent = adj.toFixed(2); try { localStorage.setItem('mitori.sensor.adj', adj); } catch (e) { /* そのまま */ } };
+$('bAdjM').onclick = () => nudge(-0.02); $('bAdjP').onclick = () => nudge(0.02);
+$('bBack').onclick = () => { if (!burn) { live(true); say(''); } }; $('bCam').onclick = openCam;
+$('bSaveV').onclick = async () => { // 最初から再生しながら、映像と速さを1枚に描いて録り直す(動画と同じ長さの時間がかかる)
+  if (burn) return; const v = $('play'), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = v.videoWidth; c.height = v.videoHeight; v.pause(); v.playbackRate = 1; await seeked(v, 0);
+  const out = new MediaRecorder(c.captureStream(), { mimeType: MIME, videoBitsPerSecond: 8e6 }), parts = [], u = Math.min(c.width, c.height) / 100; out.ondataavailable = (e) => parts.push(e.data);
+  burn = () => { x.drawImage(v, 0, 0); const t = toT(v.currentTime), p = lastAt(t); x.textAlign = 'right'; x.fillStyle = '#fff'; x.shadowColor = '#000'; x.shadowBlur = 2 * u;
+    x.font = `800 ${16 * u}px sans-serif`; x.fillText(speedAt(t).toFixed(1), c.width - 15 * u, c.height - 5 * u); x.font = `700 ${5 * u}px sans-serif`; x.fillText('m/秒', c.width - 3 * u, c.height - 5 * u);
+    if (p) x.fillText(`${down().indexOf(p) + 1}本目 最高 ${f1(p.w * arm())} m/秒`, c.width - 3 * u, c.height - 24 * u); x.shadowBlur = 0; };
+  $('bSaveV').disabled = true; burn(); out.start(1000); say('速さ入りの動画を作っています。動画と同じ長さの時間がかかります'); await v.play();
+  await new Promise((ok) => { v.onended = ok; }); v.onended = null; burn = null; await new Promise((ok) => { out.onstop = ok; out.stop(); });
+  $('bSaveV').disabled = false; if (slow) v.playbackRate = 0.25; save(new Blob(parts, { type: out.mimeType }), `mitori-sensor-${stamp()}.${/mp4/.test(out.mimeType) ? 'mp4' : 'webm'}`); say('速さ入りの動画を保存しました');
+};
+$('bRec').onclick = toggleRec; $('bFlip').onclick = () => { flip = !flip; show(); }; $('len').onchange = show;
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(text()); say('コピーしました。チャットに貼ってください'); } catch (e) { const a = document.createElement('textarea'); a.value = text(); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); say('コピーしました。チャットに貼ってください'); } };
+$('bCsv').onclick = () => {
+  const head = `# 開始(UNIXミリ秒)=${Math.round(performance.timeOrigin + clock.off)} 動画の始まり(秒)=${blob ? toT(0).toFixed(3) : 'なし'} 竹刀=${$('len').value}cm 角速度1=${DPS}度/秒 加速度1=${G}g ずれ=${bias.map((x) => (x / RAD).toFixed(3)).join('/')}度/秒 竹刀の軸=${(axis || []).map((x) => x.toFixed(3)).join('/')}\n秒,gx,gy,gz,ax,ay,az\n`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + raw.map((r) => r[0].toFixed(6) + ',' + r.slice(1).join(',')).join('\n')], { type: 'text/csv' })); a.download = `mitori-sensor-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+(function draw() {
+  const c = $('cv'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r)) { c.width = w * r; c.height = h * r; }
+  const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.fillStyle = '#5b6579'; x.font = '12px sans-serif'; x.strokeStyle = '#eef1f6';
+  for (const m of [10, 20, 30]) { const y = h - m / 35 * h; x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); x.fillText(m + ' m/秒', 6, y - 3); }
+  const v = $('play'), re = !v.hidden && blob, line = (a, t0) => { x.strokeStyle = '#c8202f'; x.lineWidth = 2; x.beginPath(); a.forEach((q, i) => { const X = (q[0] - t0) / 6 * w, Y = h - q[1] / 35 * h; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.stroke(); };
+  if (re) { const t = toT(v.currentTime); line(spd.filter((q) => q[0] > t - 3 && q[0] < t + 3), t - 3); x.strokeStyle = '#14264d'; x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.stroke(); $('hud').hidden = false; $('hudN').textContent = speedAt(t).toFixed(1); if (document.activeElement !== $('seek') || !v.paused) $('seek').value = v.currentTime; if (burn) burn(); }
+  else if (view.length > 1) line(view, view.at(-1)[0] - 6);
+  if (dev?.gatt.connected && got.length) $('state').textContent = `接続中・1秒に${got.length}回${mv > 2500 && mv < 4600 ? `・電池 ${(mv / 1000).toFixed(2)}V` : ''}${lost ? `・抜け ${lost}` : ''}`;
+  requestAnimationFrame(draw);
+})();
+</script></body></html>
