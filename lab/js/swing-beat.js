@@ -5,9 +5,9 @@
 const RISE = 0.25; // これだけ上がったら、振りかぶったとみなす
 const SMALL = 0.4; // その回のふつうの振りに対して、これより小さい上がりは鳴らさない(竹刀を持ち直す動きなど)
 const GAP = 0.25; // 続けて鳴らす間の下限(秒)
-// いい振り: その人のふだんより2割以上速い。いきなりは鳴らさず(初めの6本は、ふだんの速さを知る間)、一度鳴ったら4本は空ける。
-// 動画では約8本に1回。鳴ったうちの約8割が、本当に速いほうの半分だった
-const GOOD = 1.2, WARM = 6, REST = 4;
+// 振りのよさ(level)。その人のふだんの速さに対して決める。0 = 風だけ、1 = ドン、2 = ズドン、3 = ドカーン
+// 初めの6本は、ふだんの速さを知る間なので 0。ドカーンは、ズドンの中でも直近30本でいちばん速い振りだけ。15本目からで、一度出たら25本は空ける
+const DON = 1.08, ZUDON = 1.25, WARM = 6, TOP = { from: 15, last: 30, rest: 25 };
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
 
 export class SwingBeat {
@@ -15,13 +15,13 @@ export class SwingBeat {
   reset() {
     this.up = false; this.low = Infinity; this.top = 0; this.from = 0; this.prev = null; this.lastAt = -9;
     this.rises = []; this.leads = [0.08]; // leads: 合図から、手が8割下りるまでの秒数(この人のこれまで)
-    this.speeds = []; this.goodAt = -9; this.fall = null;
+    this.speeds = []; this.topAt = -99; this.fall = null;
   }
   // t: そのコマを撮った時刻(秒)、y: 手首の高さ(見えないときは null)、now: いまの時刻(同じ時計)、
   // out: 鳴らすと決めてからスピーカーに届くまでの秒数。
   // 戻り値: 振り下ろしを見つけたら { at: 鳴らす時刻(now 以降), hit: 手が下り切るころの時刻, late: 間に合わなかった秒数 }、なければ null
-  // done に、振り終わった1本の { speed, best, good } を渡す。best: その回でいちばん速い。good: いい振り(「ドカーン」を鳴らす)。
-  // 振る速さは下り切るまで分からないので、good は打ってから約0.3秒後に届く
+  // done に、振り終わった1本の { speed, best, level } を渡す。best: その回でいちばん速い。level: 振りのよさ(0〜3)
+  // 振る速さは下り切るまで分からないので、打ってから約0.3秒後に届く
   push(t, y, now, out = 0, done = null) {
     const p = this.prev;
     if (y == null || (p && t <= p[0])) return null;
@@ -57,7 +57,8 @@ export class SwingBeat {
       if (P[i - 1][1] >= goal && P[i][1] <= goal && P[i - 1][1] > P[i][1]) this.leads.push(Math.max(0, Math.min(0.25, P[i - 1][0] + (P[i - 1][1] - goal) / (P[i - 1][1] - P[i][1]) * (P[i][0] - P[i - 1][0]) - f.tc)));
     }
     const before = this.speeds, best = before.length >= 10 && v > Math.max(...before) * 1.05;
-    const good = before.length >= WARM && before.length - this.goodAt >= REST && v > mid(before.slice(-20)) * GOOD; if (good) this.goodAt = before.length;
-    before.push(v); if (done) done({ speed: v, best, good });
+    const n = before.length, r = n >= WARM ? v / mid(before.slice(-20)) : 0; let level = r >= ZUDON ? 2 : r >= DON ? 1 : 0;
+    if (level === 2 && v > Math.max(...before.slice(-TOP.last)) && n + 1 >= TOP.from && n - this.topAt > TOP.rest) { level = 3; this.topAt = n; }
+    before.push(v); if (done) done({ speed: v, best, level });
   }
 }

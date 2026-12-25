@@ -21,10 +21,12 @@ test('ふだんの振りに比べて小さい動きでは鳴らない', () => { 
 test('構えたまま・人が見えないときは鳴らない', () => { assert.equal(run([[1, 0.1], [2, 0.1]]).R.length, 0); assert.equal(run(every(5, 1), { skip: () => true }).R.length, 0); });
 test('ときどき見えなくても続けて鳴る', () => assert.ok(run(every(20, 1.03), { skip: (i) => i % 9 === 0 }).R.length >= 18));
 test('最初の10本では「いちばん速い」を出さない', () => { const { S } = run(every(10, 1.03)); assert.ok(S.length >= 9 && !S.some((s) => s.best)); });
-function speeds(fast, n = 24) { // fast: 速く振る本(0から)
+function levels(down, n) { // down: 振り下ろしにかかる秒数(本の番号 → 秒)。ふだんは0.3秒
   const b = new SwingBeat(), S = [];
-  for (let k = 0; k < n; k++) { const d = fast.includes(k) ? 0.15 : 0.3; for (let i = 0; i < 24; i++) { const t = i / 20, y = t < 0.5 ? t * 2.8 : Math.max(0, 1.4 - (t - 0.5) / d * 1.4); b.push(k * 1.2 + t, y, k * 1.2 + t + 0.08, 0.04, (s) => S.push(s.good)); } }
-  return S.map((g, i) => (g ? i : -1)).filter((i) => i >= 0);
+  for (let k = 0; k < n; k++) { const d = down[k] || 0.3; for (let i = 0; i < 36; i++) { const t = i / 30, y = t < 0.5 ? t * 2.8 : Math.max(0, 1.4 - (t - 0.5) / d * 1.4); b.push(k * 1.2 + t, y, k * 1.2 + t + 0.08, 0.04, (s) => S.push(s.level)); } }
+  return S;
 }
-test('いい振り: ふだんより速い1本だけ', () => assert.deepEqual(speeds([9, 16]), [9, 16]));
-test('いい振り: いきなりは鳴らない・続けては鳴らない', () => assert.deepEqual(speeds([1, 3, 10, 11, 12]), [10]));
+const loud = (S) => S.map((l, i) => (l ? `${i}:${l}` : '')).filter(Boolean);
+test('ふだんの振りは風だけ。少し速いとドン、もっと速いとズドン', () => assert.deepEqual(loud(levels({ 8: 0.26, 11: 0.2 }, 14)), ['8:1', '11:2']));
+test('いきなりは鳴らない', () => assert.deepEqual(loud(levels({ 1: 0.15, 3: 0.2 }, 7)), []));
+test('ドカーンは15本目から、直近でいちばん速い振りだけ。続けては出ない', () => assert.deepEqual(loud(levels({ 10: 0.2, 20: 0.17, 24: 0.15, 60: 0.15 }, 64)), ['10:2', '20:3', '24:2', '60:3']));

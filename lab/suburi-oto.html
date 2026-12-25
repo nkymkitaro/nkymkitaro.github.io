@@ -26,8 +26,6 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 .lead{margin:6px 0 24px;color:var(--soft)}
 .kinds{border-top:1px solid var(--rule)}
 .kinds button{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;border-bottom:1px solid var(--rule);text-align:left;font-weight:800;font-size:1.05rem}
-.kinds i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #9aa3bd}
-.kinds [aria-checked=true] i{border:8px solid var(--red)}
 .kinds svg{margin-left:auto;width:26px;height:26px;flex:none;color:var(--shade)}
 .kinds .hit svg{color:var(--red)}
 .go{display:block;width:100%;min-height:60px;border-radius:12px;background:var(--red);color:#fff;font-weight:900;font-size:1.15rem}
@@ -40,7 +38,7 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 #v.me{transform:scaleX(-1)}
 #glow{position:absolute;inset:0;border:14px solid #fff;opacity:0;pointer-events:none}
 #glow.on{animation:g .45s ease-out}
-#glow.good{border-color:var(--red);border-width:34px;animation-duration:1.1s}
+#glow.l1{border-width:20px}#glow.l2{border-color:var(--red);border-width:22px;animation-duration:.7s}#glow.l3{border-color:var(--red);border-width:44px;animation-duration:1.3s}
 @keyframes g{0%{opacity:1}100%{opacity:0}}
 #tell{position:absolute;left:16px;right:16px;top:calc(20px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:clamp(1.3rem,5.4vmin,2.4rem);line-height:1.4;text-shadow:0 0 8px #000,0 0 2px #000}
 .bar{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px}
@@ -56,8 +54,8 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
 <body>
 <main class="w" id="home">
   <h1>振るたびに、音で返します</h1>
-  <p class="lead">いい振りには、ドカーンと鳴ります。</p>
-  <div class="kinds" role="radiogroup" aria-label="音" id="kinds"></div>
+  <p class="lead">いい振りほど、すごい音になります。</p>
+  <div class="kinds" id="kinds"></div>
   <div class="end">
     <p id="msg" role="alert" hidden></p>
     <button class="go" id="start">素振りをはじめる</button>
@@ -76,7 +74,7 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
   <div class="end">
     <button class="go" id="again">もう一度振る</button>
     <button class="sub" id="copy">音の早さをコピーする</button>
-    <button class="sub" id="back">音をえらび直す</button>
+    <button class="sub" id="back">音を聞いてみる</button>
   </div>
 </main>
 <script type="module" src="./js/suburi-oto.js"></script>
