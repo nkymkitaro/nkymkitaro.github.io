@@ -7,14 +7,14 @@ const $ = (id) => document.getElementById(id), v = $('v');
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, save = (k, x) => { try { localStorage.setItem(k, x); } catch (e) { /* 残せなくても動く */ } };
 const mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 const sound = new SwingSound(), beat = new SwingBeat();
-let kind = load('mitori.oto.kind', 'taiko'); if (!KINDS[kind]) kind = 'taiko';
+let kind = load('mitori.oto.kind', 'kazetaiko'); if (!KINDS[kind]) kind = 'kazetaiko';
 let facing = load('mitori.cameraFacing', 'user');
 
 // ---- はじめの画面 ----
 const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>';
 for (const [k, name] of Object.entries(KINDS)) {
   const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.dataset.k = k; b.innerHTML = `<i></i><span>${name}</span>${SPK}`;
-  b.onclick = () => { kind = k; save('mitori.oto.kind', k); paint(); sound.unlock(); sound.play(k, 0.1); sound.ring(1.2, 0.3); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
+  b.onclick = async () => { kind = k; save('mitori.oto.kind', k); paint(); await sound.unlock(); sound.play(k, 0.1); sound.ring(1.15); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
   $('kinds').append(b);
 }
 function paint() { for (const b of $('kinds').children) b.setAttribute('aria-checked', String(b.dataset.k === kind)); }
@@ -61,7 +61,7 @@ function got(d) {
 function glow(cls, wait) { setTimeout(() => { const g = $('glow'); g.className = ''; void g.offsetWidth; g.className = cls; }, Math.max(0, wait * 1000)); }
 // 体が見えたら始める。見えなくなったら、立つ場所を伝える
 function guide(see, now) {
-  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.play('fushi', 0.05); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
+  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.play('taiko', 0.1); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
   if (!opened) { if (now - boxAt > 600) seenAt = 0; return; }
   if (!lostAt) lostAt = now; else if (now - lostAt > 2500) { opened = false; seenAt = 0; tell(PLACE); }
 }
