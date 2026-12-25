@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja" data-lab>
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex,nofollow">
+<!-- 見本: 素振りに音と声で返す(2026-12-25 中山さん「楽しく振る仕組みはどうする？」「伸びるでしょどう考えても。嬉しいもんね」)。
+     確かめたいのは、振ってから音が出るまでの間が気持ちよく感じられるか。本番の画面からはリンクしない。
+     映像は端末の中だけで使い、残さない・送らない。計測の出来事(GA4)も送らない。
+     振っている間は数字を出さない。本数は、おわったあとに swing-recount.js で数え直す。 -->
+<title>素振りの音(MITORI 見本)</title>
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Murecho:wght@500;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#0c1636;--red:#d6231b;--soft:#4a5478;--rule:#dfe3ee;--tint:#eef1f8;--shade:#2c4aa0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:500 16px/1.6 Murecho,"Hiragino Sans","Noto Sans JP",sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--shade);outline-offset:2px}
+.w{max-width:480px;min-height:100%;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
+.lead{margin:6px 0 24px;color:var(--soft)}
+.kinds{border-top:1px solid var(--rule)}
+.kinds button{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;border-bottom:1px solid var(--rule);text-align:left;font-weight:800;font-size:1.05rem}
+.kinds i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #9aa3bd}
+.kinds [aria-checked=true] i{border:8px solid var(--red)}
+.kinds svg{margin-left:auto;width:26px;height:26px;flex:none;color:var(--shade)}
+.kinds .hit svg{color:var(--red)}
+.sw{display:flex;align-items:center;width:100%;min-height:64px;font-weight:800;text-align:left}
+.sw b{margin-left:auto;flex:none;width:52px;height:32px;border-radius:16px;background:#9aa3bd;padding:3px;transition:background .15s}
+.sw b::after{content:"";display:block;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked=true] b{background:var(--ink)}
+.sw[aria-checked=true] b::after{transform:translateX(20px)}
+.go{display:block;width:100%;min-height:60px;border-radius:12px;background:var(--red);color:#fff;font-weight:900;font-size:1.15rem}
+.go:disabled{background:#9aa3bd}
+.sub{display:block;width:100%;min-height:52px;margin-top:8px;font-weight:800;color:var(--shade)}
+.end{margin-top:auto;padding-top:24px}
+#msg{margin:0 0 12px;font-weight:800;color:var(--red)}
+#live{position:fixed;inset:0;background:#000;color:#fff}
+#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#v.me{transform:scaleX(-1)}
+#glow{position:absolute;inset:0;border:14px solid #fff;opacity:0;pointer-events:none}
+#glow.on{animation:g .45s ease-out}
+#glow.red.on{border-color:var(--red);border-width:26px;animation-duration:.9s}
+@keyframes g{0%{opacity:1}100%{opacity:0}}
+#tell{position:absolute;left:16px;right:16px;top:calc(20px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:clamp(1.3rem,5.4vmin,2.4rem);line-height:1.4;text-shadow:0 0 8px #000,0 0 2px #000}
+.bar{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px}
+.bar button{min-height:56px;padding:0 28px;border-radius:28px;background:#fff;color:var(--ink);font-weight:900}
+.bar .cam{background:rgba(12,22,54,.8);color:#fff;padding:0 20px;font-weight:800}
+.big{margin:8px 0 0;font-size:clamp(5rem,30vw,8.5rem);font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.big small{font-size:.28em;margin-left:.15em}
+dl{margin:20px 0 0;border-top:1px solid var(--rule)}
+dl div{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--rule)}
+dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
+</style>
+</head>
+<body>
+<main class="w" id="home">
+  <h1>振るたびに、音で返します</h1>
+  <p class="lead">押すと、音を聞けます。</p>
+  <div class="kinds" role="radiogroup" aria-label="音" id="kinds"></div>
+  <button class="sw" role="switch" id="voice"><span>声もかける</span><b></b></button>
+  <div class="end">
+    <p id="msg" role="alert" hidden></p>
+    <button class="go" id="start">素振りをはじめる</button>
+  </div>
+</main>
+<section id="live" hidden>
+  <video id="v" playsinline muted></video>
+  <div id="glow"></div>
+  <div id="tell" role="status"></div>
+  <div class="bar"><button class="cam" id="flip">カメラを切り替える</button><button id="stop">おわる</button></div>
+</section>
+<main class="w" id="result" hidden>
+  <h1>おつかれさまでした</h1>
+  <p class="big"><span id="n">0</span><small>本</small></p>
+  <dl id="facts"></dl>
+  <div class="end">
+    <button class="go" id="again">もう一度振る</button>
+    <button class="sub" id="copy">音の早さをコピーする</button>
+    <button class="sub" id="back">音をえらび直す</button>
+  </div>
+</main>
+<script type="module" src="./js/suburi-oto.js"></script>
+</body>
+</html>
