@@ -7,14 +7,14 @@ const $ = (id) => document.getElementById(id), v = $('v');
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, save = (k, x) => { try { localStorage.setItem(k, x); } catch (e) { /* 残せなくても動く */ } };
 const mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
 const sound = new SwingSound(), beat = new SwingBeat();
-let kind = load('mitori.oto.kind', 'kazetaiko'); if (!KINDS[kind]) kind = 'kazetaiko';
+let kind = load('mitori.oto.kind', 'surudoi'); if (!KINDS[kind]) kind = 'surudoi';
 let facing = load('mitori.cameraFacing', 'user');
 
 // ---- はじめの画面 ----
 const SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>';
 for (const [k, name] of Object.entries(KINDS)) {
   const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.dataset.k = k; b.innerHTML = `<i></i><span>${name}</span>${SPK}`;
-  b.onclick = async () => { kind = k; save('mitori.oto.kind', k); paint(); await sound.unlock(); sound.play(k, 0.1); sound.ring(1.15); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
+  b.onclick = async () => { kind = k; save('mitori.oto.kind', k); paint(); await sound.unlock(); sound.swing(k, 0.1); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 350); };
   $('kinds').append(b);
 }
 function paint() { for (const b of $('kinds').children) b.setAttribute('aria-checked', String(b.dataset.k === kind)); }
@@ -22,7 +22,7 @@ paint();
 function show(id) { for (const x of ['home', 'live', 'result']) $(x).hidden = x !== id; scrollTo(0, 0); }
 function fail(text) { $('msg').textContent = text; $('msg').hidden = false; show('home'); }
 
-let hits = []; // 音を鳴らした時刻
+let hits = [], booms = 0; // 音を鳴らした時刻、「ドカーン」の回数
 
 // ---- 骨格 ----
 let worker = null, ready = false, busy = false, sentAt = 0, box = null, boxAt = 0;
@@ -51,17 +51,17 @@ function got(d) {
   const y = d.kp ? wristHeight(d.kp) : null;
   guide(y != null, now); if (!opened) return;
   log.push([d.t, y]); lag.push(now / 1000 - d.t);
-  const hit = beat.push(d.t, y, now / 1000, sound.out, (s) => { speeds.push(s.speed); if (s.best) best = hits.length; sound.ring(s.power); });
+  const hit = beat.push(d.t, y, now / 1000, sound.out, (s) => { speeds.push(s.speed); if (s.best) best = hits.length; if (s.good) { booms++; sound.boom(); glow('on good', sound.out); } });
   if (!hit) return;
   hits.push(hit.hit); late.push(hit.late); const wait = hit.at - now / 1000;
-  sound.play(kind, wait, hit.big);
+  sound.swing(kind, wait);
   glow('on', wait + sound.out);
 }
 // ふちの光
 function glow(cls, wait) { setTimeout(() => { const g = $('glow'); g.className = ''; void g.offsetWidth; g.className = cls; }, Math.max(0, wait * 1000)); }
 // 体が見えたら始める。見えなくなったら、立つ場所を伝える
 function guide(see, now) {
-  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.play('taiko', 0.1); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
+  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.start(); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
   if (!opened) { if (now - boxAt > 600) seenAt = 0; return; }
   if (!lostAt) lostAt = now; else if (now - lostAt > 2500) { opened = false; seenAt = 0; tell(PLACE); }
 }
@@ -84,12 +84,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && on
 function start() {
   if (!navigator.mediaDevices || !v.requestVideoFrameCallback) { fail('ブラウザを新しくしてから、もう一度開いてください'); return; }
   sound.unlock();
-  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; speeds = []; best = 0; beat.reset(); show('live'); startWorker(); openCamera(); awake();
+  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; booms = 0; speeds = []; best = 0; beat.reset(); show('live'); startWorker(); openCamera(); awake();
 }
 function stop() {
   on = false; ask++; stopCamera(); if (lock) lock.release().catch(() => {});
   if (!hits.length) { show('home'); return; }
-  const n = finalCount(log, hits).n, F = [['いちばん速かったのは', best ? `${best}本目あたり` : ''], ['いちばん長く続いたのは', streak()]].filter((x) => x[1]);
+  const n = finalCount(log, hits).n, F = [['ドカーンと鳴った振り', booms ? `${booms}回` : ''], ['いちばん速かったのは', best ? `${best}本目あたり` : ''], ['いちばん長く続いたのは', streak()]].filter((x) => x[1]);
   $('n').textContent = n; $('facts').replaceChildren(...F.map(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); t.textContent = a; x.textContent = b; d.append(t, x); return d; }));
   $('copy').textContent = COPY; show('result');
 }

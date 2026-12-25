@@ -40,6 +40,7 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 #v.me{transform:scaleX(-1)}
 #glow{position:absolute;inset:0;border:14px solid #fff;opacity:0;pointer-events:none}
 #glow.on{animation:g .45s ease-out}
+#glow.good{border-color:var(--red);border-width:34px;animation-duration:1.1s}
 @keyframes g{0%{opacity:1}100%{opacity:0}}
 #tell{position:absolute;left:16px;right:16px;top:calc(20px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:clamp(1.3rem,5.4vmin,2.4rem);line-height:1.4;text-shadow:0 0 8px #000,0 0 2px #000}
 .bar{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px}
@@ -55,7 +56,7 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
 <body>
 <main class="w" id="home">
   <h1>振るたびに、音で返します</h1>
-  <p class="lead">速く振るほど、よく響きます。</p>
+  <p class="lead">いい振りには、ドカーンと鳴ります。</p>
   <div class="kinds" role="radiogroup" aria-label="音" id="kinds"></div>
   <div class="end">
     <p id="msg" role="alert" hidden></p>

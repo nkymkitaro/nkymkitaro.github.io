@@ -5,6 +5,9 @@
 const RISE = 0.25; // これだけ上がったら、振りかぶったとみなす
 const SMALL = 0.4; // その回のふつうの振りに対して、これより小さい上がりは鳴らさない(竹刀を持ち直す動きなど)
 const GAP = 0.25; // 続けて鳴らす間の下限(秒)
+// いい振り: その人のふだんより2割以上速い。いきなりは鳴らさず(初めの6本は、ふだんの速さを知る間)、一度鳴ったら4本は空ける。
+// 動画では約8本に1回。鳴ったうちの約8割が、本当に速いほうの半分だった
+const GOOD = 1.2, WARM = 6, REST = 4;
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
 
 export class SwingBeat {
@@ -12,13 +15,13 @@ export class SwingBeat {
   reset() {
     this.up = false; this.low = Infinity; this.top = 0; this.from = 0; this.prev = null; this.lastAt = -9;
     this.rises = []; this.leads = [0.08]; // leads: 合図から、手が8割下りるまでの秒数(この人のこれまで)
-    this.speeds = []; this.fall = null;
+    this.speeds = []; this.goodAt = -9; this.fall = null;
   }
   // t: そのコマを撮った時刻(秒)、y: 手首の高さ(見えないときは null)、now: いまの時刻(同じ時計)、
   // out: 鳴らすと決めてからスピーカーに届くまでの秒数。
   // 戻り値: 振り下ろしを見つけたら { at: 鳴らす時刻(now 以降), hit: 手が下り切るころの時刻, late: 間に合わなかった秒数 }、なければ null
-  // big: その回のふつうの振りに対する、振りかぶりの大きさ(1 = いつもどおり。音の深さに使う。速さは鳴らす時点ではまだ分からない)
-  // done に、振り終わった1本の { speed, best, power } を渡す(best: その回でいちばん速い、power: その人のふだんの速さに対する割合。1 = いつもどおり)
+  // done に、振り終わった1本の { speed, best, good } を渡す。best: その回でいちばん速い。good: いい振り(「ドカーン」を鳴らす)。
+  // 振る速さは下り切るまで分からないので、good は打ってから約0.3秒後に届く
   push(t, y, now, out = 0, done = null) {
     const p = this.prev;
     if (y == null || (p && t <= p[0])) return null;
@@ -41,9 +44,8 @@ export class SwingBeat {
     this.rises.push(rise);
     const hit = tc + mid(this.leads.slice(-9)), want = hit - out, at = Math.max(now, want);
     if (tc - this.lastAt < GAP) return null;
-    const big = usual ? rise / usual : 1;
     this.lastAt = tc; this.fall = { tc, top: this.top, pts: p ? [p, [t, y]] : [[t, y]] };
-    return { at, hit, late: at - want, big };
+    return { at, hit, late: at - want };
   }
   // 下り切るまで見て、次から使う「合図から8割までの時間」と、振りの速さを覚える
   _fall(t, y, p, done) {
@@ -54,7 +56,8 @@ export class SwingBeat {
       v = Math.max(v, (P[i - 1][1] - P[i][1]) / (P[i][0] - P[i - 1][0]));
       if (P[i - 1][1] >= goal && P[i][1] <= goal && P[i - 1][1] > P[i][1]) this.leads.push(Math.max(0, Math.min(0.25, P[i - 1][0] + (P[i - 1][1] - goal) / (P[i - 1][1] - P[i][1]) * (P[i][0] - P[i - 1][0]) - f.tc)));
     }
-    const before = this.speeds, best = before.length >= 10 && v > Math.max(...before) * 1.05, usual = before.length >= 3 ? mid(before.slice(-20)) : v, power = usual > 0 ? v / usual : 1;
-    before.push(v); if (done) done({ speed: v, best, power });
+    const before = this.speeds, best = before.length >= 10 && v > Math.max(...before) * 1.05;
+    const good = before.length >= WARM && before.length - this.goodAt >= REST && v > mid(before.slice(-20)) * GOOD; if (good) this.goodAt = before.length;
+    before.push(v); if (done) done({ speed: v, best, good });
   }
 }
