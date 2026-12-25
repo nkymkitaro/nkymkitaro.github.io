@@ -67,6 +67,7 @@ footer p{margin:0}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 4px}
 .tile{min-height:62px;background:var(--tint);border-radius:10px;padding:8px 12px;text-align:left}
 .tile b{display:block;font-weight:900;overflow-wrap:anywhere;line-height:1.35}.tile small{display:block;font-size:.82rem;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt{display:block;width:100%;margin-top:6px}.bt small{white-space:normal}.bt.on{background:var(--ink);color:#fff}.bt.on small{color:#fff}
 .tile:only-child{grid-column:1/-1}.sm{font-size:.85rem}
 .st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere;word-break:keep-all}.st .nm.lg{font-size:.82rem}.st .nm.on{background:var(--ink);color:#fff}
 .st .del{grid-column:1/-1;background:none;min-height:44px;font-weight:500;font-size:.85rem;text-align:left;text-decoration:underline;color:var(--soft)}
@@ -167,7 +168,7 @@ const ITEMS=[['ki','基本稽古','分'],['ji','地稽古','分'],['su','素振�
 const METS={ki:6.5,ji:7.5};
 const total=o=>Object.values(o||{}).reduce((a,v)=>a+(+v||0),0);
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null||Array.isArray(v)!==Array.isArray(d)?d:v}catch(e){return d}};
-let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', plan={where:'道場で',time:60,aim:'技'}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
+let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', plan={where:'道場で',time:60,aim:'技',bare:0}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
 const mine=h=>h&&/^k-/.test(h.id); // hand のうち、この画面で入れた素振り(id は k-記録のid)
 function pull(){
   days=K.mergeDays(read(K.DAYS_KEY,{}),K.summarize(read(K.LOG_KEY,[]))); hand=read(K.HAND_KEY,[]);
@@ -177,9 +178,11 @@ function pull(){
   S.menus=read(MENU,[]).filter(m=>m&&m.n&&m.e); const nm=read(NAMES,{}); for(const g of ['sk','kd','w'])S.names[g]=Array.isArray(nm[g])?nm[g].map(String):[];
   S.own=read(OWN,[]).filter(o=>o&&/^o/.test(o.k)); S.kg=+read(KG,0)||0;
 }
+// たたき台のために仮に出した稽古(tmp: 新しく足した、was: 外してあったものを戻した)は、メニューに登録するまで残さない
+const kept=()=>S.own.filter(o=>!o.tmp).map(({was,...o})=>was?{...o,off:true}:o);
 function push(){ // 残せたら true
   hand=hand.filter(h=>!mine(h)).concat(S.list.filter(e=>e.su).map(e=>({id:'k-'+e.id,at:e.at,d:e.d,n:e.su})));
-  try{localStorage.setItem(LIST,JSON.stringify(S.list));localStorage.setItem(OWN,JSON.stringify(S.own));localStorage.setItem(K.HAND_KEY,JSON.stringify(hand));localStorage.setItem(KG,JSON.stringify(S.kg));localStorage.setItem(MENU,JSON.stringify(S.menus));localStorage.setItem(NAMES,JSON.stringify(S.names));localStorage.setItem(GOAL,JSON.stringify({t:S.goal}));return true}
+  try{localStorage.setItem(LIST,JSON.stringify(S.list));localStorage.setItem(OWN,JSON.stringify(kept()));localStorage.setItem(K.HAND_KEY,JSON.stringify(hand));localStorage.setItem(KG,JSON.stringify(S.kg));localStorage.setItem(MENU,JSON.stringify(S.menus));localStorage.setItem(NAMES,JSON.stringify(S.names));localStorage.setItem(GOAL,JSON.stringify({t:S.goal}));return true}
   catch(e){pull();draw();toast('この端末の空きが足りず、残せませんでした',false);return false}
 }
 const own=()=>S.own.filter(o=>!o.off||(D&&D[o.k])).map(o=>[o.k,o.n,o.u]);
@@ -189,7 +192,8 @@ const pool=g=>g==='l'||g[0]==='o'?'w':g; // 候補と、足した名前をどこ
 const box=(g,e)=>g[0]==='o'?(e.od[g]=e.od[g]||{}):e[g];
 const names=(g,e)=>[...new Set([...BASE[pool(g)][0],...BASE[pool(g)][1],...S.names[pool(g)],...Object.keys(box(g,e)).filter(x=>x)])];
 const parts=(g,e)=>{const o=box(g,e);return names(g,e).filter(x=>x in o).map(x=>o[x]?`${x} ${o[x]}本`:x)}; // 中身の一覧(「面 20本」「切り返し」)
-const deep=e=>[['kd','基本'],['sk','素振り'],['w','決まった技'],['l','打たれた技'],...S.own.map(o=>[o.k,o.n])].map(([g,t])=>[t,parts(g,e).join('・')]); // [見出し, 中身] の並び
+const how=(k,e)=>e[k]&&e.hw&&e.hw[k]||''; // 竹刀なしの稽古などの、文で書いた中身
+const deep=e=>[['kd','基本'],['sk','素振り'],['w','決まった技'],['l','打たれた技'],...S.own.map(o=>[o.k,o.n])].map(([g,t])=>{const [,n,x]=how(g,e).match(/^([^：]{1,12})：([^]+)$/)||[0,t,how(g,e)];return [n,[x,parts(g,e).join('・')].filter(Boolean).join(' ／ ')]}); // [見出し, 中身] の並び
 const main=e=>e.ki||e.ji||S.own.some(o=>!o.off&&e[o.k]);
 let view=back(0).slice(0,7), sel=back(0), D=null, before=null, timer=0;
 
@@ -247,9 +251,9 @@ const VIEW={
   fb(){const l=aim(),open=more||D.good||D.said||D.chk;return ['ふりかえり',`${S.goal?`<p class="k">目標：${esc(S.goal)}</p>`:''}${field('memo')}<div class="pk" role="group" aria-label="文を選ぶ">${phrases().map(x=>`<button data-hint="${esc(x)}">${esc(x)}</button>`).join('')}</div>${open?field('good')+field('said')+(l?`<p class="fl">前に決めた「${esc(l)}」は</p><div class="c"><button data-chk="1">できた</button><button data-chk="0">もう少し</button></div>`:''):'<button class="row in" data-more><span><b>もっと書く</b><small>よかったこと、先生や相手に言われたこと</small></span><em class="no">＋</em></button>'}`]},
   goal(){return ['稽古の目標',`<textarea class="line" id="gt" rows="2" maxlength="60" aria-label="稽古の目標" placeholder="例：小手面を自分から打つ">${esc(S.goal)}</textarea><p class="fl">迷ったら、伸ばしたいことを選んでください</p><div class="pk" id="ga">${Object.keys(GOALS).map(x=>`<button data-aid="${x}">${x}</button>`).join('')}</div><div id="gx"></div>`]},
   make(){const pick=(k,a,u='')=>`<div class="c">${a.map(v=>`<button data-plan="${k}" data-to="${v}">${v}${u}</button>`).join('')}</div>`;
-    return ['メニューを作る',`<p class="fl">どこで</p>${pick('where',['道場で','ひとりで'])}<p class="fl">時間</p>${pick('time',[15,30,60,90],'分')}<p class="fl">伸ばしたいこと</p>${pick('aim',['技','足さばき','体力','試合'])}<p class="k">たたき台が出ます。数や中身は、自由に変えられます。</p>`,'たたき台を見る']},
+    return ['メニューを作る',`<p class="fl">稽古のしかた</p>${pick('where',['道場で','ひとりで',BARE])}${plan.where===BARE?`<p class="fl">メニュー</p>${NOSHINAI.map((x,i)=>`<button class="tile bt" data-plan="bare" data-to="${i}"><b>${x[0]} ${x[1]}分</b><small>${x[2]}</small></button>`).join('')}`:`<p class="fl">時間</p>${pick('time',[15,30,60,90],'分')}<p class="fl">伸ばしたいこと</p>${pick('aim',['技','足さばき','体力','試合'])}`}<p class="k">たたき台が出ます。数や中身は、自由に変えられます。</p><p class="k" id="om" role="status"></p>`,'たたき台を見る']},
   ask(){return ['記録しました',`<p class="fl">この内容を、いつものメニューにしますか</p><p class="k">次からは、1回押すだけで全部入ります。</p><div class="see">${detail({...D,w:{},l:{}})}</div><label class="fl" for="mn">メニューの名前</label><input class="line" id="mn" maxlength="12" value="${esc(askName(D))}" autocomplete="off"><p class="k" id="om" role="status"></p><button class="no2" data-no>今回はしない</button>`,'いつものメニューに登録']},
-  save(){return ['いつものメニューに登録',`<input class="line" id="mn" maxlength="12" aria-label="メニューの名前" placeholder="例：火曜の道場、朝の素振り" autocomplete="off"><div class="see">${detail(D)}</div><p class="k" id="om" role="status"></p>`,'登録する']},
+  save(){return ['いつものメニューに登録',`<input class="line" id="mn" maxlength="12" aria-label="メニューの名前" value="${typeof D.draft==='string'?esc(D.draft):''}" placeholder="例：火曜の道場、朝の素振り" autocomplete="off"><div class="see">${detail(D)}</div><p class="k" id="om" role="status"></p>`,'登録する']},
   menus(){return ['いつものメニュー',(S.menus.map(m=>`<div class="mm"><span><b>${esc(m.n)}</b><small>${esc(say(m.e))}</small></span><button class="tx" data-mdel="${esc(m.id)}">外す</button></div>`).join('')||'<p class="k">入力したあとに「いつものメニューに登録」を押すと、ここに並びます。</p>')+(S.menus.length<MENU_MAX?'<button class="row add" data-p="make"><span><b>＋ メニューを作る</b></span></button>':'')]},
   add(){return ['自分の稽古を追加',`<input class="line" id="on" maxlength="12" aria-label="稽古の名前" placeholder="例：足さばき、打ち込み台、形" autocomplete="off"><div class="pk" style="margin-top:10px">${[['打ち込み台','回'],['足さばき','分'],['形','回'],['試合','回'],['筋トレ','分'],['ランニング','分']].filter(x=>!S.own.some(o=>!o.off&&o.n===x[0])).map(x=>`<button data-ex="${x[0]}" data-eu="${x[1]}">${x[0]}</button>`).join('')}</div><p class="k">何で数えますか</p><div class="c"><button data-u="分">時間（分）</button><button data-u="回">回数（回）</button></div><p class="k" id="om" role="status"></p>`,'追加する']},
   kg(){return ['体重',`<p class="k">カロリーの目安の計算だけに使います。この端末の中だけに残ります。</p>${big('kg','kg',1)}`]}
@@ -259,15 +263,16 @@ const detail=e=>`<b>${esc(say(e))}</b>${deep(e).filter(x=>x[1]).map(x=>`<p>${esc
 const sub=()=>{const k=grp(),i=items().find(i=>i[0]===k);return [i[1],`<p class="k">名前だけでも、本数まででも入れられます。</p>${lines(k)}`]};
 function one(){const [k,n,u]=items().find(i=>i[0]===P),c=u==='分'?[10,15,20,30,45,60]:[10,20,30,50,100];
   const into=(p,t,g,h)=>`<button class="row in" data-p="${p}"><span><b>${t}</b><small>${esc(parts(g,D).join('・')||h)}</small></span><em class="no">›</em></button>`;
-  return [n,`${big(k,u,u==='分'?5:10)}<div class="c">${c.map(v=>`<button data-v="${v}">${v}</button>`).join('')}</div>${k==='ki'?into('kd','中身と本数','kd','切り返し、面、小手面など'):k==='ji'?into('w','決まった技','w','面、返し胴など')+into('l','打たれた技','l','出ばな小手など'):into(k+':','技ごとの本数',k,'面、小手、小手面など')}${k[0]==='o'?'<button class="tx" data-off>この稽古を一覧から外す</button>':''}`]}
+  return [n,`${big(k,u,u==='分'?5:10)}<div class="c">${c.map(v=>`<button data-v="${v}">${v}</button>`).join('')}</div>${k==='ki'?into('kd','中身と本数','kd','切り返し、面、小手面など'):k==='ji'?into('w','決まった技','w','面、返し胴など')+into('l','打たれた技','l','出ばな小手など'):(D.hw&&k in D.hw?`<label class="fl" for="hw">中身</label><textarea class="line" id="hw" data-hw="${k}" rows="4" maxlength="200">${esc(D.hw[k])}</textarea>`:into(k+':','技ごとの本数',k,'面、小手、小手面など'))}${k[0]==='o'?'<button class="tx" data-off>この稽古を一覧から外す</button>':''}`]}
 function list(){const l=newest(main),a=D.draft?0:meas(D.d),n=S.own.filter(o=>!o.off).length,f=filled();
   const tile=(q,t,e)=>`<button class="tile" ${q}><b>${esc(t)}</b><small>${esc(say(e))}</small></button>`;
   const tiles=[...(l?[tile('data-same','前回と同じ',l)]:[]),...S.menus.map(m=>tile(`data-menu="${esc(m.id)}"`,m.n,m.e))];
   return `${note?`<p class="k" role="status">${esc(note)}</p>`:''}${!D.id&&!f&&!D.draft&&tiles.length?`<div class="tiles">${tiles.join('')}</div>`:''}${!D.id&&!f&&!D.draft?`<button class="tx sm" data-p="${S.menus.length?'menus':'make'}">${S.menus.length?'いつものメニューを作る・整理':'いつものメニューを作る'}</button>`:''}
-  ${row('ki','基本稽古',parts('kd',D).join('・'),D.ki,'分')}${row('ji','地稽古',[...(parts('w',D).length?['決まった技 '+parts('w',D).join('・')]:[]),...(parts('l',D).length?['打たれた技 '+parts('l',D).join('・')]:[])].join(' ／ '),D.ji,'分')}${row('su','素振り',[a&&`素振ログ ${a}本`,...(a||kinds().some(x=>!x.startsWith('種類なし '))?kinds():[])].filter(Boolean).join('・'),D.su+a,'本')}${own().map(([k,n,u])=>row(k,n,parts(k,D).join('・'),D[k],u)).join('')}
+  ${row('ki','基本稽古',parts('kd',D).join('・'),D.ki,'分')}${row('ji','地稽古',[...(parts('w',D).length?['決まった技 '+parts('w',D).join('・')]:[]),...(parts('l',D).length?['打たれた技 '+parts('l',D).join('・')]:[])].join(' ／ '),D.ji,'分')}${row('su','素振り',[a&&`素振ログ ${a}本`,...(a||kinds().some(x=>!x.startsWith('種類なし '))?kinds():[])].filter(Boolean).join('・'),D.su+a,'本')}${own().map(([k,n,u])=>row(k,n,[how(k,D),parts(k,D).join('・')].filter(Boolean).join(' ／ '),D[k],u)).join('')}
   ${D.draft?'':`<button class="row ${hit==='fb'?'hit':''}" data-p="fb"><span><b>ふりかえり</b><small>${FB.some(x=>D[x[0]].trim())?FB.filter(x=>D[x[0]].trim()).map(x=>esc(D[x[0]])).join('<br>'):'よかったこと、次に気をつけること'}</small></span><em class="no">›</em></button>`}
   ${n<OWN_MAX?`<button class="row add" data-p="add"><span><b>＋ 自分の稽古を追加</b></span></button>`:''}${f&&D.id?`<button class="row add" data-p="save"><span><b>＋ いつものメニューに登録</b></span></button>`:''}`}
 function sheet(){
+  if(!D||!D.draft)S.own=kept();
   const o=!!(D||P); $('sh').hidden=$('ov').hidden=!o; document.body.classList.toggle('lock',o); if(!o)return;
   const dr=!!D&&!!D.draft; $('bk').hidden=!D||P==='ask'||!P&&!dr; $('dl').hidden=!!P||dr; $('x').hidden=!!(P&&D)||dr;
   if(P){const [t,h,b]=(VIEW[P]||(P.endsWith(':')?sub:one))();$('st').textContent=t;$('p').innerHTML=h;$('ok').textContent=b||'決定'}
@@ -334,7 +339,8 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
     $('f-memo').value=D.memo;live()}
   else if(q.aid){aid=q.aid;$('gx').innerHTML=GOALS[aid].map(x=>`<button class="row" data-goal="${x}"><span><b>${x}</b></span></button>`).join('');live()}
   else if(q.goal){$('gt').value=q.goal;$('sh').scrollTop=0}
-  else if(q.plan){plan[q.plan]=q.plan==='time'?+q.to:q.to;live()}
+  else if(q.plan){plan[q.plan]=q.plan==='time'||q.plan==='bare'?+q.to:q.to;
+    if(q.plan==='where'){sheet();$('p').querySelector(`[data-to="${q.to}"]`).focus({preventScroll:true})}else live()}
   else if(q.hint){$('f-memo').value=D.memo=D.memo===q.hint?'':q.hint;live()}
   else if(q.ex){$('on').value=q.ex;unit=q.eu;live()}
   else if('no' in q)noAsk()
@@ -343,18 +349,18 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
   else if(q.v){$('n-'+P).value=set(P,+q.v);live()}
   else if('off' in q){S.own.find(o=>o.k===P).off=true;D[P]=0;delete D.od[P];if(push())go(null)}
   else if(q.u){unit=q.u;live()}};
-$('p').oninput=e=>{if(e.target.dataset.fb)D[e.target.dataset.fb]=e.target.value;else if(e.target.dataset.in)set(e.target.dataset.in,num(e.target.value));live()};
+$('p').oninput=e=>{if(e.target.dataset.hw)D.hw[e.target.dataset.hw]=e.target.value;else if(e.target.dataset.fb)D[e.target.dataset.fb]=e.target.value;else if(e.target.dataset.in)set(e.target.dataset.in,num(e.target.value));live()};
 $('p').addEventListener('focusin',e=>{if(e.target.dataset.in)e.target.select();});
 $('p').addEventListener('focusout',e=>{const k=e.target.dataset.in;if(k&&e.target.isConnected&&(D||P))e.target.value=get(k)||''});
 $('p').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target.id==='nn')addName();else if(P)$('ok').click();else e.target.blur()}};
 // 前の記録・メニューの中身を入れる。素振ログで数えた日は、素振りを重ねない
-function fill(e){D.ki=+e.ki||0;D.ji=+e.ji||0;D.kd={...e.kd};D.od=JSON.parse(JSON.stringify(e.od||{}));S.own.forEach(o=>{if(o.off)delete D.od[o.k]});D.sk=meas(D.d)?{}:{...e.sk};D.su=total(D.sk);S.own.forEach(o=>{D[o.k]=o.off?0:+e[o.k]||0})}
+function fill(e){D.ki=+e.ki||0;D.ji=+e.ji||0;D.kd={...e.kd};D.od=JSON.parse(JSON.stringify(e.od||{}));D.hw={...e.hw};S.own.forEach(o=>{if(o.off)delete D.od[o.k]});D.sk=meas(D.d)?{}:{...e.sk};D.su=total(D.sk);S.own.forEach(o=>{D[o.k]=o.off?0:+e[o.k]||0})}
 function addName(){const n=$('nn').value.trim();if(!n)return $('nn').focus();
   const g=P==='su'?'sk':grp();if(!names(g,D).includes(n)){S.names[pool(g)].push(n);if(!push())return}
   if(g!=='sk'&&!(n in box(g,D)))box(g,D)[n]=0;sheet();$('n-'+g+':'+n).focus()}
 // 記録したあと、新しい中身なら「いつものメニューにしますか」と聞く
 const nz=o=>Object.entries(o||{}).filter(x=>x[0]).sort().map(x=>x.join(':')).join();
-const sig=e=>[...ITEMS.map(i=>e[i[0]]||0),...S.own.map(o=>`${o.k}:${e[o.k]||0}:${nz((e.od||{})[o.k])}`),nz(e.kd),nz(e.sk)].join('|');
+const sig=e=>[...ITEMS.map(i=>e[i[0]]||0),...S.own.map(o=>`${o.k}:${e[o.k]||0}:${nz((e.od||{})[o.k])}${how(o.k,e)}`),nz(e.kd),nz(e.sk)].join('|');
 const worth=e=>items().some(i=>e[i[0]])&&S.menus.length<MENU_MAX&&!S.menus.some(m=>sig(m.e)===sig(e))&&!read(NOASK,[]).includes(sig(e));
 const askName=e=>{const b=`${'日月火水木金土'[at(e.d).getDay()]}曜の${e.ki||e.ji?'稽古':e.su?'素振り':'稽古'}`;let n=b,i=2;while(S.menus.some(m=>m.n===n))n=b+i++;return n};
 const recorded=e=>toast(`${e.d===back(0)?'今日':md(e.d)}の稽古を記録しました`);
@@ -362,12 +368,27 @@ const noAsk=()=>{const e=D;try{localStorage.setItem(NOASK,JSON.stringify([...rea
 function saveMenu(){const n=$('mn').value.trim(),i=S.menus.findIndex(m=>m.n===n),msg=t=>{$('om').textContent=t;$('mn').focus()};
   if(!n)return msg('メニューの名前を入れてください');
   if(i<0&&S.menus.length>=MENU_MAX)return msg(`登録できるのは${MENU_MAX}つまでです。同じ名前にすると、入れ替えられます`);
+  if(D.draft){S.own.forEach(o=>{if(D[o.k]){delete o.tmp;delete o.was}});S.own=kept()}
   const {id,at:t,d,memo,good,said,chk,w,l,draft:dr,ask,...e}=JSON.parse(JSON.stringify(D)),m={id:i<0?uid():S.menus[i].id,n,e:{...e,w:{},l:{}}};
   if(i<0)S.menus.push(m);else S.menus[i]=m;
   if(push()&&D.ask){close();toast(`記録して、「${n}」を登録しました`,false)}
   else if(S.menus.includes(m)){note=`「${n}」を登録しました。次から1回押すだけです`;if(D.draft)D=blank(D.d);go(null)}}
 // メニューのたたき台。時間と本数の割りふりだけを決まりで作る(中身は本人が直す)
-function draft(d){const D2=blank(d),{where,time:t,aim:a}=plan,r5=n=>Math.max(5,Math.round(n/5)*5);D2.draft=true;
+// 竹刀なしのメニュー。[名前, 分, 何のため, 中身]。どれも「竹刀なしの稽古」という1つの稽古に入れ、中身は文(hw)で持つ
+const BARE='竹刀なしで', BARE_ITEM='竹刀なしの稽古', NOSHINAI=[
+  ['足さばきと素振り',5,'着替えなくても、部屋の中でできます','足さばき 2分（前後・左右・開き足）、素手の素振り 50回、体幹 1分'],
+  ['ストレッチ',10,'疲れた日は、これだけでも大丈夫です','ふくらはぎ、もも裏、股関節、肩まわりを、左右30秒ずつ。これを2周'],
+  ['筋トレ',10,'踏み込みと、左足の引きつけに','スクワット 20回、ランジ 左右10回ずつ、かかと上げ 30回、体幹 30秒。これを2周'],
+  ['全力の足踏み',10,'20秒動いて10秒休む。掛かり稽古の体力に','準備運動 4分、足踏みを全力で20秒・休み10秒で8回、息を整える 2分'],
+  ['ランニング',20,'最後まで動ける体力に','楽なペースで15分、最後の5分は20秒速く・40秒ゆっくりを5回'],
+  ['イメージ稽古',10,'目を閉じて、得意技を思い描きます','得意技を1本ずつ、ゆっくり思い描く。間合いに入るところから残心まで']];
+// 枠がいっぱいで入らなければ null
+function bare(D2,[t,m,,how]){let o=S.own.find(x=>x.n===BARE_ITEM&&x.u==='分');
+  if((!o||o.off)&&S.own.filter(x=>!x.off).length>=OWN_MAX)return null;
+  if(!o)S.own.push(o={k:'o'+uid(),n:BARE_ITEM,u:'分',tmp:true});else if(o.off){o.off=false;o.was=true}
+  D2.draft=t;D2[o.k]=m;D2.hw={[o.k]:`${t}：${how}`};return D2}
+function draft(d){S.own=kept();const D2=blank(d),{where,time:t,aim:a}=plan,r5=n=>Math.max(5,Math.round(n/5)*5);D2.draft=true;
+  if(where===BARE)return bare(D2,NOSHINAI[plan.bare]);
   if(where==='ひとりで'){const n=t<=15?100:t<=30?200:t<=60?300:500,mix={'技':[['正面',.5],['左右面',.5]],'足さばき':[['正面',.5],['早素振り',.5]],'体力':[['正面',.4],['早素振り',.6]],'試合':[['正面',.6],['片手',.4]]}[a];
     for(const [k,p] of mix)D2.sk[k]=Math.round(n*p/10)*10;D2.su=total(D2.sk)}
   else{D2.ki=r5(t*(a==='試合'?.4:.6));D2.ji=t-D2.ki;const n=t<=30?5:10;
@@ -382,7 +403,7 @@ function addOwn(){const n=$('on').value.trim(),msg=t=>{$('om').textContent=t;$('
 $('ok').onclick=()=>{
   if(P==='add')return addOwn();
   if(P==='goal'){S.goal=$('gt').value.trim();if(push())close();return}
-  if(P==='make'){D=draft(D.d);return go(null)}
+  if(P==='make'){const x=draft(D.d);if(!x){$('om').textContent=`自分の稽古は${OWN_MAX}つまでです。使っていないものを一覧から外すと、作れます`;return}D=x;return go(null)}
   if(!P&&D.draft)return go('save');
   if(P==='save'||P==='ask')return saveMenu();
   if(P==='kg'){if(push())close();return}
@@ -399,7 +420,7 @@ $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;
   try{const b=JSON.parse(await f.text()),m=K.mergeBackup({log:read(K.LOG_KEY,[]),days,goal:read(K.GOAL_KEY,{}),hand},b),k=b.keiko||{},map={};
     for(const o of k.own||[]){const same=S.own.find(x=>x.n===o.n&&x.u===o.u);if(same)map[o.k]=same.k;else{map[o.k]=o.k;S.own.push({...o,off:o.off||S.own.filter(x=>!x.off).length>=OWN_MAX})}}
-    const key=o=>{const f=o=>Object.fromEntries(Object.entries(o).map(([q,v])=>[map[q]||q,v]));return {...f(o),od:f(o.od||{})}};
+    const key=o=>{const f=o=>Object.fromEntries(Object.entries(o).map(([q,v])=>[map[q]||q,v]));return {...f(o),od:f(o.od||{}),hw:f(o.hw||{})}};
     const ids=new Set(S.list.map(e=>e.id)),add=(k.list||[]).filter(e=>e&&e.id&&!ids.has(e.id)).map(e=>key(e));
     for(const x of k.menus||[])if(x&&x.n&&x.e&&S.menus.length<MENU_MAX&&!S.menus.some(y=>y.n===x.n))S.menus.push({...x,e:key(x.e)});
     if(!S.goal&&k.goal)S.goal=String(k.goal).slice(0,60);
