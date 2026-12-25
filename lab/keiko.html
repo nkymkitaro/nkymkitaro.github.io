@@ -251,7 +251,7 @@ const VIEW={
   fb(){const l=aim(),open=more||D.good||D.said||D.chk;return ['ふりかえり',`${S.goal?`<p class="k">目標：${esc(S.goal)}</p>`:''}${field('memo')}<div class="pk" role="group" aria-label="文を選ぶ">${phrases().map(x=>`<button data-hint="${esc(x)}">${esc(x)}</button>`).join('')}</div>${open?field('good')+field('said')+(l?`<p class="fl">前に決めた「${esc(l)}」は</p><div class="c"><button data-chk="1">できた</button><button data-chk="0">もう少し</button></div>`:''):'<button class="row in" data-more><span><b>もっと書く</b><small>よかったこと、先生や相手に言われたこと</small></span><em class="no">＋</em></button>'}`]},
   goal(){return ['稽古の目標',`<textarea class="line" id="gt" rows="2" maxlength="60" aria-label="稽古の目標" placeholder="例：小手面を自分から打つ">${esc(S.goal)}</textarea><p class="fl">迷ったら、伸ばしたいことを選んでください</p><div class="pk" id="ga">${Object.keys(GOALS).map(x=>`<button data-aid="${x}">${x}</button>`).join('')}</div><div id="gx"></div>`]},
   make(){const pick=(k,a,u='')=>`<div class="c">${a.map(v=>`<button data-plan="${k}" data-to="${v}">${v}${u}</button>`).join('')}</div>`;
-    return ['メニューを作る',`<p class="fl">稽古のしかた</p>${pick('where',['道場で','ひとりで',BARE])}${plan.where===BARE?`<p class="fl">メニュー</p>${NOSHINAI.map((x,i)=>`<button class="tile bt" data-plan="bare" data-to="${i}"><b>${x[0]}${/分$/.test(x[0])?'':` ${x[1]}分`}</b><small>${x[2]}</small></button>`).join('')}`:`<p class="fl">時間</p>${pick('time',[15,30,60,90],'分')}<p class="fl">伸ばしたいこと</p>${pick('aim',['技','足さばき','体力','試合'])}`}<p class="k">たたき台が出ます。数や中身は、自由に変えられます。</p><p class="k" id="om" role="status"></p>`,'たたき台を見る']},
+    return ['メニューを作る',`<p class="fl">稽古のしかた</p>${pick('where',['道場で','ひとりで',BARE])}${plan.where===BARE?`<p class="fl">メニュー</p>${NOSHINAI.map((x,i)=>`<button class="tile bt" data-plan="bare" data-to="${i}"><b>${x[0]} ${x[1]}分</b><small>${x[2]}</small></button>`).join('')}`:`<p class="fl">時間</p>${pick('time',[15,30,60,90],'分')}<p class="fl">伸ばしたいこと</p>${pick('aim',['技','足さばき','体力','試合'])}`}<p class="k">たたき台が出ます。数や中身は、自由に変えられます。</p><p class="k" id="om" role="status"></p>`,'たたき台を見る']},
   ask(){return ['記録しました',`<p class="fl">この内容を、いつものメニューにしますか</p><p class="k">次からは、1回押すだけで全部入ります。</p><div class="see">${detail({...D,w:{},l:{}})}</div><label class="fl" for="mn">メニューの名前</label><input class="line" id="mn" maxlength="12" value="${esc(askName(D))}" autocomplete="off"><p class="k" id="om" role="status"></p><button class="no2" data-no>今回はしない</button>`,'いつものメニューに登録']},
   save(){return ['いつものメニューに登録',`<input class="line" id="mn" maxlength="12" aria-label="メニューの名前" value="${typeof D.draft==='string'?esc(D.draft):''}" placeholder="例：火曜の道場、朝の素振り" autocomplete="off"><div class="see">${detail(D)}</div><p class="k" id="om" role="status"></p>`,'登録する']},
   menus(){return ['いつものメニュー',(S.menus.map(m=>`<div class="mm"><span><b>${esc(m.n)}</b><small>${esc(say(m.e))}</small></span><button class="tx" data-mdel="${esc(m.id)}">外す</button></div>`).join('')||'<p class="k">入力したあとに「いつものメニューに登録」を押すと、ここに並びます。</p>')+(S.menus.length<MENU_MAX?'<button class="row add" data-p="make"><span><b>＋ メニューを作る</b></span></button>':'')]},
@@ -376,11 +376,11 @@ function saveMenu(){const n=$('mn').value.trim(),i=S.menus.findIndex(m=>m.n===n)
 // メニューのたたき台。時間と本数の割りふりだけを決まりで作る(中身は本人が直す)
 // 竹刀なしのメニュー。[名前, 分, 何のため, 中身]。どれも「竹刀なしの稽古」という1つの稽古に入れ、中身は文(hw)で持つ
 const BARE='竹刀なしで', BARE_ITEM='竹刀なしの稽古', NOSHINAI=[
-  ['部屋で5分',5,'足の運びと、振る感覚を保つ','足さばき 2分（前後・左右・開き足）、素手の素振り 50回、体幹 1分'],
-  ['筋トレ',10,'踏み込みと、左足の引きつけ','スクワット 20回、ランジ 左右10回ずつ、かかと上げ 30回、体幹 30秒。これを2周'],
-  ['短く全力',10,'掛かり稽古をやり切る力','準備運動 4分、その場で速い足踏みを20秒・休み10秒で8回、息を整える 2分'],
-  ['ランニング',20,'最後まで動ける体力','楽なペースで15分、最後の5分は20秒速く・40秒ゆっくりを5回'],
-  ['イメージ稽古',10,'技の組み立てと、間合いの感覚','目を閉じて、得意技を1本ずつ。間合いに入るところから残心まで']];
+  ['足さばきと素振り',5,'着替えなくても、部屋の中でできます','足さばき 2分（前後・左右・開き足）、素手の素振り 50回、体幹 1分'],
+  ['筋トレ',10,'踏み込みと、左足の引きつけに','スクワット 20回、ランジ 左右10回ずつ、かかと上げ 30回、体幹 30秒。これを2周'],
+  ['全力の足踏み',10,'20秒動いて10秒休む。掛かり稽古の体力に','準備運動 4分、足踏みを全力で20秒・休み10秒で8回、息を整える 2分'],
+  ['ランニング',20,'最後まで動ける体力に','楽なペースで15分、最後の5分は20秒速く・40秒ゆっくりを5回'],
+  ['イメージ稽古',10,'目を閉じて、得意技を思い描きます','得意技を1本ずつ、ゆっくり思い描く。間合いに入るところから残心まで']];
 // 枠がいっぱいで入らなければ null
 function bare(D2,[t,m,,how]){let o=S.own.find(x=>x.n===BARE_ITEM&&x.u==='分');
   if((!o||o.off)&&S.own.filter(x=>!x.off).length>=OWN_MAX)return null;
