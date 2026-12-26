@@ -2,45 +2,56 @@
 // 受け取る: { bitmap: ImageBitmap, t, crop:[x,y,w,h]|null }  返す: { t, kp:[[x,y,score]×17]|null, box, others:[box…] }(元の映像の座標)
 /* global ort */
 (() => { // 名前がぶつからないよう包む(ai-worker.js で骨格と竹刀を1つの計算役にまとめるため。2026-12-19)
-if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); // まとめた計算役(ai-worker.js)では1回だけ読む
-ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href;
-ort.env.wasm.numThreads = 1;
-let sess = null;
-// 2026-12-27: 大きなファイル(モデル19MB・実行部品11MB)は端末に残し、公開のたびに取り直さない。10秒データが来なければ、つなぎ直す(届かないまま、準備の画面でずっと待っていた)
+const PQ = new URLSearchParams(self.location.search);
+// 2026-12-27: 大きなファイル(モデル19MB・実行部品11MB。大きさは正確なバイト数)は端末に残し、公開のたびに取り直さない。10秒データが来なければ、つなぎ直す(届かないまま、準備の画面でずっと待っていた)
 // 中身を変えるときは、KEEP の番号を上げる。?pg=1 のときだけ、届いた割合を { prog: 0〜1 } で知らせる
-const KEEP = 'kensoku-files-1', PG = new URLSearchParams(self.location.search).get('pg') === '1', nap = (ms) => new Promise((z) => setTimeout(z, ms));
-const FILES = [['../models/movenet_multipose_lightning_1.onnx', 19114824], ['../../js/vendor/ort/ort-wasm-simd-threaded.wasm', 11246032]].map(([u, n]) => ({ url: new URL(u, self.location.href).href, n, got: 0 }));
+const KEEP = 'kensoku-files-1', PG = PQ.get('pg') === '1', nap = (ms) => new Promise((z) => setTimeout(z, ms));
+const file = (u, n) => ({ url: new URL(u, self.location.href).href, n, got: 0 }); let FILES = []; // いま読んでいるもの(割合の計算用)
+const get = (...L) => { FILES = L.map(([u, n]) => file(u, n)); return Promise.all(FILES.map(bytesOf)); };
 const tell = () => { if (PG) postMessage({ prog: Math.min(1, FILES.reduce((a, f) => a + f.got, 0) / FILES.reduce((a, f) => a + f.n, 0)), kind: 'pose' }); };
 async function bytesOf(f) {
   let box = null; try { box = await caches.open(KEEP); const hit = await box.match(f.url), b = hit && await hit.arrayBuffer(); if (b && b.byteLength === f.n) { f.got = f.n; tell(); return b; } } catch (e) { box = null; /* 残せない端末: 毎回読む */ }
   for (let k = 0; ; k++) {
     const stop = new AbortController(); let timer = 0; const watch = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 10000); };
     try {
-      watch(); const res = await fetch(f.url, { signal: stop.signal }); if (!res.ok) throw new Error('HTTP ' + res.status);
+      watch(); const res = await fetch(f.url, { signal: stop.signal }); if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { http: true });
       const parts = [], rd = res.body.getReader(); let at = 0; f.got = 0;
       for (;;) { watch(); const { done, value } = await rd.read(); if (done) break; parts.push(value); f.got += value.length; if (performance.now() - at > 250) { at = performance.now(); tell(); } }
       clearTimeout(timer); const b = await new Blob(parts).arrayBuffer(); if (b.byteLength !== f.n) throw new Error('大きさが違う ' + b.byteLength); tell();
       if (box) box.put(f.url, new Response(b.slice(0))).catch(() => { /* 空きがない */ });
       return b;
-    } catch (e) { clearTimeout(timer); if (k >= 3) throw e; await nap(1000 * (k + 1)); }
+    } catch (e) { clearTimeout(timer); if (k >= 3) { e.offline = !e.http; throw e; } await nap(1000 * (k + 1)); }
   }
 }
-const ready = Promise.all(FILES.map(bytesOf)).then(([model, wasm]) => { if (!ort.env.wasm.wasmBinary) ort.env.wasm.wasmBinary = wasm; return ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }); })
-  .then((s) => { sess = s; postMessage({ ready: true, kind: 'pose' }); })
-  .catch((e) => postMessage({ error: String(e), kind: 'pose' }));
+const needOrt = () => { if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); /* まとめた計算役(ai-worker.js)では1回だけ読む */ ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href; ort.env.wasm.numThreads = 1; };
+let net = null, sess = null;
+const oldNet = async () => { needOrt(); const [model, wasm] = await get(['../models/movenet_multipose_lightning_1.onnx', 19114824], ['../../js/vendor/ort/ort-wasm-simd-threaded.wasm', 11246032]); if (!ort.env.wasm.wasmBinary) ort.env.wasm.wasmBinary = wasm; sess = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }); };
+// 2026-12-27: 骨格は LiteRT(pose-net.js)で動かす。同じ答えで、1回の計算が約4割短い。読めない端末・まとめた計算役・?rt=ort は、前の部品(onnxruntime-web)で動かす
+const newNet = async () => { // 電波が切れて読めないときは、もう30MB読む前の部品には行かず、エラーで返す(ページが作り直す)
+  try { importScripts('./pose-net.js?v=' + (PQ.get('v') || '')); await PoseNet.load(get); await PoseNet.run(new Uint8ClampedArray(160 * 224 * 4), 160, 224); net = PoseNet; } catch (e) { if (e && e.offline) throw e; net = null; await oldNet(); }
+};
+const ready = (self.__COMBINED || PQ.get('rt') === 'ort' || PQ.get('pm') === 'single' ? oldNet() : newNet())
+  .then(() => { postMessage({ ready: true, kind: 'pose', rt: net ? 'litert' : 'ort' }); })
+  .catch((e) => postMessage({ error: String(e), offline: !!(e && e.offline), kind: 'pose' }));
 // 2026-12-19: 1人用(SinglePose Lightning、192×192)。一度見つけた人のまわりだけを追うときに使う(?pm=single)。Chrome で 1回30ms(複数人用の幅192は74ms)
-const PM = new URLSearchParams(self.location.search).get('pm') || 'multi';
+const PM = PQ.get('pm') || 'multi';
 let sp = null;
+if (PM === 'single') needOrt();
 if (PM === 'single') ort.InferenceSession.create(new URL('../models/movenet_singlepose_lightning_4.onnx', self.location.href).href, { executionProviders: ['wasm'] }).then((s) => { sp = s; }).catch(() => { /* 複数人用だけで動く */ });
 let cv = null, cx = null;
 const PW = Math.max(96, Math.min(320, Math.round((+new URLSearchParams(self.location.search).get('pw') || 256) / 32) * 32)); // AI に入れる絵の幅(標準256。計算の時間は画素の数にほぼ比例する)
 const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(iPhone SE2 で1回答えたきり黙り、ページが待ち続けていた)
   try { await run(ev); } catch (e) { try { ev.data.bitmap.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, kp: null, err: String(e && e.message || e) }); }
 };
+async function infer(px, W, H) { // 6人 × 56 の数字(縦横は 0〜1)
+  if (net) { try { return await net.run(px, W, H); } catch (e) { net = null; await oldNet(); } } // 途中でだめになったら、前の部品に替えて続ける
+  const d = new Int32Array(W * H * 3); for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
+  return (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data;
+}
 async function run(ev) {
   if (ev.data.px) { await runPx(ev.data); return; } // 画素で受け取ったとき(?pp=1 の試し)
   const { bitmap, t, crop, prefer } = ev.data, q0 = performance.now(), npx = bitmap.width * bitmap.height; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
-  await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
+  await ready; if (!sess && !net) { bitmap.close(); postMessage({ t, kp: null }); return; }
   if (sp && crop && prefer) { await runSingle(bitmap, t, crop, q0, npx); return; }
   const VW = bitmap.width, VH = bitmap.height, r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: VW, h: VH };
   let W = PW, sc = W / r.w, ch = Math.round(r.h * sc), H = Math.ceil(ch / 32) * 32;
@@ -52,9 +63,8 @@ async function run(ev) {
     if (bx > ax && by > ay) cx.drawImage(bitmap, ax, ay, bx - ax, by - ay, (ax - r.x) * sc, (ay - r.y) * sc, (bx - ax) * sc, (by - ay) * sc);
   }
   bitmap.close();
-  const px = cx.getImageData(0, 0, W, H).data, d = new Int32Array(W * H * 3);
-  for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
-  const q1 = performance.now(), o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data, q2 = performance.now();
+  const px = cx.getImageData(0, 0, W, H).data;
+  const q1 = performance.now(), o = await infer(px, W, H), q2 = performance.now();
   const { best, bbox, boxes } = pick(o, W, H, sc, r, prefer);
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
 }
@@ -71,9 +81,8 @@ function pick(o, W, H, sc, r, prefer) { // 6人の答えから、測る人を選
   return { best, bbox, boxes };
 }
 async function runPx({ px, W, H, sc, r, npx, t, prefer }) { // ページが AI の大きさに描いた画素をそのまま使う(描き直し・読み出しをしない)
-  const q0 = performance.now(); await ready; if (!sess) { postMessage({ t, kp: null }); return; }
-  const d = new Int32Array(W * H * 3); for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
-  const q1 = performance.now(), o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data, q2 = performance.now();
+  const q0 = performance.now(); await ready; if (!sess && !net) { postMessage({ t, kp: null }); return; }
+  const q1 = performance.now(), o = await infer(px, W, H), q2 = performance.now();
   const { best, bbox, boxes } = pick(o, W, H, sc, r, prefer);
   postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] });
 }
