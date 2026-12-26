@@ -3,6 +3,7 @@
 // 終わってから数えるので「その回のふつうの振り」が分かり、それに比べて小さすぎる動き・間が近すぎる動きを外せる。
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
+const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // 骨格の17点 [x, y, 自信] → 手首の高さ(0 = 肩、+ が上、胴の長さが1)。見えないときは null
 export function wristHeight(kp) {
@@ -14,30 +15,26 @@ export function wristHeight(kp) {
 }
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
-  const hit = (z) => seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9); // 竹刀でも数えていたか
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
   for (const [t, y] of P) {
     if (y == null) continue;
     if (!up) { if (y < low) low = y; if (y > low + RISE) { up = true; top = y; at = t; from = low; } continue; }
     if (y > top) { top = y; at = t; }
-    if (y < top - RISE) { E.push({ t: at, h: top - from }); up = false; low = y; }
+    if (y < top - RISE) { E.push({ t: at, h: top - from, top }); up = false; low = y; }
   }
   if (E.length >= 4) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
     const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, near = Math.max(0.25, g * NEAR), out = [];
-    for (const e of E) if (!out.length || e.t - out[out.length - 1].t >= near) out.push(e);
+    // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
+    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
     E = out;
   }
-  // 最初のほう: 竹刀では数えていなくて、次まで間があいたか小さいものは、位置について構える動きとみて外す(3つまで)
-  for (let k = 0; k < 3 && E.length >= 8 && seen; k++) {
-    const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), h = mid(b.map((e) => e.h));
-    if (hit(z) || !(b[0].t - z.t > g * 1.5 || z.h < h * 0.65)) break;
-    E.shift();
-  }
-  // 最後の1つ: 竹刀では数えていなくて、間があいたか小さいものは、竹刀を下ろして止めに来る動きとみて外す
+  // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
+  // (2026-12-26 夜の5本: 最後の1本は大きく間もあくので、「間があいた」では外さない。止めに来る動きは手首が肩より下のまま)
   if (E.length >= 8 && seen) {
-    const z = E[E.length - 1], b = E.slice(-7, -1), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), h = mid(b.map((e) => e.h));
-    if (!hit(z) && (z.t - b[b.length - 1].t > g * 1.5 || z.h < h * 0.65)) E.pop();
+    const z = E[E.length - 1], b = E.slice(-7, -1), h = mid(b.map((e) => e.h)), tp = mid(b.map((e) => e.top)), g = mid(b.slice(1).map((e, i) => e.t - b[i].t));
+    const late = z.t - b[b.length - 1].t > g * 3 && z.top < tp; // 大きく間があいて、ふだんより低い: 撮っている端末へ歩いて止めに来る動き(2216: 1.9秒あと、肩より下)
+    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.h < h * 0.65 || z.top < tp - 0.3 || late)) E.pop();
   }
   return E.map((e) => e.t);
 }
@@ -50,4 +47,19 @@ export function finalCount(P, seen) {
   const T = recount(P, seen); if (T.length < 2) return keep;
   if (mid(T.slice(1).map((t, i) => t - T[i])) < step * 4 && seen.length > T.length) return keep;
   return { n: T.length, T };
+}
+// 早く始めた回の数え方(2026-12-27)。sure: 前からの条件で「準備ができた」と確かめた時刻(秒)。
+// 待ちを短くすると、構えに入る動きまで1本と数えやすい。そこで sure からあとは前とまったく同じに数え、
+// それより前の動きは、あとの振りと同じ高さ・同じ拍子でつながっているときだけ足す。だから前の数え方より減ることはない
+const HEAD_GAP = 1.6, HEAD_TOP = 0.15; // 次の振りまでの間(ふつうの間の何倍まで) / 手首の頂点が、ふつうの振りよりどこまで低くてよいか
+export function countFrom(P, seen, sure) {
+  if (sure == null) return finalCount(P, seen);
+  const base = finalCount(P.filter((p) => p[0] >= sure), seen), T = base.T; if (!T || T.length < 4) return base;
+  const topAt = new Map(P), g = mid(T.slice(1).map((t, i) => t - T[i])), top = mid(T.slice(0, 7).map((t) => topAt.get(t))), head = [];
+  let next = T[0];
+  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(0.25, g * NEAR)).reverse()) {
+    if (next - t > g * HEAD_GAP || topAt.get(t) < top - HEAD_TOP) break;
+    head.unshift(next = t);
+  }
+  return { n: base.n + head.length, T: [...head, ...T] };
 }

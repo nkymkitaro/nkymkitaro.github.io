@@ -1,0 +1,179 @@
+// とめたあとに、録画から竹刀の向きを測り直して、1本ごとの速さを出す(2026-12-26)
+// 振っている間の竹刀のAIは、ぶれて薄くなったコマで見失う。録画はカメラが動かないので、動かない背景を引けば、薄い竹刀も「手から伸びる細い線」として残る。
+// その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしで水平から60度の高さを通る時の回る速さから出す(撮っている間の測り方と同じ所)。
+// 確かめた動画: 家の録画 17:15(1秒約28コマ)。緑テープの剣先から付けた正解112コマで、向きが12度以内だったのは112(竹刀のAI v5 は82)
+export const N = 120, DEG = 360 / N; // 向きの刻み(3度)
+const RS = []; for (let r = 0.6; r < 2.09; r += 0.07) RS.push(r); // 手からの距離(胴の長さが1)
+const OFFS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => k * 0.12); // 線の横のずれ。まん中の5本が候補、4つ隣が両わき
+const UX = [], UY = []; for (let i = 0; i < N; i++) { UX.push(Math.cos(i * 2 * Math.PI / N)); UY.push(Math.sin(i * 2 * Math.PI / N)); }
+const med = (a) => { const b = Array.from(a).sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
+
+function blur3(a, w, h, out) { // 1-2-1 のぼかし(縦横)を1回
+  const t = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) { const o = y * w; for (let x = 0; x < w; x++) t[o + x] = (a[o + (x ? x - 1 : 0)] + 2 * a[o + x] + a[o + (x < w - 1 ? x + 1 : x)]) / 4; }
+  for (let y = 0; y < h; y++) { const o = y * w, u = y ? o - w : o, d = y < h - 1 ? o + w : o; for (let x = 0; x < w; x++) out[o + x] = (t[u + x] + 2 * t[o + x] + t[d + x]) / 4; }
+  return out;
+}
+// 背景と、画素ごとのゆれ。frames: 録画全体から取った RGBA の列
+export function makeBg(frames, w, h) {
+  const n = frames.length, m = n >> 1, rgb = new Uint8Array(w * h * 3), buf = new Uint8Array(n), noise = new Float32Array(w * h);
+  const mid = () => { for (let i = 1; i < n; i++) { const v = buf[i]; let j = i - 1; while (j >= 0 && buf[j] > v) { buf[j + 1] = buf[j]; j--; } buf[j + 1] = v; } return buf[m]; };
+  for (let p = 0; p < w * h; p++) {
+    for (let c = 0; c < 3; c++) { for (let i = 0; i < n; i++) buf[i] = frames[i][p * 4 + c]; rgb[p * 3 + c] = mid(); }
+    for (let i = 0; i < n; i++) { const f = frames[i]; buf[i] = Math.max(Math.abs(f[p * 4] - rgb[p * 3]), Math.abs(f[p * 4 + 1] - rgb[p * 3 + 1]), Math.abs(f[p * 4 + 2] - rgb[p * 3 + 2])); }
+    noise[p] = mid();
+  }
+  const s = blur3(noise, w, h, new Float32Array(w * h)), wide = new Float32Array(w * h); // まわり5×5の最大
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let j = Math.max(0, y - 2); j <= Math.min(h - 1, y + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(w - 1, x + 2); i++) { const q = s[j * w + i]; if (q > v) v = q; } wide[y * w + x] = v; }
+  return { rgb, noise: wide, w, h };
+}
+// 1コマの、向きごとの確からしさ。kp: 骨格17点(同じ画素の座標)、T: 胴の長さ
+export function polar(img, bg, kp, T) {
+  const { w, h, rgb, noise } = bg, d0 = new Float32Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    const r = img[p * 4], g = img[p * 4 + 1], b = img[p * 4 + 2], R = rgb[p * 3], G = rgb[p * 3 + 1], B = rgb[p * 3 + 2];
+    let v = Math.max(Math.abs(r - R), Math.abs(g - G), Math.abs(b - B)); if (v < 4) { d0[p] = v; continue; }
+    const q0 = (r + 8) / (R + 8), q1 = (g + 8) / (G + 8), q2 = (b + 8) / (B + 8), q = (q0 + q1 + q2) / 3;
+    if (q < 0.99 && q > 0.45 && Math.max(q0, q1, q2) - Math.min(q0, q1, q2) < 0.07) v *= 0.15; // 影: 色が変わらず暗くなるだけ
+    d0[p] = v;
+  }
+  const d = blur3(blur3(d0, w, h, new Float32Array(w * h)), w, h, new Float32Array(w * h));
+  for (let p = 0; p < w * h; p++) d[p] = Math.min(30, Math.max(0, d[p] - Math.max(5, 3.5 * noise[p]))) / 30;
+  // 体(胴・腕・頭)の上は見ない
+  const seg = []; for (const [i, j, k] of [[5, 11, 0.55], [6, 12, 0.55], [5, 6, 0.55], [11, 12, 0.6], [5, 7, 0.32], [6, 8, 0.32], [7, 9, 0.24], [8, 10, 0.24]]) seg.push([kp[i][0], kp[i][1], kp[j][0], kp[j][1], (k * T / 2) ** 2]);
+  let hx = 0, hy = 0; for (let i = 0; i < 5; i++) { hx += kp[i][0] / 5; hy += kp[i][1] / 5; } seg.push([hx, hy, hx, hy, (0.38 * T) ** 2]);
+  const body = (x, y) => { for (const [ax, ay, bx, by, r2] of seg) { const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L)) : 0, ex = x - ax - vx * t, ey = y - ay - vy * t; if (ex * ex + ey * ey <= r2) return true; } return false; };
+  const cx = (kp[9][0] + kp[10][0]) / 2, cy = (kp[9][1] + kp[10][1]) / 2, E = new Float32Array(N), K = RS.length, val = OFFS.map(() => new Float32Array(K)), ins = OFFS.map(() => new Uint8Array(K));
+  for (let a = 0; a < N; a++) {
+    for (let o = 0; o < OFFS.length; o++) for (let r = 0; r < K; r++) {
+      const x = cx + UX[a] * RS[r] * T - UY[a] * OFFS[o] * T, y = cy + UY[a] * RS[r] * T + UX[a] * OFFS[o] * T;
+      if (!(x >= 0 && x < w - 1 && y >= 0 && y < h - 1)) { val[o][r] = 0; ins[o][r] = 0; continue; }
+      const X = x | 0, Y = y | 0, fx = x - X, fy = y - Y, p = Y * w + X;
+      val[o][r] = (d[p] * (1 - fx) + d[p + 1] * fx) * (1 - fy) + (d[p + w] * (1 - fx) + d[p + w + 1] * fx) * fy;
+      ins[o][r] = o >= 4 && o <= 8 && !body(x, y) ? 1 : 0;
+    }
+    let best = 0;
+    for (let o = 4; o <= 8; o++) { let n = 0, s = 0; for (let r = 0; r < K; r++) if (ins[o][r]) { n++; s += val[o][r] - 0.6 * Math.max(val[o - 4][r], val[o + 4][r]); } if (n >= 5) best = Math.max(best, s / n * Math.min(1, n / 9)); }
+    E[a] = best - (UY[a] > 0.8 ? 0.4 : 0); // ほぼ真下は、手の影や袴の動きなので下げる
+  }
+  return E;
+}
+// 前後のコマで無理なくつながる向きの列(度。ひと続きの値にして返す)
+export function track(E, T) {
+  const n = E.length; if (!n) return []; let C = Float64Array.from(E[0]); const back = [];
+  for (let i = 1; i < n; i++) {
+    const m = 1500 * Math.max(0.01, T[i] - T[i - 1]), D = new Float64Array(N), b = new Int16Array(N), nx = new Float64Array(N);
+    for (let k = 0; k < N; k++) { const g = Math.min(k, N - k) * DEG; D[k] = 0.0012 * g + (g > m ? (g - m) * 0.05 : 0); }
+    for (let a = 0; a < N; a++) { let bv = -1e9, bi = 0; for (let q = 0; q < N; q++) { const v = C[q] - D[(a - q + N) % N]; if (v > bv) { bv = v; bi = q; } } nx[a] = E[i][a] + bv; b[a] = bi; }
+    back.push(b); C = nx;
+  }
+  let j = 0; for (let a = 1; a < N; a++) if (C[a] > C[j]) j = a;
+  const R = new Array(n); for (let i = n - 1; i >= 0; i--) { R[i] = j; if (i) j = back[i - 1][j]; }
+  let prev = null;
+  return R.map((r, i) => { // 3度の刻みの間を、両どなりの値から補う
+    const y0 = E[i][(r + N - 1) % N], y1 = E[i][r], y2 = E[i][(r + 1) % N], c = y0 - 2 * y1 + y2; let v = (r + (c < -1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / c)) : 0)) * DEG;
+    if (prev != null) v += Math.round((prev - v) / 360) * 360; prev = v; return v;
+  });
+}
+function cubic(P) { // [x, y] の列に3次の曲線を当て、x=0 の傾きを返す
+  const M = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);
+  for (const [x, y] of P) { const q = [1, x, x * x, x * x * x]; for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) M[r][c] += q[r] * q[c]; M[r][4] += q[r] * y; } }
+  for (let c = 0; c < 4; c++) { let p = c; for (let r = c + 1; r < 4; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; if (Math.abs(M[p][c]) < 1e-18) return null; [M[c], M[p]] = [M[p], M[c]]; for (let r = 0; r < 4; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let q = c; q < 5; q++) M[r][q] -= k * M[c][q]; } }
+  return M[1][4] / M[1][1];
+}
+// ひと続きのコマから、振り下ろしごとの速さ。front: 向いている側(画面の右が 1)、hands: 両手のまん中、mpp: 1画素が何メートルか
+export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
+  const A = track(E, T), out = [], el = A.map((a) => { const r = a * Math.PI / 180; return Math.atan2(-Math.sin(r), Math.cos(r) * front) * 180 / Math.PI; }), HIT = 60;
+  for (let i = 1; i < A.length; i++) {
+    if (!(el[i - 1] > HIT && el[i] <= HIT && el[i - 1] < 150)) continue;
+    if (Math.max(...el.slice(Math.max(0, i - 9), i)) < 85) continue; // 振りかぶっていない
+    const t = T[i - 1] + (T[i] - T[i - 1]) * (el[i - 1] - HIT) / (el[i - 1] - el[i]), J = []; for (let q = 0; q < A.length; q++) if (Math.abs(T[q] - t) <= 0.125) J.push(q);
+    if (J.length < 5 || T[J[0]] > t - 0.05 || T[J[J.length - 1]] < t + 0.05) continue; // コマが足りない・録画の端
+    if (J.reduce((s, q) => s + E[q][((Math.round(A[q] / DEG) % N) + N) % N], 0) / J.length < 0.08) continue; // 竹刀がほとんど写っていない
+    const w = cubic(J.map((q) => [T[q] - t, A[q] * Math.PI / 180])); if (w == null) continue;
+    const a = A[i - 1] + (A[i] - A[i - 1]) * (t - T[i - 1]) / (T[i] - T[i - 1]), r = a * Math.PI / 180;
+    const vh = [0, 1].map((k) => { const q = J.map((n) => [T[n] - t, hands[n][k]]), mx = q.reduce((s, p) => s + p[0], 0) / q.length, my = q.reduce((s, p) => s + p[1], 0) / q.length; return q.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / q.reduce((s, p) => s + (p[0] - mx) ** 2, 0) * mpp; });
+    const at = (L) => Math.min(30, Math.hypot(vh[0] - w * L * Math.sin(r), vh[1] + w * L * Math.cos(r)));
+    if (Math.sign(-Math.sin(r) * w) !== front) continue; // 前へ下りる動きだけ
+    if (out.length && t - out[out.length - 1].t < 0.25) continue;
+    out.push({ t, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
+  }
+  return out;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LONG = 480, CHUNK = 3, MAXSEC = 30, WANT = 16, POSE_GAP = 0.17; // 絵の長い辺 / ひとまとまりの秒数 / 見る長さの合計 / 骨格を見る間隔(秒)。WANT: これだけ振りが入れば、残りは見ない
+// 録画(Blob)から速さを測る。pose(bitmap) → 骨格17点か null。cancelled() が true になったらやめて null
+// times: 手首で数えた振りの時刻(録画の始まりから何秒)。分かれば、振っている所だけを見る
+// sword(絵, 切り出し) → 竹刀のモデル B(前・今・後の3コマ)の答えか null。背景を引いた線と、モデルの答えの向きを足し合わせて選ぶ(2026-12-26)。
+// 家の録画3本の正解177コマで、向きが12度以内だったのは、背景だけ160、足し合わせると171(試作)。モデルが使えないときは背景だけで測る
+const CROPS = [3.5, 4, 4.5, 5, 6]; // 切り出しの一辺(胴の長さの何倍か)。録画ごとに、はじめの、手が動いている15コマで一番よく見える大きさを選ぶ
+function swordVotes(F, kps, T, sword, w, h) { // 1コマの答え: [向き(度), 強さ]
+  const full = new OffscreenCanvas(w, h), fx = full.getContext('2d'), cut = new OffscreenCanvas(192, 576), cc = cut.getContext('2d');
+  return async (i, k) => {
+    const kp = kps[i], side = T * k, x0 = (kp[9][0] + kp[10][0]) / 2 - side / 2, y0 = (kp[9][1] + kp[10][1]) / 2 - side / 2, z = 192 / side;
+    cc.fillStyle = '#777'; cc.fillRect(0, 0, 192, 576);
+    const ax = Math.max(0, x0), ay = Math.max(0, y0), bx = Math.min(w, x0 + side), by = Math.min(h, y0 + side); if (!(bx > ax && by > ay)) return null;
+    [Math.max(0, i - 1), i, Math.min(F.length - 1, i + 1)].forEach((j, n) => { const q = Math.abs(F[j].t - F[i].t) <= 0.15 ? j : i; fx.putImageData(new ImageData(F[q].img, w, h), 0, 0); cc.drawImage(full, ax, ay, bx - ax, by - ay, (ax - x0) * z, (ay - y0) * z + 192 * n, (bx - ax) * z, (by - ay) * z); });
+    const d = await sword(cut.transferToImageBitmap(), [x0, y0, side]); if (!d) return null;
+    const dx = d.tip[0] - d.grip[0], dy = d.tip[1] - d.grip[1], ok = Math.hypot(dx, dy) > 0.6 * T && [9, 10].some((j) => Math.hypot(d.grip[0] - kp[j][0], d.grip[1] - kp[j][1]) < 0.9 * T);
+    return [Math.atan2(dy, dx) * 180 / Math.PI, ok ? Math.min(1, d.sc) : 0];
+  };
+}
+export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onFrame = null, cancelled = () => false }) {
+  const v = document.createElement('video'), url = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none'; document.body.appendChild(v);
+  const wait = (ev, ms) => new Promise((res) => { const f = () => { clearTimeout(k); v.removeEventListener(ev, f); res(true); }, k = setTimeout(() => { v.removeEventListener(ev, f); res(false); }, ms); v.addEventListener(ev, f); });
+  const seek = async (t) => { const p = wait('seeked', 3000); v.currentTime = t; return p; };
+  try {
+    if (!v.requestVideoFrameCallback) return null;
+    const ld = wait('loadeddata', 8000); v.src = url; if (!(await ld)) return null;
+    if (!Number.isFinite(v.duration)) { const p = wait('durationchange', 4000); v.currentTime = 1e7; await p; await sleep(50); await seek(0); }
+    const dur = v.duration; if (!Number.isFinite(dur) || dur < 2) return null;
+    const sc = LONG / Math.max(v.videoWidth, v.videoHeight), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d', { willReadFrequently: true }), grab = () => { cx.drawImage(v, 0, 0, w, h); return cx.getImageData(0, 0, w, h).data; };
+    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); } if (S.length < 9) return null;
+    const bg = makeBg(S, w, h); S.length = 0; onProgress(0.1);
+    // 長い録画は、全体から同じ間隔で選んだ所だけ見る
+    const tm = (times || []).filter((t) => t > 0 && t < dur), lo = tm.length ? Math.max(0, tm[0] - 0.8) : 0, hi = tm.length ? Math.min(dur, tm[tm.length - 1] + 1.5) : dur;
+    const nAll = Math.max(1, Math.ceil((hi - lo) / CHUNK)), at = (n) => { const q = []; for (let i = 0; i < n; i++) q.push(n === nAll ? lo + i * CHUNK : lo + (hi - lo - CHUNK) * i / Math.max(1, n - 1)); return q; };
+    const inside = (q) => tm.filter((t) => q.some((a) => t + 0.3 >= a && t + 0.3 < a + CHUNK)).length; let nUse = Math.min(nAll, Math.floor(MAXSEC / CHUNK)); if (tm.length) for (let n = 1; n <= nUse; n++) if (inside(at(n)) >= WANT) { nUse = n; break; }
+    const starts = at(nUse);
+    const Ps = [], res = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0;
+    const chunks = [];
+    for (let c = 0; c < starts.length; c++) {
+      if (cancelled()) return null; const a = Math.max(0, starts[c] - 0.3), b = Math.min(dur, starts[c] + CHUNK + 0.3); await seek(a);
+      const F = [], K = []; let busy = false, lastPose = -1, on = true;
+      const ask = async (t) => { busy = true; lastPose = t; try { const bm = await createImageBitmap(cv), kp = await pose(bm); if (kp) K.push([t, kp]); } catch (e) { /* 次のコマで */ } busy = false; };
+      await new Promise((done) => {
+        const end = () => { if (!on) return; on = false; clearTimeout(k); v.pause(); done(); }, k = setTimeout(end, (b - a) * 2500 + 2000);
+        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); if (onFrame) onFrame(cv); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
+        v.requestVideoFrameCallback(step); v.addEventListener('ended', end, { once: true }); v.play().catch(end);
+      });
+      for (let i = 0; i < 100 && busy; i++) await sleep(50);
+      K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { onProgress(0.1 + 0.9 * (c + 1) / starts.length); continue; }
+      const kpAt = (t) => { let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const [t0, p] = K[i - 1], [t1, q] = K[i], f = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0))); return p.map((z, j) => [z[0] + (q[j][0] - z[0]) * f, z[1] + (q[j][1] - z[1]) * f]); };
+      for (const [, k] of K) Ps.push([Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), k[9][0] + k[10][0] - k[5][0] - k[6][0]]);
+      const torso = med(Ps.map((p) => p[0])); if (torso < 12) continue;
+      const E = [], H = [], kps = []; for (let i = 0; i < F.length; i++) { const kp = kpAt(F[i].t); kps.push(kp); E.push(polar(F[i].img, bg, kp, torso)); if (!sword) F[i].img = null; H.push([(kp[9][0] + kp[10][0]) / 2, (kp[9][1] + kp[10][1]) / 2]); if (i % 6 === 5) await sleep(0); }
+      if (sword && lag > 12000) { if (job) await job; job = null; for (const f of F) f.img = null; } else if (sword) { // 待ちが合わせて12秒を超えた遅い端末では、残りは背景だけで測る。次のひとまとまりを再生している間に計算する(絵を持ちすぎないよう、前の分が終わってから)
+        const q0 = performance.now(); if (job) await job; lag += performance.now() - q0; if (cancelled()) return null;
+        const Ts = med(K.map(([, k]) => Math.max(Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), 2 * Math.hypot(k[5][0] - k[6][0], k[5][1] - k[6][1])))), ask1 = swordVotes(F, kps, Ts, sword, w, h);
+        job = (async () => {
+          if (!crop) { const s = CROPS.map(() => 0); const mv = H.map((p, i) => [i ? Math.hypot(p[0] - H[i - 1][0], p[1] - H[i - 1][1]) : 0, i]).sort((x, y) => y[0] - x[0]).slice(0, F.length >> 1).map((x) => x[1]); // 手が動いているコマだけで選ぶ(構えたままのコマでは、合う大きさが違った)
+            for (let n = 0; n < 15; n++) for (let q = 0; q < CROPS.length; q++) { if (cancelled()) return; const a = await ask1(mv[Math.floor((n + 0.5) * mv.length / 15)], CROPS[q]); if (a) s[q] += a[1]; } crop = CROPS[s.indexOf(Math.max(...s))]; }
+          for (let i = 0; i < F.length; i++) {
+            if (cancelled()) return; const a = await ask1(i, crop); if (!a || !a[1]) continue; asked++;
+            for (let n = 0; n < N; n++) { const g = ((n * DEG - a[0]) % 360 + 540) % 360 - 180; E[i][n] += a[1] * Math.exp(-g * g / 72); }
+          }
+          for (const f of F) f.img = null;
+        })().catch(() => {});
+      }
+      frames += F.length; chunks.push({ E, T: F.map((f) => f.t), hands: H, from: starts[c], to: starts[c] + CHUNK }); onProgress(0.1 + 0.9 * (c + 1) / starts.length);
+    }
+    if (job) await job; if (cancelled()) return null;
+    if (!Ps.length) return null; const front = med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, torso = med(Ps.map((p) => p[0]));
+    for (const c of chunks) for (const s of swingSpeeds({ ...c, front, mpp: 0.5 / torso, effM, monoM })) if (s.t >= c.from && s.t < c.to && !res.some((r) => Math.abs(r.t - s.t) < 0.25)) res.push(s); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
+    const m0 = res.length ? med(res.map((s) => s.tip)) : 0, ok = res.filter((s) => s.tip <= m0 * 1.4); // ふつうの振りの1.4倍を超えるものは、向きの読み違いとみて使わない(撮っている間の測り方と同じ上限)
+    return { swings: ok, dropped: res.length - ok.length, frames, sec: chunks.length * CHUNK, all: nUse === nAll, crop, asked, lag: Math.round(lag), ...(debug ? { dbg: chunks.map((c) => [c.T, track(c.E, c.T)]) } : {}) };
+  } finally { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(url); }
+}
