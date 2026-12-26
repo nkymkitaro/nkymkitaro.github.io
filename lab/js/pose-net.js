@@ -39,7 +39,11 @@ async function load(get) { // get: 大きなファイルを読む役(pose-worker
   const relaxed = await LiteRTjs.supportsFeature('relaxedSimd'); // 使えない端末は compat の部品を読む
   const name = relaxed ? 'litert_wasm_internal' : 'litert_wasm_compat_internal';
   const [m, wasm] = await get(['../models/movenet_multipose_body.tflite', 18948112], [`../../js/vendor/litert/${name}.wasm`, relaxed ? 11131135 : 10948854]);
-  self.Module = { wasmBinary: wasm }; await LiteRTjs.loadLiteRt(new URL(`../../js/vendor/litert/${name}.js`, base).href);
+  // 読んでおいた中身から立ち上げる(この部品は Module.wasmBinary を受け取らない)。失敗しても待ち続けないよう、エラーは fail で返す
+  await new Promise((ok, fail) => {
+    self.Module = { instantiateWasm: (im, done) => { WebAssembly.instantiate(wasm, im).then((r) => done(r.instance, r.module)).catch(fail); return {}; } };
+    LiteRTjs.loadLiteRt(new URL(`../../js/vendor/litert/${name}.js`, base).href).then(ok, fail);
+  });
   buf = new Uint8Array(m);
 }
 async function model(W, H) {
