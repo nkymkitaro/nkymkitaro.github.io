@@ -299,7 +299,7 @@ import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている�
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261227h';
+const PAGE_VER = '20261227i';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -383,8 +383,8 @@ let w2 = null; // 2つ目の骨格の計算役 { w, ready, busy, at, send }
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
 // 2026-12-19: 骨格の読み込みに失敗したら(iPhone SE2 でメモリ不足になった)、少し待ってから2回まで読み直す。だめなら画面に出す
 let poseTries = 0, poseNote = 0, poseProg = 0, poseProgAt = 0, prepLoading = false; // prepLoading: 準備の画面で読み込みを待っている / poseProgAt: 読み込みが最後に進んだ時刻 / poseNote: 計算役から最後に知らせがあった時刻 / poseProg: 読み込みが届いた割合(0〜1)
-function poseStuck() { // 準備中に、骨格の計算役が動き出さない: 25秒知らせがなければ作り直す(2026-12-27)
-  const now = performance.now(); if (!worker || poseGot || (poseReady ? !(poseBusy && poseSentAt > 0) : false) || now - Math.max(poseNote, poseReady ? poseSentAt : 0) < 25000) return;
+function poseStuck() { // 準備中に、骨格の計算役が動き出さない: 45秒知らせがなければ作り直す(2026-12-27。計算役は、最初のデータを30秒まで待つ)
+  const now = performance.now(); if (!worker || poseGot || (poseReady ? !(poseBusy && poseSentAt > 0) : false) || now - Math.max(poseNote, poseReady ? poseSentAt : 0) < (poseReady ? 25000 : 45000)) return;
   try { (ONE ? aiW : worker).terminate(); } catch (e) { /* そのまま */ } if (ONE) { aiW = null; aiPoseReady = false; } worker = null; poseBusy = false; poseRestarts++; startWorker();
 }
 
@@ -1123,7 +1123,7 @@ function prepLoad() {
   const on = !poseGot && $('pose').value === 'on', P = $('prep'); P.classList.toggle('load', on);
   if (on) {
     const failed = !worker && poseTries >= 2, slow = performance.now() - poseProgAt > 12000 && !poseReady; prepLoading = true; prepOk = 0; prepRun = { msg: '', n: 0 }; P.classList.remove('good');
-    prepRender([], failed ? '読み込めませんでした。ページを開き直してください' : slow ? '通信が止まっています。つなぎ直しています' : `読み込んでいます ${Math.min(99, Math.round(poseProg * 100))}%`, false); $('pBar').style.width = Math.round(poseProg * 100) + '%';
+    prepRender([], failed ? '読み込めませんでした。ページを開き直してください' : slow ? '読み込みに時間がかかっています。そのままお待ちください' : `読み込んでいます ${Math.min(99, Math.round(poseProg * 100))}%`, false); $('pBar').style.width = Math.round(poseProg * 100) + '%';
   } else if (prepLoading) { prepLoading = false; prepPhaseAt = performance.now(); prepRender([], PREP[0].msg, false); say(PREP[0].say); } // 読み込みが終わった: ここから構えてもらう
   return on;
 }
