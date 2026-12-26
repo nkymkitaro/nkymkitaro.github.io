@@ -1,9 +1,9 @@
 // swing-live.js: 振っている間の演出をひとまとめにしたもの(2026-12-26)。骨格が届くたびに pose() を呼ぶだけで、音と画が返る。
 // 合図は手首の動きだけ(swing-beat.js)。竹刀の検出は使わない。本数の数えにも、録画にも関わらない。
-import { SwingBeat } from './swing-beat.js';
-import { SwingSound } from './swing-sound.js';
-import { SwingFx } from './swing-fx.js';
-import { wristHeight } from './swing-recount.js';
+import { SwingBeat } from './swing-beat.js?v=20261226m';
+import { SwingSound } from './swing-sound.js?v=20261226m';
+import { SwingFx } from './swing-fx.js?v=20261226m';
+import { wristHeight } from './swing-recount.js?v=20261226k';
 
 export class SwingLive {
   // stage: 映像の上に重ねる空の要素、cam: ドンのときに揺らす要素、sound: 使い回すとき

@@ -1,5 +1,5 @@
 // swing-figure.js: カメラなしで、振りの音と画を見せるための人の絵(2026-12-26 試作)。押すと1本振って、その段階の音と画が出る
-import { SwingFx } from './swing-fx.js';
+import { SwingFx } from './swing-fx.js?v=20261226m';
 const VW = 320, VH = 292, TOP = 62, /* 頭の上の、振りの跡が通る分 */ HIT = [172, 94, -17], UP = [124, 40, -148], RISE = 0.42, LATE = 0.28; // 手の位置と竹刀の角度(下り切り / 振りかぶり)、続く音までの間は本番と同じくらい
 const DOWN = [0.24, 0.19, 0.15, 0.11]; // いい振りほど速く下りる
 const PIC = `<div style="position:absolute;inset:0"><svg viewBox="0 ${-TOP} ${VW} ${VH}" role="img" aria-label="素振りをする人" style="display:block;width:100%;height:100%"><g stroke="#fff" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="120" cy="58" r="17" fill="#fff" stroke="none"/><path d="M118 82L114 146" stroke-width="26"/><path d="M104 146L84 212H112L118 172L132 212H158L128 146Z" fill="#fff" stroke-width="4"/><path stroke-width="10"/><path stroke="#e9c46a" stroke-width="6"/></g></svg></div><div style="position:absolute;inset:0"></div>`;

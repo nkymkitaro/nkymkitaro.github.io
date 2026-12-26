@@ -37,3 +37,13 @@ test('手首の高さ: 肩が0、胴の長さが1、上が+', () => {
   const kp = Array.from({ length: 17 }, () => [0, 0, 0]); for (const i of [5, 6]) kp[i] = [0, 100, 0.9]; for (const i of [11, 12]) kp[i] = [0, 200, 0.9]; for (const i of [9, 10]) kp[i] = [0, 50, 0.9];
   assert.equal(wristHeight(kp), 0.5); kp[11][2] = kp[12][2] = 0; assert.equal(wristHeight(kp), null);
 });
+
+test('最後の1本: 間があいても、肩より上まで振りかぶっていれば数える。肩より下の動きは外す(2026-12-26 夜の5本)', () => {
+  const P = []; let t = 0;
+  const swing = (top, dur) => { for (let i = 0; i <= 4; i++) P.push([t + dur * i / 8, -0.5 + (top + 0.5) * i / 4]); for (let i = 1; i <= 4; i++) P.push([t + dur * (4 + i) / 8, top - (top + 0.5) * i / 4]); t += dur; };
+  for (let k = 0; k < 9; k++) swing(0.2, 0.4);
+  t += 0.3; swing(0.35, 0.6); // 最後: 大きく、間もあく
+  assert.equal(recount(P, []).length, 10);
+  t += 1; swing(-0.15, 0.6); // 止めに来る動き(肩より下)
+  assert.equal(recount(P, []).length, 10);
+});
