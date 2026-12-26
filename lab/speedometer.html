@@ -287,7 +287,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261226c'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226i';
+const PAGE_VER = '20261226j';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -534,8 +534,9 @@ let swWs = [], lastAi = null, aiSide = 0, aiOkHist = [], aiQ = [], aiTL = []; //
 const AI_CONF = (() => { const q = parseFloat(new URLSearchParams(location.search).get('aic')); return q > 0 && q < 1 ? q : 0.3; })(); // ?aic=0.2: 竹刀の AI の答えを使う自信のしきい値を下げる試し(2026-12-24。家の動画で、竹刀が見えたコマ 60→76%・本数 29→32(正解32)、0916 は変わらず。test/replay-video.mjs --ai-conf)
 // 2026-12-15: 標準は v3(本番 v1 から Mac で追加学習。元の学習データ + 手で付けた答え 188 コマ、ずらし・ぶれを強めに)。
 // 試験動画 0055・0916(学習に使っていない 101 本)の間違い: v1 15本 → v3 1本。?model=v1 / ?model=v2 で前のモデルと比べられる
-const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
-const AI_NEW = ['v3', 'v4', 'v5'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.aiSpanStep = 90; { const q = new URLSearchParams(location.search); eng.aiLite = AI_NEW && q.get('lite') === '1'; eng.winMin1 = q.get('win1') !== '0'; } /* 2026-12-20: コマが少ない(18コマ/秒未満)ときは速さをならす幅を前後1コマに(1秒13〜15コマで試験101本の間違い 10→3本、毎コマでは1本のまま。?win1=0 で前のまま)。?lite=1: AI が竹刀を見つけたコマでは色で探さない(試し。判定が約3割軽くなるが、ブラウザで「速すぎ」が 12→24 に増えたので、ふだんは切る) */ /* 2026-12-19: 隣の向きとの差40度までを「つながっている」としていたため、コマが少ない・竹刀が見えないコマがあると振っていても「構えたまま」とされた(iPhone SE2 の32本で数えたのは2本、うち31本がこの理由)。90度に: 同じ動画を30コマ/秒で流すと 16→33本、試験101本の間違い 1本のまま、構えたまま3本は 0・0・0 のまま(140度だと構えたままを1本数えた) */ eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
+const AI_MODEL = (() => { const q = new URLSearchParams(location.search).get('model'); return q === 'v1' || q === 'v2' || q === 'v3' || q === 'v4' || q === 'b9' ? q : 'v5'; })(); // v5: v4 に奥さんの部屋の動画の前半19コマを足して学習(2026-12-16。試験101本の間違い2本のまま、後半の竹刀の正解 3/11 → 6/11) // v4: 背景を入れ替えながら学習し、竹刀の線も出す(2026-12-16。試験101本の間違い2本・構えたまま3本は0本・背景を差し替えた動画で当たりが倍ほど)
+const AI3 = AI_MODEL === 'b9'; // ?model=b9: 試し。前・今・後の3コマを見る竹刀のモデル(2026-12-26)。後のコマを待つので、答えは1コマ遅れる
+const AI_NEW = ['v3', 'v4', 'v5', 'b9'].includes(AI_MODEL); eng.aiFlip = AI_NEW; eng.aiMoveMin = AI_NEW ? 50 : 0; eng.aiSpanStep = 90; { const q = new URLSearchParams(location.search); eng.aiLite = AI_NEW && q.get('lite') === '1'; eng.winMin1 = q.get('win1') !== '0'; } /* 2026-12-20: コマが少ない(18コマ/秒未満)ときは速さをならす幅を前後1コマに(1秒13〜15コマで試験101本の間違い 10→3本、毎コマでは1本のまま。?win1=0 で前のまま)。?lite=1: AI が竹刀を見つけたコマでは色で探さない(試し。判定が約3割軽くなるが、ブラウザで「速すぎ」が 12→24 に増えたので、ふだんは切る) */ /* 2026-12-19: 隣の向きとの差40度までを「つながっている」としていたため、コマが少ない・竹刀が見えないコマがあると振っていても「構えたまま」とされた(iPhone SE2 の32本で数えたのは2本、うち31本がこの理由)。90度に: 同じ動画を30コマ/秒で流すと 16→33本、試験101本の間違い 1本のまま、構えたまま3本は 0・0・0 のまま(140度だと構えたままを1本数えた) */ eng.vCount = AI_NEW ? 3 : 4; // 2026-12-18: 数える速さの下限を AI モードでは 3m/秒に(中山さんの夜の素振り 94本を目で数えた答え合わせで、4m/秒だと「ゆっくり」で17本落ちていた。3m/秒で数え漏れ 29→16本・余計 0本のまま。試験101本 2→1本、構えたまま 0本のまま、奥さんの動画 5→4本) // 1本の前後で AI が見た竹刀の向きが、つながって50度以上回っていなければ数えない(構えたままの人を数えた件 2026-12-15。試験101本は間違い1本のまま、構えたまま3本は 19・4・4 → 3・0・1 本) // 手元と剣先の取り違えの1コマを裏返す(学習し直したモデル用。v1 では悪くなるので切る)
 const aiOn = () => $('detMode').value === 'ai' && swWs.some((W) => W.ready);
 function startSword() {
   if (swWs.length) return;
@@ -580,18 +581,33 @@ function swCut(src, crop) {
   if (bx > ax && by > ay) swCx.drawImage(src, ax, ay, bx - ax, by - ay, (ax - x0) * k0, (ay - y0) * k0, (bx - ax) * k0, (by - ay) * k0);
   return swCv;
 }
+// 3コマのモデル用: 映像のコマを3枚まで持っておき、1つ前のコマを「今」として前後と一緒に渡す。同じ枠で切り、縦に3枚(前・今・後)並べる
+const AI3_GAP = 0.15; let ring = []; // [{ cv, t }] 古い順
+const sw3Cv = document.createElement('canvas'); sw3Cv.width = 192; sw3Cv.height = AI3 ? 576 : 1; const sw3Cx = sw3Cv.getContext('2d');
+function ringPush(t) {
+  if (ring.length && t <= ring[ring.length - 1].t) ring = []; // 撮り直し・巻き戻し
+  const w = v.videoWidth, h = v.videoHeight, F = ring.length >= 3 ? ring.shift() : { cv: document.createElement('canvas') };
+  if (F.cv.width !== w || F.cv.height !== h) { F.cv.width = F.cv.videoWidth = w; F.cv.height = F.cv.videoHeight = h; }
+  F.cv.getContext('2d').drawImage(v, 0, 0, w, h); F.t = t; ring.push(F);
+}
+function swCut3(crop) { // 前後のコマが無い・離れすぎているときは、今のコマで埋める
+  const n = ring.length, C = ring[n - 2], A = ring[n - 3], B = ring[n - 1], near = (F) => (F && Math.abs(F.t - C.t) <= AI3_GAP ? F : C);
+  [near(A), C, near(B)].forEach((F, i) => sw3Cx.drawImage(swCut(F.cv, crop), 0, 192 * i));
+  return sw3Cv;
+}
 function aiFrame(t, t0, md) {
-  const now = performance.now();
+  const now = performance.now(); let src = v;
+  if (AI3) { ringPush(t); if (ring.length < 2) return; const C = ring[ring.length - 2]; src = C.cv; t = C.t; }
   if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.n = Math.max(0, (P.W.n || 0) - 1); aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
   if (SWK > 1 && running && prepPhase >= 2 && !isFile && (swSkip++ % SWK)) return; // 試し: 振っている間、竹刀の AI は swk コマに1コマ(骨格に計算の余裕を回す)
   const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
   const crop = aiCrop();
-  if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
+  if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(src, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
   W.n = (W.n || 0) + 1; const P = { t, t0, md, g: null, d: null, W, at: now }; aiQ.push(P);
   // 2026-12-21: このコマのうちに、本数・速さの計算に使う絵(約3万画素)を読み取り、竹刀の AI に渡す192×192を映像から直接切り出す。
   // 前は映像のコマを丸ごと写して(iPhone の縦の映像で1コマ3.7MB)答えが返るまで持ち、そこから切り出していた
-  try { P.g = eng.grab(v); } catch (e) { P.g = null; }
-  createImageBitmap(swCut(v, crop))
+  try { P.g = eng.grab(src); } catch (e) { P.g = null; }
+  createImageBitmap(AI3 ? swCut3(crop) : swCut(v, crop))
     .then((bm2) => { P.s1 = performance.now(); W.w.postMessage({ bm: bm2, crop, t, pre: 1 }, [bm2]); })
     .catch(() => { W.n = Math.max(0, (W.n || 0) - 1); P.d = { busy: true }; aiFlush(); });
 }
