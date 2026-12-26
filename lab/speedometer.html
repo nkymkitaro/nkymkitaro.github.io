@@ -291,7 +291,7 @@ import { SwingLive } from './js/swing-live.js?v=20261226n'; // 振っている�
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226n';
+const PAGE_VER = '20261227a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -400,9 +400,14 @@ const POSE_W = +(new URLSearchParams(location.search).get('pw') || 0) || 192;
 const POSE_M = new URLSearchParams(location.search).get('pm') || 'multi'; // 骨格のモデル: multi(複数人用だけ) / single(見つけた人は1人用で追う)
 // 竹刀の計算役に、同時に預けておくコマの数(2026-12-19 iPhone SE2 の内訳: 1回の計算 20ms に対し、送って返るまで 56ms。1つずつだと返事を待つあいだ計算役が遊ぶ → 次のコマを先に1つ預ける)。?aiq= で変えられる
 const AI_DEPTH = +(new URLSearchParams(location.search).get('aiq') || 0) || 2;
-const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (ONE ? 300 : LEAN ? 70 : 100);
-const POSE_IN = +(QS.get('pw') || 0) || (LEAN ? 160 : POSE_W); // 振っている間に骨格の AI に入れる幅(とめたあとの測り直しは POSE_W のまま)
-const POSE_N = (() => { const q = parseInt(QS.get('pn'), 10); return ONE || !LEAN || POSE_M !== 'multi' ? 1 : q === 1 || q === 2 ? q : IOS_DEV || (navigator.hardwareConcurrency || 2) < 6 || (navigator.deviceMemory || 8) < 4 ? 1 : 2; })();
+const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (LEAN ? 70 : ONE ? 300 : 100);
+const gapNow = () => (ONE && LEAN && !lean && !QS.has('pgap') ? 300 : POSE_GAP); // 1つにまとめた形: 竹刀の AI と列を分け合う間だけ間隔を空ける
+let POSE_IN = +(QS.get('pw') || 0) || (LEAN ? 160 : POSE_W); // 振っている間に骨格の AI に入れる幅(とめたあとの測り直しは POSE_W のまま)
+// iPhone でも2つにする(2026-12-27)。振っている間は竹刀の AI を読み込まなくなったので、計算役の数は前(骨格1+竹刀1)と同じ2つのまま。
+// もしメモリ不足でページごと落ちたら、印(P2_KEY)が残るので、次から14日は1つで動かす
+const P2_KEY = 'kensoku-pose2', p2Mark = (x) => { if (!IOS_DEV) return; try { if (x) localStorage.setItem(P2_KEY, x); else localStorage.removeItem(P2_KEY); } catch (e) { /* 残せない */ } };
+const P2_BAD = (() => { if (!IOS_DEV) return false; try { const x = localStorage.getItem(P2_KEY); if (x === 'on') { localStorage.setItem(P2_KEY, String(Date.now())); return true; } return !!x && Date.now() - x < 14 * 864e5; } catch (e) { return true; } })();
+const POSE_N = (() => { const q = parseInt(QS.get('pn'), 10); return ONE || !LEAN || POSE_M !== 'multi' ? 1 : q === 1 || q === 2 ? q : IOS_DEV ? (P2_BAD ? 1 : 2) : (navigator.hardwareConcurrency || 2) < 6 || (navigator.deviceMemory || 8) < 4 ? 1 : 2; })();
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
@@ -423,10 +428,16 @@ const live = ROBUST && QS.get('fx') !== '0' ? new SwingLive($('fx'), v) : null; 
 function startW2() { // 1つ目が動いてから立ち上げる(読み込みが重ならないように)。だめなら1つのまま続ける
   if (w2 || POSE_N < 2 || !running || isFile) return;
   const W = { w: null, ready: false, busy: false, at: 0, send: 0 }; try { W.w = new Worker(`./js/pose-worker.js?v=${PAGE_VER}&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { return; }
-  w2 = W; W.w.onerror = () => stopW2();
+  w2 = W; p2Mark('on'); W.w.onerror = () => stopW2();
   W.w.onmessage = (ev) => { const d = ev.data; if (w2 !== W) return; if (d.error) { stopW2(); return; } if (d.ready) { W.ready = true; return; } W.busy = false; poseMsg(d, W); };
 }
-function stopW2() { if (w2) { try { w2.w.terminate(); } catch (e) { /* そのまま */ } } w2 = null; }
+function stopW2() { if (w2) { p2Mark(''); try { w2.w.terminate(); } catch (e) { /* そのまま */ } } w2 = null; }
+addEventListener('pagehide', () => { if (w2) p2Mark(''); }); addEventListener('pageshow', (e) => { if (e.persisted && w2) p2Mark('on'); });
+// 熱などで骨格が1秒9回を切ったら、入れる絵を128に小さくして回数を保つ(1回の計算が約2割軽い)。振っている間の本数は160とほぼ同じ。離れて歩く所では余分が出やすいので、初めからは使わない
+let slowPose = 0; function posePace() {
+  if (!lean || QS.has('pw') || POSE_IN <= 128 || performance.now() - prepDoneAt < 5000 || (w2 && !w2.ready)) { slowPose = 0; return; }
+  slowPose = poseFps < 9 ? slowPose + 1 : 0; if (slowPose >= 3) POSE_IN = 128;
+}
 const beat = new SwingBeat(); let lean = false; // lean: いま、骨格だけで数えている
 const leanAble = () => LEAN && !isFile && AFTER && $('pose').value === 'on' && $('recSel').value === 'on' && pickMime() !== null && !['model', 'swk', 'crop'].some((k) => QS.has(k));
 const leanNow = () => prepPhase >= 2 && (lean || (!!rec && rec.state === 'recording' && leanAble())); // 一度始めたら、録画が上限で止まっても続ける(途中で重い形に戻さない)
@@ -454,10 +465,10 @@ async function maybePose(t) {
   // 2026-12-19: 骨格の計算役が、一度答えたあと10秒答えないときだけ作り直す。
   // 3秒だと、最初の計算に5秒ほどかかる iPhone SE2 で遅いだけの計算役を止めてしまい、作り直した計算役がメモリ不足(Out of memory)で動かなかった
   if (worker && poseReady && poseGot > 0 && poseBusy && poseSentAt && now - poseSentAt > 10000) { if (ONE || IOS_DEV) { poseBusy = false; poseRestarts++; return; } try { worker.terminate(); } catch (e) { /* そのまま */ } worker = null; poseBusy = false; poseRestarts++; startWorker(); return; }
-  if ($('pose').value !== 'on' || !worker) return; if (now - poseLast < POSE_GAP) return;
+  const gap = gapNow(); if ($('pose').value !== 'on' || !worker) return; if (now - poseLast < gap) return;
   const W = !poseBusy ? null : w2 && w2.ready && !w2.busy && prepPhase >= 2 ? w2 : undefined; if (W === undefined) return; // 1つ目がふさがっているときだけ、2つ目に渡す
   if (W) W.busy = true; else poseBusy = true;
-  poseLast = now - poseLast < POSE_GAP * 2 ? poseLast + POSE_GAP : now; // 見張りの刻みのぶん、間隔が延びていかないように(100ms のつもりが120ms になっていた)
+  poseLast = now - poseLast < gap * 2 ? poseLast + gap : now; // 見張りの刻みのぶん、間隔が延びていかないように(100ms のつもりが120ms になっていた)
   const ps0 = performance.now();
   // 骨格には、縮めた画像(長い辺480)を送る(元の大きさのまま送ると重く、1秒2回しか回らなかった)
   const free = () => { if (W) W.busy = false; else poseBusy = false; }, VW0 = v.videoWidth, VH0 = v.videoHeight, ps = Math.min(1, 480 / Math.max(VW0, VH0));
@@ -549,7 +560,7 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; lean = false; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); afterSaved = 0; wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  $('help').style.display = 'none'; lean = false; if (LEAN && !QS.has('pw')) POSE_IN = 160; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); afterSaved = 0; wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
   if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
   applyBody();
 }
@@ -730,7 +741,7 @@ setInterval(() => {
     if (procMs > 11 && eng.targetPx > 20000) { eng.targetPx = Math.max(20000, Math.round(eng.targetPx * 0.8)); eng.setRoi(eng.roi); }
   } else no60 = false;
   eng.blockCount = no60;
-  const el = (performance.now() - poseT0) / 1000; poseFps = poseN / el; poseN = 0; poseT0 = performance.now();
+  const el = (performance.now() - poseT0) / 1000; poseFps = poseN / el; poseN = 0; poseT0 = performance.now(); posePace();
   const st = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
   const vis = eng.allN ? Math.round(eng.seenN / eng.allN * 100) : 0; eng.seenN = 0; eng.allN = 0; visPct = vis;
   const stt = eng.takeStats();
