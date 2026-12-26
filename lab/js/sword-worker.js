@@ -7,9 +7,10 @@ if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); // まと�
 ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href;
 ort.env.wasm.numThreads = 1;
 const S = 192, G = 48; let sess = null;
-const oc = new OffscreenCanvas(S, S), cx = oc.getContext('2d', { willReadFrequently: true });
-const buf = new Float32Array(S * S * 3);
-const MODEL = 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[new URLSearchParams(self.location.search).get('m')] || 'v5'); // ページの ?model=(標準 v5)
+const M = new URLSearchParams(self.location.search).get('m'), N = M === 'b9' ? 3 : 1; // N: 1回に見るコマの数。b9 は前・今・後の3コマ(縦に並べた 192×576 で受け取る。2026-12-26)
+const oc = new OffscreenCanvas(S, S * N), cx = oc.getContext('2d', { willReadFrequently: true });
+const buf = new Float32Array(S * S * 3 * N);
+const MODEL = M === 'b8c' || M === 'b9' ? 'try/swordnet_' + M : 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[M] || 'v5'); // ページの ?model=(標準 v5)
 ort.InferenceSession.create(new URL(`../models/${MODEL}.onnx`, self.location.href).href, { executionProviders: ['wasm'] })
   .then((s) => { sess = s; postMessage({ ready: true, kind: 'sword' }); }).catch((e) => postMessage({ error: String(e), kind: 'sword' }));
 function peak(h, k) { // 地図の山の位置(やわらかい最大。学習のときと同じ)と、確からしさ(最大値のsigmoid)
@@ -43,7 +44,7 @@ async function run(ev) {
   const { bm, crop, t } = ev.data, q0 = performance.now(), npx = bm.width * bm.height;
   if (!sess) { bm.close(); postMessage({ t, busy: true }); return; }
   const [x0, y0, side] = crop;
-  if (ev.data.pre) { cx.drawImage(bm, 0, 0, S, S); } else { // pre: 画面側で切り出し済み(192×192。2026-12-19 映像のコマを丸ごと送ると、iPhone の縦の映像で1コマ3.7MBを毎回写していた)
+  if (ev.data.pre) { cx.drawImage(bm, 0, 0, S, S * N); } else { // pre: 画面側で切り出し済み(192×192。2026-12-19 映像のコマを丸ごと送ると、iPhone の縦の映像で1コマ3.7MBを毎回写していた)
   cx.fillStyle = '#777'; cx.fillRect(0, 0, S, S);
   // 切り出しが映像の外にはみ出すときは、映像の中の部分だけを、その位置に描く(外は灰色のまま。学習と同じ)。
   // 2026-12-19: Safari(iPhone)は、はみ出した切り出しを丸ごと描かない(Chrome は中だけ描く)。手元のまわり胴×6 はほぼ毎回はみ出すので、
@@ -52,8 +53,9 @@ async function run(ev) {
   if (bx > ax && by > ay) cx.drawImage(bm, ax, ay, bx - ax, by - ay, (ax - x0) * k0, (ay - y0) * k0, (bx - ax) * k0, (by - ay) * k0);
   }
   bm.close();
-  const d = cx.getImageData(0, 0, S, S).data; for (let i = 0, o = 0; i < d.length; i += 4) { buf[o++] = d[i]; buf[o++] = d[i + 1]; buf[o++] = d[i + 2]; }
-  const q1 = performance.now(), r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3]) }), q2 = performance.now(); const h = r.heat.data;
+  const d = cx.getImageData(0, 0, S, S * N).data;
+  for (let f = 0; f < N; f++) for (let i = f * S * S * 4, e = i + S * S * 4, o = f * 3; i < e; i += 4, o += 3 * N) { buf[o] = d[i]; buf[o + 1] = d[i + 1]; buf[o + 2] = d[i + 2]; }
+  const q1 = performance.now(), r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3 * N]) }), q2 = performance.now(); const h = r.heat.data;
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
   postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数)
 }
