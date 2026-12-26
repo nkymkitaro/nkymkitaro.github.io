@@ -282,11 +282,11 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { wristHeight, finalCount } from './js/swing-recount.js?v=20261225b'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, finalCount } from './js/swing-recount.js?v=20261226a'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261225c';
+const PAGE_VER = '20261226a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -924,6 +924,17 @@ function startPrep() {
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() };
   applyBody(); prepRender([], PREP[0].msg, false); say(PREP[0].say);
 }
+// 撮影画面の中では、待たせずに数え始める(2026-12-26 yuta「待ち時間を短くしてほしい」)。1秒ごとの確かめを2回待たず、0.15秒ごとに見る。
+// 顔と腕が映り、竹刀も見えたら 0.4秒で始める。竹刀が見えにくい所でも、1.2秒で始める(本数は手首で数えるため)
+let quickAt = 0;
+function quickReady() {
+  const now = performance.now(), b = eng.bodyInfo, kp = annoKp && annoKp.at > prepPhaseAt && now - annoKp.at < 700 ? annoKp.kp : null;
+  if (!EMBED || !running || isFile || prepPhase !== 0 || !kp || !b || !b.face || !(kp[9][2] > 0.2 || kp[10][2] > 0.2)) { quickAt = 0; return; }
+  if (!quickAt) quickAt = now;
+  const sword = aiOkHist.slice(-6).filter(Boolean).length >= 3;
+  if (now - quickAt >= (sword ? 400 : 1200)) { quickAt = 0; prepNext(false); }
+}
+setInterval(quickReady, 150);
 function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
@@ -1331,6 +1342,7 @@ if (EMBED) {
     get ar() { return v.videoWidth ? v.videoWidth / v.videoHeight : 0; }, // 映像の縦横比(撮影画面が、横向きの置き方に使う)
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
+    warm() { startWorker(); if ($('detMode').value === 'ai') startSword(); }, // カメラを受け取る間に、AI の読み込みを始めておく
     dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)
       if (running) stopAll(); for (const w of new Set([worker, aiW, ...swWs.map((W) => W.w)])) if (w) w.terminate();
       for (const W of swWs) W.dead = false; // 読み直しの予約が残っていても、立ち上げ直さない

@@ -21,6 +21,11 @@ test('最後に竹刀を下ろして止めに来る動きは外す。竹刀で�
   assert.equal(recount(P, seen).length, 12);
   assert.equal(recount(P, [...seen, 14.3]).length, 13);
 });
+test('最初に位置について構える動きは外す。竹刀で数えていれば残す', () => {
+  const S = every(12, 1).map(([t, h]) => [t + 4, h]), P = track([[1.5, 0.7], [3, 0.7], ...S]), seen = S.map((s) => s[0] + 0.3);
+  assert.equal(recount(P, seen).length, 12);
+  assert.equal(recount(P, [1.8, 3.3, ...seen]).length, 14);
+});
 test('見えないコマ(null)があっても数える', () => assert.equal(recount(track(every(20, 1)).map((p, i) => (i % 7 ? p : [p[0], null]))).length, 20));
 test('骨格が少ない・人が写らないときは、竹刀の数えのまま', () => {
   const S = every(20, 1), seen = S.slice(0, 15).map((s) => s[0] + 0.3);

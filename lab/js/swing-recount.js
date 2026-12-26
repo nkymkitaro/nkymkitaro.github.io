@@ -14,6 +14,7 @@ export function wristHeight(kp) {
 }
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
+  const hit = (z) => seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9); // 竹刀でも数えていたか
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
   for (const [t, y] of P) {
     if (y == null) continue;
@@ -27,10 +28,16 @@ export function recount(P, seen) {
     for (const e of E) if (!out.length || e.t - out[out.length - 1].t >= near) out.push(e);
     E = out;
   }
+  // 最初のほう: 竹刀では数えていなくて、次まで間があいたか小さいものは、位置について構える動きとみて外す(3つまで)
+  for (let k = 0; k < 3 && E.length >= 8 && seen; k++) {
+    const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), h = mid(b.map((e) => e.h));
+    if (hit(z) || !(b[0].t - z.t > g * 1.5 || z.h < h * 0.65)) break;
+    E.shift();
+  }
   // 最後の1つ: 竹刀では数えていなくて、間があいたか小さいものは、竹刀を下ろして止めに来る動きとみて外す
   if (E.length >= 8 && seen) {
     const z = E[E.length - 1], b = E.slice(-7, -1), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), h = mid(b.map((e) => e.h));
-    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.t - b[b.length - 1].t > g * 1.5 || z.h < h * 0.65)) E.pop();
+    if (!hit(z) && (z.t - b[b.length - 1].t > g * 1.5 || z.h < h * 0.65)) E.pop();
   }
   return E.map((e) => e.t);
 }
