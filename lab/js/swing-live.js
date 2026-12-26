@@ -3,7 +3,7 @@
 import { SwingBeat } from './swing-beat.js?v=20261226m';
 import { SwingSound } from './swing-sound.js?v=20261226m';
 import { SwingFx } from './swing-fx.js?v=20261226m';
-import { wristHeight } from './swing-recount.js?v=20261226n';
+import { wristHeight } from './swing-recount.js?v=20261227b';
 
 export class SwingLive {
   // stage: 映像の上に重ねる空の要素、cam: ドンのときに揺らす要素、sound: 使い回すとき
