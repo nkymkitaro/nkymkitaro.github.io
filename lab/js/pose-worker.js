@@ -19,6 +19,7 @@ const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事�
   try { await run(ev); } catch (e) { try { ev.data.bitmap.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, kp: null, err: String(e && e.message || e) }); }
 };
 async function run(ev) {
+  if (ev.data.px) { await runPx(ev.data); return; } // 画素で受け取ったとき(?pp=1 の試し)
   const { bitmap, t, crop, prefer } = ev.data, q0 = performance.now(), npx = bitmap.width * bitmap.height; // prefer: 前に測っていた人の箱。横切った人(大きく写る)に乗り移らないよう、近い人を選ぶ(2026-12-12)
   await ready; if (!sess) { bitmap.close(); postMessage({ t, kp: null }); return; }
   if (sp && crop && prefer) { await runSingle(bitmap, t, crop, q0, npx); return; }
@@ -35,6 +36,10 @@ async function run(ev) {
   const px = cx.getImageData(0, 0, W, H).data, d = new Int32Array(W * H * 3);
   for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
   const q1 = performance.now(), o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data, q2 = performance.now();
+  const { best, bbox, boxes } = pick(o, W, H, sc, r, prefer);
+  postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
+}
+function pick(o, W, H, sc, r, prefer) { // 6人の答えから、測る人を選ぶ(元の映像の座標に直す)
   let best = null, area = 0, bbox = null; const boxes = [];
   for (let p = 0; p < 6; p++) {
     const q = o.subarray(p * 56, p * 56 + 56); if (q[55] < 0.15) continue;
@@ -44,7 +49,14 @@ async function run(ev) {
     if (a <= area) continue; area = a; bbox = b;
     best = []; for (let k = 0; k < 17; k++) best.push([q[k * 3 + 1] * W / sc + r.x, q[k * 3] * H / sc + r.y, q[k * 3 + 2]]);
   }
-  postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数、AI に入れた画素数)
+  return { best, bbox, boxes };
+}
+async function runPx({ px, W, H, sc, r, npx, t, prefer }) { // ページが AI の大きさに描いた画素をそのまま使う(描き直し・読み出しをしない)
+  const q0 = performance.now(); await ready; if (!sess) { postMessage({ t, kp: null }); return; }
+  const d = new Int32Array(W * H * 3); for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i]; d[j++] = px[i + 1]; d[j++] = px[i + 2]; }
+  const q1 = performance.now(), o = (await sess.run({ input: new ort.Tensor('int32', d, [1, H, W, 3]) })).output_0.data, q2 = performance.now();
+  const { best, bbox, boxes } = pick(o, W, H, sc, r, prefer);
+  postMessage({ t, kp: best, box: bbox, others: boxes.filter((b) => b !== bbox), pm: [q1 - q0, q2 - q1, performance.now() - q2, npx, W * H] });
 }
 let chain = Promise.resolve(); const onMsgQ = (ev) => { chain = chain.then(() => onMsg(ev)); }; // 預けられたコマは届いた順に1つずつ計算する(同時に2つ預けるため。2026-12-19)
 async function runSingle(bitmap, t, crop, q0, npx) { // 前の人のまわり(crop)を正方形に広げて 192×192 に。外は黒(複数人用と同じ)
