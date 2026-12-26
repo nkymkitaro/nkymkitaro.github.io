@@ -225,6 +225,7 @@
   .cs p { margin: 4px 0 0; font-size: .95rem; } .cs .csfb { margin-top: 12px; font-size: 1.1rem; font-weight: 900; }
   .css { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; border-top: 2px solid #fff; border-bottom: 1px solid var(--line); padding: 8px 0 10px; } .css > div + div { border-left: 1px solid var(--line); padding-left: 16px; }
   .css i { display: block; font-style: normal; font-size: .9rem; color: var(--soft); } .css b { font-size: 2.5rem; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .css span { font-size: .9rem; font-weight: 700; margin-left: 4px; }
+  .sum .afv, .cs .afv { position: static; display: block; width: auto; max-width: 100%; height: auto; max-height: 40vh; margin: 10px auto 0; border-radius: 8px; background: rgba(255,255,255,.06); }
   .css.no { display: block; } .css.no p { margin: 0; max-width: none; }
   .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .csr span { color: var(--soft); }
   @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
@@ -284,7 +285,7 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter } from './js/swing-after.js?v=20261226n'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { measure as measureAfter } from './js/swing-after.js?v=20261227a'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, finalCount, recount } from './js/swing-recount.js?v=20261226n'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261226n'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
@@ -789,6 +790,7 @@ function calmSummary(D, speed, m) { // speed: [平均, 最高]。はっきり見
   const prev = readJ(SESS_KEY).filter((x) => x.id !== sessId).pop(), row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
   return `<div class="cs"><h2>おつかれさまでした</h2><div class="csn"><button type="button" data-fx="-1" aria-label="1本減らす">−</button><b><i id="csN" style="font-style:normal">${n}</i><span>本</span></b><button type="button" data-fx="1" aria-label="1本増やす">＋</button></div>`
     + (speed ? `<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>m/秒</span></div>`).join('')}</div>` : `<div class="css no">${afterPct >= 0 ? `<p>${afterWait()}</p></div>` : `<p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`}`)
+    + afterView()
     + `${p && p[1] >= p[0] * 0.95 ? '<p class="csfb">最後までテンポよく振れました</p>' : ''}<div style="margin-top:12px">${row('今日の合計', `<i id="csT" style="font-style:normal">${todayTotal()}</i>本`)}${prev ? row('前回', `${prev.n}本`) : ''}${sec ? row('時間', sec >= 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec}秒`) : ''}${p ? row('1分の本数(前半 → 後半)', `${p[0]} → ${p[1]}本`) : ''}</div>`
     + `<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
@@ -819,22 +821,26 @@ function saveAfter(end) { // end: 録画の終わりの時刻(ms)
 }
 let afterBox = null, afterT = null; // afterT: 手首で数えた振りの時刻(録画の始まりから何秒)
 const afterTimes = (fc, t0) => { afterT = fc && fc.T && t0 != null ? fc.T.map((t) => t - t0) : null; };
-function afterCancel() { afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
+function afterCancel() { afterStill = ''; afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
 async function afterSpeed(blob, show) { // show: 進みと結果を画面に出し直す
   if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
-  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onProgress: (x) => { if (live()) { afterPct = Math.round(x * 100); const e = $('afterPct'); if (e) e.textContent = afterPct; } } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onFrame: afterShow, onProgress: (x) => { if (live()) { afterPct = Math.round(x * 100); const e = $('afterPct'); if (e) e.textContent = afterPct; } } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
   if (W) { W.close(); if (afterW === W) afterW = null; }
-  if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; saveAfter(end); if (DEV) window.__after = afterRes; show();
+  if (!live()) return; { const c = $('afterV'); if (c && !isFile && r && r.frames) afterStill = c.toDataURL('image/jpeg', 0.8); } afterPct = -1; afterRes = r || { swings: [] }; saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
 const afterV = (s) => ({ tip: s.tip, mono: s.mono, hand: s.hand }[which()] || 0);
 function afterStat() { const a = afterRes ? afterRes.swings.map(afterV) : []; return a.length >= REL_MIN ? { n: a.length, avg: trimMean(a), top: Math.max(...a) } : null; }
 const afterWait = () => `録画から速さを計算しています(<span id="afterPct">${afterPct}</span>%)`;
+// 待つ間は、測るために流している録画をそのまま見せる(自分の振りを見返す時間にする)。流すのは測る所だけなので、待ち時間は変わらない
+let afterStill = ''; // 計算が終わったら最後の1コマを残す(映像が消えて、下のボタンが動かないように)
+const afterView = () => (afterPct >= 0 ? `<canvas class="afv" id="afterV" width="${pcv.width || 480}" height="${pcv.height || 270}" role="img" aria-label="今の素振りの録画"></canvas>` : afterStill ? `<img class="afv" src="${afterStill}" alt="今の素振りの録画">` : '');
+function afterShow(src) { const c = $('afterV'); if (!c) return; if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; } c.getContext('2d').drawImage(src, 0, 0); }
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(fixN > 0)) || isFile) return '';
   const n = recT ? fixN : D.length, Rl = D.filter(isRel), m0 = Rl.length, af = afterStat(), okSpeed = !!af || m0 >= REL_MIN, m = af ? af.n : afterRes ? Math.max(m0, afterRes.swings.length) : m0;
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => x.toFixed(1)) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
-  const speedNote = afterPct >= 0 ? `<p>${afterWait()}</p>` : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`;
+  const speedNote = afterView() + (afterPct >= 0 ? `<p>${afterWait()}</p>` : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
   return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : afterPct >= 0 ? '…' : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : afterPct >= 0 ? '…' : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
 
