@@ -287,7 +287,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261226c'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226h';
+const PAGE_VER = '20261226i';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1103,7 +1103,7 @@ function vidRect() { // 映像が実際に映っている場所(object-fit: cont
   return { x: left ? 0 : (W - w) / 2, y: (H - h) / 2, w, h };
 }
 function drawOverlay() {
-  oc.clearRect(0, 0, ov.width, ov.height); if (!eng.H) return;
+  oc.clearRect(0, 0, ov.width, ov.height); if (!eng.H || !running) return; // とめたあとの結果の画面に、骨格の線を残さない
   const r0 = vidRect(), R = eng.roi || { x: 0, y: 0, w: 1, h: 1 }, r = { x: r0.x + R.x * r0.w, y: r0.y + R.y * r0.h, w: R.w * r0.w, h: R.h * r0.h }, k = r.w / eng.W, P = (p) => [r.x + p[0] * k, r.y + p[1] * k]; // 測る範囲(roi)の中の座標 → 画面
   if ($('dbg').value === 'on' && eng.debug && eng.debug.mask) {
     const d = eng.debug; oc.fillStyle = 'rgba(0,255,90,.55)';
