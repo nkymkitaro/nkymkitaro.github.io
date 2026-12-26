@@ -38,7 +38,8 @@ export function recount(P, seen) {
 // 骨格が少ない端末では、竹刀の数えのまま(速い振りを拾いきれないため)
 export function finalCount(P, seen) {
   const keep = { n: seen.length, T: null }; if (P.length < 10) return keep;
-  const step = mid(P.slice(1).map((p, i) => p[0] - P[i][0])); if (step > 0.21) return keep;
+  const step = mid(P.slice(1).map((p, i) => p[0] - P[i][0])); if (step > 0.4) return keep;
+  if (step > 0.21) { const T = recount(P, seen); return T.length > seen.length ? { n: T.length, T } : keep; } // 骨格が1秒2.5〜5回: 速い連続はこぼすので、竹刀の数えより多いときだけ使う(2026-12-26 道場のスマホは約4回。手首で32本、竹刀で10本)
   const T = recount(P, seen); if (T.length < 2) return keep;
   if (mid(T.slice(1).map((t, i) => t - T[i])) < step * 4 && seen.length > T.length) return keep;
   return { n: T.length, T };
