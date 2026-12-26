@@ -111,8 +111,8 @@ const LIGHT = [
 const HEAVY = [
   ['AIのファイルが遅い(1秒3MB)', async () => { const o = await open(KENSOKU, { net: { rate: 3e6 } }); return [o, () => direct(o)]; }],
   ['AIのファイルが途中で止まり、つなぎ直すと届く', async () => { const o = await open(KENSOKU, { net: { stall: 1 } }); return [o, () => direct(o)]; }],
-  ['AIのファイルがずっと届かない', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => says(o, /通信|読み込めません/, 40000)]; }],
-  ['AIのファイルがない', async () => { const o = await open(KENSOKU, { net: { missing: true } }); return [o, () => says(o, /通信|読み込めません/, 60000)]; }],
+  ['AIのファイルがずっと届かない', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => says(o, /通信|時間がかかって|読み込めません/, 40000)]; }],
+  ['AIのファイルがない', async () => { const o = await open(KENSOKU, { net: { missing: true } }); return [o, () => says(o, /通信|時間がかかって|読み込めません/, 60000)]; }],
   ['カメラを許可しなかった', async () => { const o = await open(KENSOKU); return [o, () => denied(o)]; }],
   ['始まらないときに、状況を送る', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => report(o)]; }],
   ['遅い端末(3倍遅い)', async () => { const o = await open(KENSOKU, { slow: 3 }); return [o, () => direct(o)]; }],
