@@ -101,7 +101,7 @@ export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
   return out;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const LONG = 480, CHUNK = 3, MAXSEC = 30, WANT = 16, POSE_GAP = 0.17; // 絵の長い辺 / ひとまとまりの秒数 / 見る長さの合計 / 骨格を見る間隔(秒)。WANT: これだけ振りが入れば、残りは見ない
+const LONG = 480, CHUNK = 3, MAXSEC = 30, WANT = 16, POSE_GAP = 0.17, ENOUGH = 10, FAST = 2, KEEP = 0.92; // 絵の長い辺 / ひとまとまりの秒数 / 見る長さの合計 / 骨格を見る間隔(秒)。WANT: これだけ振りが入れば、残りは見ない。ENOUGH: 結果に速さを出すのに要る本数(speedometer.html の REL_MIN と同じ)。FAST: 録画を読む速さ(倍)。はじめの1秒でコマが KEEP より減る端末では、等速で読み直す(コマが減ると、速さが低めに出て、測れない振りも増えた。2026-12-27)
 // 録画(Blob)から速さを測る。pose(bitmap) → 骨格17点か null。cancelled() が true になったらやめて null
 // times: 手首で数えた振りの時刻(録画の始まりから何秒)。分かれば、振っている所だけを見る
 // sword(絵, 切り出し) → 竹刀のモデル B(前・今・後の3コマ)の答えか null。背景を引いた線と、モデルの答えの向きを足し合わせて選ぶ(2026-12-26)。
@@ -119,6 +119,7 @@ function swordVotes(F, kps, T, sword, w, h) { // 1コマの答え: [向き(度),
     return [Math.atan2(dy, dx) * 180 / Math.PI, ok ? Math.min(1, d.sc) : 0];
   };
 }
+const gapOf = (F) => { const g = F.slice(1).map((f, i) => f.t - F[i].t).sort((x, y) => x - y); return g[Math.floor(g.length * 0.2)]; }; // 録画のコマの間隔(抜けたコマの分は長く出るので、短いほうから見る)
 export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onStill = null, cancelled = () => false }) {
   const v = document.createElement('video'), url = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none'; document.body.appendChild(v);
@@ -138,25 +139,30 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const nAll = Math.max(1, Math.ceil((hi - lo) / CHUNK)), at = (n) => { const q = []; for (let i = 0; i < n; i++) q.push(n === nAll ? lo + i * CHUNK : lo + (hi - lo - CHUNK) * i / Math.max(1, n - 1)); return q; };
     const inside = (q) => tm.filter((t) => q.some((a) => t + 0.3 >= a && t + 0.3 < a + CHUNK)).length; let nUse = Math.min(nAll, Math.floor(MAXSEC / CHUNK)); if (tm.length) for (let n = 1; n <= nUse; n++) if (inside(at(n)) >= WANT) { nUse = n; break; }
     const starts = at(nUse);
-    const Ps = [], res = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0;
+    const Ps = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0, rate = FAST, tried = false;
     const chunks = [];
+    const speedsOf = (c, E) => swingSpeeds({ ...c, E, front: med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, mpp: 0.5 / med(Ps.map((p) => p[0])), effM, monoM }).filter((s) => s.t >= c.from && s.t < c.to); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
     for (let c = 0; c < starts.length; c++) {
       if (cancelled()) return null; const a = Math.max(0, starts[c] - 0.3), b = Math.min(dur, starts[c] + CHUNK + 0.3); await seek(a);
       const part = (x) => onProgress(0.1 + 0.9 * (c + Math.max(0, Math.min(1, x))) / starts.length); // ひとまとまりの中の進み(流す所までで0.7)
-      const F = [], K = []; let busy = false, lastPose = -1, on = true;
+      const F = [], K = []; let busy = false, lastPose = -1, on = true, lost = false; v.playbackRate = rate;
       const ask = async (t) => { busy = true; lastPose = t; try { const bm = await createImageBitmap(cv), kp = await pose(bm); if (kp) K.push([t, kp]); } catch (e) { /* 次のコマで */ } busy = false; };
       await new Promise((done) => {
         const end = () => { if (!on) return; on = false; clearTimeout(k); v.pause(); done(); }, k = setTimeout(end, (b - a) * 2500 + 2000);
-        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); part(0.7 * (md.mediaTime - a) / (b - a)); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
+        const step = (now, md) => { if (!on) return; if (rate > 1 && !lost && !tried && md.mediaTime >= a + 1 && F.length > 5) { tried = true; if (F.length < KEEP * (F[F.length - 1].t - F[0].t) / gapOf(F)) { lost = true; end(); return; } } if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); part(0.7 * (md.mediaTime - a) / (b - a)); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
         v.requestVideoFrameCallback(step); v.addEventListener('ended', end, { once: true }); v.play().catch(end);
       });
       for (let i = 0; i < 100 && busy; i++) await sleep(50);
+      if (lost) { rate = 1; c--; continue; }
       K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { part(1); continue; }
       const kpAt = (t) => { let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const [t0, p] = K[i - 1], [t1, q] = K[i], f = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0))); return p.map((z, j) => [z[0] + (q[j][0] - z[0]) * f, z[1] + (q[j][1] - z[1]) * f]); };
       for (const [, k] of K) Ps.push([Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), k[9][0] + k[10][0] - k[5][0] - k[6][0]]);
       const torso = med(Ps.map((p) => p[0])); if (torso < 12) continue;
       const E = [], H = [], kps = []; for (let i = 0; i < F.length; i++) { const kp = kpAt(F[i].t); kps.push(kp); E.push(polar(F[i].img, bg, kp, torso)); if (!sword) F[i].img = null; H.push([(kp[9][0] + kp[10][0]) / 2, (kp[9][1] + kp[10][1]) / 2]); if (i % 6 === 5) { part(0.7 + 0.3 * i / F.length); await sleep(0); } }
-      if (sword && lag > 12000) { if (job) await job; job = null; for (const f of F) f.img = null; } else if (sword) { // 待ちが合わせて12秒を超えた遅い端末では、残りは背景だけで測る。次のひとまとまりを再生している間に計算する(絵を持ちすぎないよう、前の分が終わってから)
+      const E0 = sword ? E.map((e) => e.slice()) : E; // モデルの答えを足す前の、背景だけの分
+      const mine = { T: F.map((f) => f.t), hands: H, from: starts[c], to: starts[c] + CHUNK }, want = tm.filter((t) => t + 0.3 >= mine.from && t + 0.3 < mine.to).length;
+      const plain = want ? speedsOf(mine, E0).length : 0; // 背景だけで、数えた振りの6割以上が測れたら、モデルには聞かない(待ちが短くなる)
+      if (sword && want && plain >= want * 0.6) { for (const f of F) f.img = null; } else if (sword && lag > 12000) { if (job) await job; job = null; for (const f of F) f.img = null; } else if (sword) { // 待ちが合わせて12秒を超えた遅い端末では、残りは背景だけで測る。次のひとまとまりを再生している間に計算する(絵を持ちすぎないよう、前の分が終わってから)
         const q0 = performance.now(); if (job) await job; lag += performance.now() - q0; if (cancelled()) return null;
         const Ts = med(K.map(([, k]) => Math.max(Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), 2 * Math.hypot(k[5][0] - k[6][0], k[5][1] - k[6][1])))), ask1 = swordVotes(F, kps, Ts, sword, w, h);
         job = (async () => {
@@ -169,12 +175,14 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
           for (const f of F) f.img = null;
         })().catch(() => {});
       }
-      frames += F.length; chunks.push({ E, T: F.map((f) => f.t), hands: H, from: starts[c], to: starts[c] + CHUNK }); part(1);
+      frames += F.length; chunks.push({ ...mine, E, E0 }); part(1);
     }
     if (job) await job; if (cancelled()) return null;
-    if (!Ps.length) return null; const front = med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, torso = med(Ps.map((p) => p[0]));
-    for (const c of chunks) for (const s of swingSpeeds({ ...c, front, mpp: 0.5 / torso, effM, monoM })) if (s.t >= c.from && s.t < c.to && !res.some((r) => Math.abs(r.t - s.t) < 0.25)) res.push(s); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
+    if (!Ps.length) return null;
+    const all = (key) => { const q = []; for (const c of chunks) for (const s of speedsOf(c, c[key])) if (!q.some((r) => Math.abs(r.t - s.t) < 0.25)) q.push(s); return q; };
+    // 背景だけで足りる本数が測れたら、そちらを使う。モデルを足すと、回る速さが緑の印より15〜39%高く出た(背景だけは -10〜+7%。家の録画3本、2026-12-27)。暗くて背景だけでは足りないときは、モデルを足した答えを使う
+    let useB = false, res = all('E0'); if (asked && res.length < ENOUGH) { const q = all('E'); if (q.length > res.length) { res = q; useB = true; } }
     const m0 = res.length ? med(res.map((s) => s.tip)) : 0, ok = res.filter((s) => s.tip <= m0 * 1.4); // ふつうの振りの1.4倍を超えるものは、向きの読み違いとみて使わない(撮っている間の測り方と同じ上限)
-    return { swings: ok, dropped: res.length - ok.length, frames, sec: chunks.length * CHUNK, all: nUse === nAll, crop, asked, lag: Math.round(lag), ...(debug ? { dbg: chunks.map((c) => [c.T, track(c.E, c.T)]) } : {}) };
+    return { rate, swings: ok, dropped: res.length - ok.length, frames, sec: chunks.length * CHUNK, all: nUse === nAll, crop, asked: useB ? asked : 0, lag: Math.round(lag), ...(debug ? { dbg: chunks.map((c) => [c.T, track(useB ? c.E : c.E0, c.T)]) } : {}) };
   } finally { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(url); }
 }
