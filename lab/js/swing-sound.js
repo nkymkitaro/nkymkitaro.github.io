@@ -20,7 +20,8 @@ export class SwingSound {
   // 鳴らすと決めてから耳に届くまでの秒数(端末が知らせる値。知らせない端末では目安)
   get out() { const c = this.ctx; return c ? Math.max(0.01, Math.min(0.4, c.outputLatency || (c.baseLatency || 0.01) + 0.03)) : 0.04; }
   // wait 秒後に、いちばん強い所が来るように鳴らす。間に合わない分は、音の頭を飛ばす
-  swing(wait = 0) { this._go('kaze', wait, LEVELS[0][2], 1 + (Math.random() - 0.5) * 0.06); } // 毎回わずかに高さを変えて、同じ音のくり返しに聞こえないように
+  // heat(0〜1): 続けて振っているほど、風を少し太く、低くする(画のふちの熱さと同じ値。2026-12-26)
+  swing(wait = 0, heat = 0) { this._go('kaze', wait, LEVELS[0][2] * (0.85 + 0.35 * heat), 1.04 - 0.1 * heat + (Math.random() - 0.5) * 0.06); } // 毎回わずかに高さを変えて、同じ音のくり返しに聞こえないように
   after(level, wait = 0) { if (level > 0) this._go(LEVELS[level][0], wait, LEVELS[level][2], level > 2 ? 1 : 1 + (Math.random() - 0.5) * 0.05); } // 風のあとに続く音
   start() { this._go('hajime', LEAD, 0.8, 1); }
   _go(n, wait, vol, rate) {

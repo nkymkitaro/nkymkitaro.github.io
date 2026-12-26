@@ -7,7 +7,7 @@
      確かめたいのは、振ってから音が出るまでの間が気持ちよく感じられるか。本番の画面からはリンクしない。
      映像は端末の中だけで使い、残さない・送らない。計測の出来事(GA4)も送らない。
      声はかけず、音だけで表す(同日 中山さん「音で表現しようや」)。
-     振っている間は数字を出さない。本数は、おわったあとに swing-recount.js で数え直す。 -->
+     画は筆の跡で返す(swing-fx.js。2026-12-26)。振っている間は数字を出さない。本数は、おわったあとに swing-recount.js で数え直す。 -->
 <title>素振りの音(MITORI 見本)</title>
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
@@ -23,9 +23,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 :focus-visible{outline:3px solid var(--shade);outline-offset:2px}
 .w{max-width:480px;min-height:100%;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
 h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
-.lead{margin:6px 0 24px;color:var(--soft)}
-.kinds{border-top:1px solid var(--rule)}
-.kinds button{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;border-bottom:1px solid var(--rule);text-align:left;font-weight:800;font-size:1.05rem}
+.lead{margin:6px 0 16px;color:var(--soft)}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+#demo{position:relative;height:min(38vh,280px);margin:0 -20px 4px;background:var(--ink)}
+.kinds button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;border-bottom:1px solid var(--rule);text-align:left;font-weight:800;font-size:1.05rem}
 .kinds svg{margin-left:auto;width:26px;height:26px;flex:none;color:var(--shade)}
 .kinds .hit svg{color:var(--red)}
 .go{display:block;width:100%;min-height:60px;border-radius:12px;background:var(--red);color:#fff;font-weight:900;font-size:1.15rem}
@@ -36,10 +37,7 @@ h1{margin:0;font-size:1.6rem;font-weight:900;line-height:1.4}
 #live{position:fixed;inset:0;background:#000;color:#fff}
 #v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #v.me{transform:scaleX(-1)}
-#glow{position:absolute;inset:0;border:14px solid #fff;opacity:0;pointer-events:none}
-#glow.on{animation:g .45s ease-out}
-#glow.l1{border-width:20px}#glow.l2{border-color:var(--red);border-width:22px;animation-duration:.7s}#glow.l3{border-color:var(--red);border-width:44px;animation-duration:1.3s}
-@keyframes g{0%{opacity:1}100%{opacity:0}}
+#cam,#fx{position:absolute;inset:0}
 #tell{position:absolute;left:16px;right:16px;top:calc(20px + env(safe-area-inset-top));text-align:center;font-weight:900;font-size:clamp(1.3rem,5.4vmin,2.4rem);line-height:1.4;text-shadow:0 0 8px #000,0 0 2px #000}
 .bar{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:12px}
 .bar button{min-height:56px;padding:0 28px;border-radius:28px;background:#fff;color:var(--ink);font-weight:900}
@@ -53,8 +51,9 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
 </head>
 <body>
 <main class="w" id="home">
-  <h1>振るたびに、音で返します</h1>
-  <p class="lead">いい振りほど、すごい音になります。</p>
+  <h1>振ると、音と光が返ります</h1>
+  <p class="lead">いい振りほど、すごいことになります。</p>
+  <div id="demo"></div>
   <div class="kinds" id="kinds"></div>
   <div class="end">
     <p id="msg" role="alert" hidden></p>
@@ -62,8 +61,8 @@ dt{color:var(--soft)}dd{margin:0;font-weight:800;text-align:right}
   </div>
 </main>
 <section id="live" hidden>
-  <video id="v" playsinline muted></video>
-  <div id="glow"></div>
+  <div id="cam"><video id="v" playsinline muted></video></div>
+  <div id="fx" aria-hidden="true"></div>
   <div id="tell" role="status"></div>
   <div class="bar"><button class="cam" id="flip">カメラを切り替える</button><button id="stop">おわる</button></div>
 </section>

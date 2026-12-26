@@ -30,3 +30,8 @@ const loud = (S) => S.map((l, i) => (l ? `${i}:${l}` : '')).filter(Boolean);
 test('ふだんの振りは風だけ。少し速いとドン、もっと速いとズドン', () => assert.deepEqual(loud(levels({ 8: 0.26, 11: 0.2 }, 14)), ['8:1', '11:2']));
 test('いきなりは鳴らない', () => assert.deepEqual(loud(levels({ 1: 0.15, 3: 0.2 }, 7)), []));
 test('ドカーンは15本目から、直近でいちばん速い振りだけ。続けては出ない', () => assert.deepEqual(loud(levels({ 10: 0.2, 20: 0.17, 24: 0.15, 60: 0.15 }, 64)), ['10:2', '20:3', '24:2', '60:3']));
+test('骨格が1秒5回でも、同じ間で振り続ければ、拍子から合わせて鳴る', () => {
+  const T = every(30, 1.03), { R } = run(T, { hz: 5, lag: 0.15 }), late = R.slice(8).map((r) => r.at + 0.04 - r.hit);
+  assert.ok(R.length >= 28 && R.length <= 30, `${R.length}`); assert.ok(R.filter((r) => r.ahead).length >= 10); assert.ok(late.filter((x) => x < 0.05).length > late.length * 0.6);
+});
+test('拍子に乗っていても、手を上げなければ鳴らない', () => { const T = every(12, 1.03), { R } = run([...T, [20, 0.05]], { hz: 5, lag: 0.15 }); assert.ok(R.length <= 12 && R[R.length - 1].hit < 13); });
