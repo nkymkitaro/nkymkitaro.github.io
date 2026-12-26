@@ -47,7 +47,7 @@ export class SwingFx {
   constructor(stage, cam) {
     this.stage = stage; this.cam = cam; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.size = null; this.dir = 0; this.reach = 0; this.heat = 0; this.i = 0;
     stage.style.cssText += ';overflow:hidden;pointer-events:none;contain:strict';
-    const add = (el, css) => { el.style.cssText = css; stage.append(el); return el; };
+    const add = (el, css) => { el.style.cssText = css + (el.width ? `;width:${el.width}px;height:${el.height}px` : ''); stage.append(el); return el; };
     this.warm = add(document.createElement('div'), `${FULL}transition:opacity 1.2s;background:radial-gradient(ellipse at center,transparent 52%,rgba(${RED},.75) 100%)`);
     this.edge = [WHITE, RED].map((c) => add(document.createElement('div'), `${FULL}box-shadow:inset 0 0 36px 10px rgb(${c})`));
     this.flash = add(document.createElement('div'), `${FULL}background:rgb(${RED})`);
@@ -55,14 +55,16 @@ export class SwingFx {
     // 跡は、入れ物を下へ、中身を同じだけ上へ動かして、上から順に現れるようにする
     const art = drawSlash(); this.slash = [0, 1].map(() => { const w = add(document.createElement('div'), LAYER + 'overflow:hidden'), c = canvas(art.width, art.height); c.getContext('2d').drawImage(art, 0, 0); c.style.cssText = 'display:block;width:100%;height:100%;will-change:transform'; w.append(c); return w; });
     this.rings = [drawRing(WHITE, '176,184,208'), drawRing(RED, '150,16,12'), drawRing(WHITE, '176,184,208')].map((c) => add(c, LAYER));
-    this.fit = () => { this.W = stage.clientWidth; this.H = stage.clientHeight; }; new ResizeObserver(this.fit).observe(stage); this.fit();
+    const video = cam.matches('video') ? cam : cam.querySelector('video'); // left: 映像を横のどこに寄せて映しているか(0 = 左、0.5 = 中央)
+    this.fit = () => { this.W = stage.clientWidth; this.H = stage.clientHeight; this.left = video ? (parseFloat(getComputedStyle(video).objectPosition) || 0) / 100 : 0.5; };
+    new ResizeObserver(this.fit).observe(stage); this.fit();
   }
   reset() { this.size = null; this.reach = this.dir = this.heat = 0; clearTimeout(this.cool); this.warm.style.opacity = 0; for (const a of [this.stage, this.cam].flatMap((e) => e.getAnimations({ subtree: true }))) a.cancel(); }
   // 骨格が届くたびに呼ぶ。kp: 17点、w・h: その絵の大きさ、mirror: 左右を返して映しているか。体の位置と、手が前に出る向きを覚えるだけ
   pose(kp, w, h, mirror) {
     const m = (a, b) => (kp[a][2] > 0.2 && kp[b][2] > 0.2 ? [(kp[a][0] + kp[b][0]) / 2, (kp[a][1] + kp[b][1]) / 2] : null), S = m(5, 6), B = m(11, 12), A = m(9, 10); if (!S || !B) return;
     const k = Math.min(this.W / w, this.H / h), T = (B[1] - S[1]) * k; if (T < 8) return;
-    const x = (this.W - w * k) / 2 + (mirror ? w - S[0] : S[0]) * k, y = (this.H - h * k) / 2 + S[1] * k; this.size = { x, y, T };
+    const x = (this.W - w * k) * this.left + (mirror ? w - S[0] : S[0]) * k, y = (this.H - h * k) / 2 + S[1] * k; this.size = { x, y, T };
     if (A && A[1] > S[1] - (B[1] - S[1]) * 0.3 && A[1] < B[1]) { const r = (A[0] - S[0]) * k / T * (mirror ? -1 : 1); this.dir += (r - this.dir) * 0.25; } // 前に伸ばした手の向き。正面を向いていれば 0 に近い
   }
   _at() { const { W, H } = this, s = this.size || { x: W / 2, y: H * 0.45, T: Math.min(W, H) * 0.2 }; return { ...s, T: Math.max(s.T, Math.min(W, H) * 0.17) }; } // 遠くに立っても見える大きさにする

@@ -1,14 +1,13 @@
-// suburi-oto.js: 見本ページ lab/suburi-oto.html の動き(2026-12-25)。カメラ → 手首の高さ(pose-worker.js) → 合図(swing-beat.js) → 音(swing-sound.js)と画(swing-fx.js)
-import { SwingBeat } from './swing-beat.js';
+// suburi-oto.js: 見本ページ lab/suburi-oto.html の動き(2026-12-25)。カメラ → 手首の高さ(pose-worker.js) → 音と画(swing-live.js)
+import { SwingLive } from './swing-live.js';
 import { SwingSound, LEVELS } from './swing-sound.js';
-import { SwingFx } from './swing-fx.js';
 import { SwingFigure } from './swing-figure.js';
 import { wristHeight, finalCount } from './swing-recount.js';
 
 const $ = (id) => document.getElementById(id), v = $('v');
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
 const mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0);
-const sound = new SwingSound(), beat = new SwingBeat(), fx = new SwingFx($('fx'), $('cam'));
+const sound = new SwingSound(), live = new SwingLive($('fx'), $('cam'), sound);
 let facing = load('mitori.cameraFacing', 'user');
 
 // ---- はじめの画面 ----
@@ -47,19 +46,15 @@ let on = false, log = [], lag = [], late = [], seenAt = 0, lostAt = 0, opened = 
 function got(d) {
   if (d.error) { broke(); return; } if (d.ready) { ready = true; return; }
   busy = false; if (!on) return; const now = performance.now();
-  if (d.kp) { box = d.box; boxAt = now; fx.pose(d.kp, small.width, small.height, v.classList.contains('me')); } else if (now - boxAt > 1500) box = null;
+  if (d.kp) { box = d.box; boxAt = now; } else if (now - boxAt > 1500) box = null;
   const y = d.kp ? wristHeight(d.kp) : null;
-  guide(y != null, now); if (!opened) return;
-  log.push([d.t, y]); lag.push(now / 1000 - d.t);
-  const hit = beat.push(d.t, y, now / 1000, sound.out, (s) => { speeds.push(s.speed); if (s.best) best = hits.length; if (s.level) { rang[s.level]++; sound.after(s.level); fx.after(s.level, sound.out); } });
-  if (!hit) return;
-  hits.push(hit.hit); late.push(hit.late); const wait = hit.at - now / 1000;
-  sound.swing(wait, fx.heat);
-  fx.swing(wait + sound.out);
+  guide(y != null, now); if (opened) { log.push([d.t, y]); lag.push(now / 1000 - d.t); }
+  const hit = live.pose(d.t, d.kp, small.width, small.height, v.classList.contains('me'), (s) => { speeds.push(s.speed); if (s.best) best = hits.length; rang[s.level]++; });
+  if (hit) { hits.push(hit.hit); late.push(hit.late); }
 }
 // 体が見えたら始める。見えなくなったら、立つ場所を伝える
 function guide(see, now) {
-  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); sound.start(); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
+  if (see) { lostAt = 0; if (!seenAt) seenAt = now; if (!opened && now - seenAt > 1200) { opened = true; tell('どうぞ！'); if (live.on) sound.start(); else live.start(); setTimeout(() => { if (opened) tell(''); }, 1500); } return; }
   if (!opened) { if (now - boxAt > 600) seenAt = 0; return; }
   if (!lostAt) lostAt = now; else if (now - lostAt > 2500) { opened = false; seenAt = 0; tell(PLACE); }
 }
@@ -82,10 +77,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && on
 function start() {
   if (!navigator.mediaDevices || !v.requestVideoFrameCallback) { fail('ブラウザを新しくしてから、もう一度開いてください'); return; }
   sound.unlock(); figure.stop();
-  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; rang = [0, 0, 0, 0]; speeds = []; best = 0; beat.reset(); fx.reset(); show('live'); startWorker(); openCamera(); awake();
+  $('msg').hidden = true; on = true; log = []; lag = []; late = []; hits = []; rang = [0, 0, 0, 0]; speeds = []; best = 0; show('live'); startWorker(); openCamera(); awake();
 }
 function stop() {
-  on = false; ask++; stopCamera(); fx.reset(); if (lock) lock.release().catch(() => {});
+  on = false; ask++; stopCamera(); live.stop(); if (lock) lock.release().catch(() => {});
   if (!hits.length) { show('home'); return; }
   const n = finalCount(log, hits).n, F = [...[3, 2, 1].map((i) => [LEVELS[i][1], rang[i] ? `${rang[i]}回` : '']), ['いちばん速かったのは', best ? `${best}本目あたり` : ''], ['いちばん長く続いたのは', streak()]].filter((x) => x[1]);
   $('n').textContent = n; $('facts').replaceChildren(...F.map(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); t.textContent = a; x.textContent = b; d.append(t, x); return d; }));
@@ -98,4 +93,4 @@ $('copy').onclick = async () => { const t = numbers(); try { await navigator.cli
 $('start').onclick = $('again').onclick = start; $('stop').onclick = stop; $('back').onclick = () => show('home');
 $('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; openCamera(); };
 startWorker(); // 押したらすぐ始まるように、先に読んでおく
-if (new URLSearchParams(location.search).has('dev')) window.__oto = { numbers, get s() { return { hits, late, lag, log, ready, opened, fx }; } };
+if (new URLSearchParams(location.search).has('dev')) window.__oto = { numbers, get s() { return { hits, late, lag, log, ready, opened, fx: live.fx }; } };
