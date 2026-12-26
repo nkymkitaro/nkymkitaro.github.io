@@ -103,7 +103,6 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     const a = await ready();
     if (!a) { note('読み込めませんでした。もう一度押してください'); unload(); return false; }
     if (!want) return true; // 読み込みの間に、別のモードへ移った
-    if (a.warm) a.warm(); // カメラの受け渡しと並べて、AI を読み込む
     const link = app.cameraLink; link.localLent = true; // 撮影画面の「止まったカメラの再開」を休ませる(js/camera-resume.js)
     await link.localSwitching; // カメラを開き直している途中なら、終わってから渡す
     const t0 = performance.now(); lendCamera(); open = true; onChange();
