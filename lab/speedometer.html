@@ -284,14 +284,14 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter } from './js/swing-after.js?v=20261226h'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { measure as measureAfter } from './js/swing-after.js?v=20261226n'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, finalCount, recount } from './js/swing-recount.js?v=20261226k'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261226m'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226m';
+const PAGE_VER = '20261226n';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -549,7 +549,7 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; lean = false; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  $('help').style.display = 'none'; lean = false; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); afterSaved = 0; wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
   if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
   applyBody();
 }
@@ -784,13 +784,33 @@ const AFTER = QS.get('after') !== '0'; let afterRes = null, afterPct = -1, after
 function afterPose(bm) { // 骨格の計算役に1コマ頼む(振っている間の仕事と混ざらないよう、時刻の代わりに文字の印を付ける)
   return new Promise((res) => { if (!worker) { bm.close(); res(null); return; } const k = setTimeout(() => { afterAsk = null; res(null); }, 5000); afterAsk = (d) => { clearTimeout(k); if (d.box) afterBox = d.box; res(d.kp || null); }; worker.postMessage({ bitmap: bm, t: `after${++afterN}`, crop: null, prefer: afterBox }, [bm]); });
 }
+// とめたあとは、竹刀のモデル B(前・今・後の3コマ)も使う(2026-12-26)。その間だけ計算役を立ち上げ、終わったら閉じる。iPhone・iPad はメモリが足りなくなる恐れがあるので使わない。?afterb=0 で背景だけの形、?afterb=1 で iPhone でも試せる
+const AFTER_B = QS.get('afterb') === '1' || (QS.get('afterb') !== '0' && !IS_IOS); let afterW = null;
+function afterSword() { // 立ち上がらない・返事が無いときは null を返す(背景だけで測る)
+  let w; try { w = new Worker(`./js/sword-worker.js?v=${PAGE_VER}&m=b9`); } catch (e) { return null; }
+  let n = 0, dead = false; const wait = new Map(), end = () => { dead = true; for (const f of wait.values()) f(null); wait.clear(); }; let up; const ready = new Promise((r) => { up = r; setTimeout(() => r(false), 15000); });
+  w.onerror = () => { up(false); end(); };
+  w.onmessage = (ev) => { const d = ev.data; if (d.ready) { up(true); return; } if (d.error) { up(false); end(); return; } const f = wait.get(d.t); if (f) { wait.delete(d.t); f(d.busy ? null : d); } };
+  const ask = async (bm, crop) => { if (dead || !(await ready)) { dead = true; bm.close(); return null; } return new Promise((res) => { const t = ++n, k = setTimeout(() => { wait.delete(t); res(null); }, 5000); wait.set(t, (d) => { clearTimeout(k); res(d); }); w.postMessage({ bm, crop, t, pre: 1 }, [bm]); }); };
+  return { ask, close: () => { end(); up(false); w.terminate(); } };
+}
+// とめたあとに測った速さを、素振ログに残す。1本ごとの記録に足し、その分だけ「直し」を減らすので、本数の合計は変わらない。測れた振りが REL_MIN 本未満の回は残さない
+let afterSaved = 0; const seenN = () => logged.size + afterSaved;
+function saveAfter(end) { // end: 録画の終わりの時刻(ms)
+  if (isFile || !sessId || afterSaved || !afterRes || afterRes.swings.length < REL_MIN) return;
+  const a = readLog(), tool = $('tool').selectedOptions[0].textContent, S = afterRes.swings;
+  for (const r of a) if (r.ss === sessId && r.ok) r.ok = 0; // 振っている間に測った速さがあれば、二重にならないよう本数だけにする
+  for (const s of S) a.push({ at: new Date(end - Math.max(0, recDur - s.t) * 1000).toISOString(), tool, tip: +s.tip.toFixed(2), pk: +s.tip.toFixed(2), mono: +s.mono.toFixed(2), hand: +s.hand.toFixed(2), m: 'hit60', det: afterRes.asked ? 'after-b9' : 'after', ok: 1, ss: sessId });
+  writeLog(a); afterSaved = S.length; writeFix(); saveSess(selfDone); showLogInfo();
+}
 let afterBox = null, afterT = null; // afterT: 手首で数えた振りの時刻(録画の始まりから何秒)
 const afterTimes = (fc, t0) => { afterT = fc && fc.T && t0 != null ? fc.T.map((t) => t - t0) : null; };
 function afterCancel() { afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
 async function afterSpeed(blob, show) { // show: 進みと結果を画面に出し直す
-  if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterBox = null; show();
-  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onProgress: (x) => { if (live()) { afterPct = Math.round(x * 100); const e = $('afterPct'); if (e) e.textContent = afterPct; } } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
-  if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; if (DEV) window.__after = afterRes; show();
+  if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
+  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onProgress: (x) => { if (live()) { afterPct = Math.round(x * 100); const e = $('afterPct'); if (e) e.textContent = afterPct; } } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  if (W) { W.close(); if (afterW === W) afterW = null; }
+  if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
 const afterV = (s) => ({ tip: s.tip, mono: s.mono, hand: s.hand }[which()] || 0);
 function afterStat() { const a = afterRes ? afterRes.swings.map(afterV) : []; return a.length >= REL_MIN ? { n: a.length, avg: trimMean(a), top: Math.max(...a) } : null; }
@@ -1387,7 +1407,7 @@ function finishSess() { // とめたとき: 確かな振りが足りない回は
   saveSess(false);
 }
 function writeFix() { // 竹刀の数えとの差を、素振ログに「直し」として残す。同じ回は置きかえる
-  const d = fixN - logged.size, hand = readJ(HAND_KEY).filter((h) => h.id !== fixId);
+  const d = fixN - seenN(), hand = readJ(HAND_KEY).filter((h) => h.id !== fixId);
   if (d !== 0) { fixId = `f${Date.now().toString(36)}`; hand.push({ id: fixId, at: new Date().toISOString(), d: todayStr(), n: d, fix: true, ss: sessId }); } else fixId = null;
   try { localStorage.setItem(HAND_KEY, JSON.stringify(hand)); return true; } catch (x) { toast('残せませんでした'); return false; }
 }
