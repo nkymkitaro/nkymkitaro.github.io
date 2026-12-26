@@ -29,6 +29,12 @@ export function recount(P, seen) {
     for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
     E = out;
   }
+  // 始めの1〜2つ: そのあと大きく間があいて、ふだんより低いものは、位置につく動きとみて外す(2026-12-27 0:23 の録画: 歩いて位置につく動き)
+  for (let k = 0; k < 2 && E.length >= 8; k++) {
+    const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), tp = mid(b.map((e) => e.top));
+    if (!(b[0].t - z.t > g * 3 && z.top < tp)) break;
+    E.shift();
+  }
   // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
   // (2026-12-26 夜の5本: 最後の1本は大きく間もあくので、「間があいた」では外さない。止めに来る動きは手首が肩より下のまま)
   if (E.length >= 8 && seen) {
