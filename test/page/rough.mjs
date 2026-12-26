@@ -83,10 +83,12 @@ async function recover(page, name) {
     const st = await page.evaluate(() => document.querySelector('#btnCam').textContent); if (!/はじめる/.test(st)) { await page.click('#btnCam', { timeout: 4000 }); await sleep(700); }
     await page.evaluate(() => { window.__n0 = JSON.parse(localStorage.getItem('mitori.kensoku.sess') || '[]').length; }); await page.click('#btnCam', { timeout: 4000 });
   } else {
-    for (let i = 0; i < 6; i++) { await sleep(500); // 重なっている画面を閉じる
-      const sheet = page.frames().find((x) => /kensoku-record/.test(x.url())); if (sheet) { await page.goBack().catch(() => {}); await sleep(500); continue; }
-      const c = page.locator('#btnCloseSettings, #btnCloseHelp, #btnRoleClose, #btnJoinedClose, #labCloseSheet, #btnClosePrep, :text-is("1台だけで使う")').locator('visible=true').first(); if (!(await c.count())) { const back = page.locator('#btnStartCamera').first(); if (!(await back.isVisible().catch(() => false))) break; await back.click({ timeout: 2000 }).catch(() => {}); await sleep(1500); continue; } await c.click({ timeout: 1500 }).catch(() => {}); await sleep(400);
+    for (let i = 0; i < 8; i++) { // 重なっている画面を閉じ、最初の画面なら始め直す。いちばん上に出ている物だけを押す(閉じてある物も、画面の外に置いてあるだけなので)
+      await sleep(600); if (await page.locator('iframe.mw-log-sheet').count()) { await page.goBack().catch(() => {}); continue; }
+      const hit = await page.evaluate(() => { for (const id of ['btnCloseHelp', 'btnCloseSettings', 'btnRoleClose', 'btnJoinedClose', 'labCloseSheet', 'labBackSheet', 'btnPrepSolo', 'btnStartCamera']) { const e = document.getElementById(id); if (!e) continue; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), t = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (t && e.contains(t)) { e.click(); return id; } } return ''; });
+      if (!hit) break;
     }
+    const seat = page.locator('.mw-slot.dl .bx, .mw-slot.rc .bx[aria-label="録画を止める"]').locator('visible=true').first(); if (await seat.count()) { await seat.click({ timeout: 2000 }).catch(() => {}); await sleep(1500); } // ディレイ・録画が動いている間は測れない(画面にもそう出る)
     await sleep(1500); const main = page.locator('.mw-main'), label = () => main.getAttribute('aria-label', { timeout: 4000 });
     if (/止める|終える/.test(await label())) { await main.click({ timeout: 4000 }); await sleep(2500); }
     await page.evaluate(() => { window.__n0 = JSON.parse(localStorage.getItem('mitori.kensoku.sess') || '[]').length; });
