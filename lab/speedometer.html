@@ -1564,7 +1564,7 @@ if (EMBED) {
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href^="kensoku-record.html"]'); if (a) { e.preventDefault(); parent.postMessage({ mitori: 'log-open' }, location.origin); } });
 }
 startReport({ words: [$('pMain'), $('band')], toast: (t) => toast(t, 3000), getState: () => ({ 版: PAGE_VER + (EMBED ? '(撮影画面の中)' : ''), 段階: running ? (prepPhase < 2 ? '準備中' : '計測中') : '止まっている',
-  カメラ: `${v.videoWidth}×${v.videoHeight}・${camFps}コマ/秒・${camTrack ? camTrack.readyState : 'なし'}`, 骨格: `準備${poseReady ? '済み' : `中 ${Math.round(poseProg * 100)}%`}・答え${poseGot}回・${poseFps.toFixed(1)}回/秒・立て直し${poseRestarts}回`, 明るさ: Math.round(lastLuma), 最後のエラー: wErr || 'なし' }) });
+  カメラ: `${v.videoWidth}×${v.videoHeight}・${camFps}コマ/秒・${camTrack ? camTrack.readyState : 'なし'}`, 骨格: `準備${poseReady ? '済み' : `中 ${Math.round(poseProg * 100)}%`}・答え${poseGot}回・${poseFps.toFixed(1)}回/秒・立て直し${poseRestarts}回・部品${poseRt || "-"}・計算役${POSE_N}`, 明るさ: Math.round(lastLuma), 最後のエラー: wErr || 'なし' }) });
 resize();
 </script>
 </body>
