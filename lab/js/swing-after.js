@@ -119,7 +119,7 @@ function swordVotes(F, kps, T, sword, w, h) { // 1コマの答え: [向き(度),
     return [Math.atan2(dy, dx) * 180 / Math.PI, ok ? Math.min(1, d.sc) : 0];
   };
 }
-export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, cancelled = () => false }) {
+export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onFrame = null, cancelled = () => false }) {
   const v = document.createElement('video'), url = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none'; document.body.appendChild(v);
   const wait = (ev, ms) => new Promise((res) => { const f = () => { clearTimeout(k); v.removeEventListener(ev, f); res(true); }, k = setTimeout(() => { v.removeEventListener(ev, f); res(false); }, ms); v.addEventListener(ev, f); });
@@ -146,7 +146,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
       const ask = async (t) => { busy = true; lastPose = t; try { const bm = await createImageBitmap(cv), kp = await pose(bm); if (kp) K.push([t, kp]); } catch (e) { /* 次のコマで */ } busy = false; };
       await new Promise((done) => {
         const end = () => { if (!on) return; on = false; clearTimeout(k); v.pause(); done(); }, k = setTimeout(end, (b - a) * 2500 + 2000);
-        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
+        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); if (onFrame) onFrame(cv); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
         v.requestVideoFrameCallback(step); v.addEventListener('ended', end, { once: true }); v.play().catch(end);
       });
       for (let i = 0; i < 100 && busy; i++) await sleep(50);
