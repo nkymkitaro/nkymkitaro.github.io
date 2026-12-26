@@ -229,6 +229,10 @@
   .css { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; border-top: 2px solid #fff; border-bottom: 1px solid var(--line); padding: 8px 0 10px; } .css > div + div { border-left: 1px solid var(--line); padding-left: 16px; }
   .css i { display: block; font-style: normal; font-size: .9rem; color: var(--soft); } .css b { font-size: 2.5rem; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .css span { font-size: .9rem; font-weight: 700; margin-left: 4px; }
   .sum .afv, .cs .afv { position: static; display: block; width: auto; max-width: 100%; height: auto; max-height: 40vh; margin: 10px auto 0; border-radius: 8px; background: rgba(255,255,255,.06); }
+  .afw { font-size: 1.1rem; font-weight: 900; color: #fff; line-height: 1.4; } .afw .afl { display: block; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+  .afw > i { display: block; height: 10px; margin-top: 10px; border-radius: 5px; background: rgba(255,255,255,.3); overflow: hidden; } .afw > i > i { display: block; height: 100%; border-radius: 5px; background: var(--red); transition: width .3s linear; }
+  .afc { position: relative; width: fit-content; max-width: 100%; margin: 10px auto 0; } .sum .afc .afv, .cs .afc .afv { margin: 0 auto; min-width: 220px; opacity: .35; } .afc .afw { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 12%; text-align: center; }
+  .sumg b.calc { font-size: 1.1rem; line-height: 2.64rem; } .sumg .r b.calc { color: #fff; }
   .css.no { display: block; } .css.no p { margin: 0; max-width: none; }
   .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .csr span { color: var(--soft); }
   @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
@@ -288,14 +292,14 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter } from './js/swing-after.js?v=20261227a'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261227f'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { measure as measureAfter } from './js/swing-after.js?v=20261227g'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { wristHeight, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261227h'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261227f';
+const PAGE_VER = '20261227h';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -350,7 +354,7 @@ $('col').onchange = () => eng.setColor($('col').value);
 // カメラの切り替え(2026-11-24 中山さん「外カメラも簡単に使えるように」): はじめるの隣のボタンで、インカメ⇄外カメ。選んだカメラは覚える
 try { const f = localStorage.getItem('mitori.speedo.facing'); if (f === 'user' || f === 'environment') $('facing').value = f; } catch (e) { /* そのまま */ }
 const showFlip = () => { $('flipTxt').textContent = $('facing').value === 'environment' ? '外カメ' : 'インカメ'; }; showFlip();
-let toastT = 0; function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1400); }
+let toastT = 0; function toast(t, ms = 1400) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms); }
 $('btnFlip').onclick = () => { $('facing').value = $('facing').value === 'environment' ? 'user' : 'environment'; $('facing').onchange(); toast($('facing').value === 'environment' ? '外カメラにしました' : 'インカメラにしました'); };
 $('facing').onchange = () => { showFlip(); try { localStorage.setItem('mitori.speedo.facing', $('facing').value); } catch (e) { /* そのまま */ } if (!isFile && v.srcObject) openCamera(); }; // 開いているときは、すぐ切り替える
 $('pose').onchange = () => { eng.needPerson = $('pose').value === 'on'; };
@@ -516,11 +520,14 @@ async function openCamera() {
   } catch (e) { stat.textContent = 'カメラを開けません: ' + e.message; }
 }
 $('diagSave').onclick = diagSave;
+{ let armed = 0; if (!EMBED) $('help').addEventListener('click', (e) => { // 速さの計算中に「素振ログを見る」を押したら、1回目は知らせて待つ(移ると、速さが残らない)
+    if (afterPct < 0 || isFile || !e.target.closest('.sumlink') || performance.now() < armed) return; e.preventDefault(); armed = performance.now() + 4000; toast('速さを計算しています。もう一度で素振ログへ移ります', 3000);
+  }); }
 // ---- 戻る(2026-12-10 中山さん「入ったら抜けられない、がないように」)。「←」とブラウザの戻るは、素振りのハブへ ----
 // 測っている間・保存していない録画があるときは、1回目で止めて知らせ、4秒以内にもう1回で戻る(録画をうっかり消さない)
 { let armed = 0; $('btnBack').addEventListener('click', (e) => {
     const busy = running && !isFile, unsaved = $('saveBar').style.display !== 'none' && !!recUrl;
-    if ((busy || unsaved) && performance.now() > armed) { e.preventDefault(); e.stopImmediatePropagation(); if (busy) stopAll(); armed = performance.now() + 4000; toast(unsaved || $('recSel').value === 'on' ? 'もう一度で戻ります(録画は消えます)' : 'もう一度で戻ります'); }
+    if ((busy || unsaved) && performance.now() > armed) { e.preventDefault(); e.stopImmediatePropagation(); if (busy) stopAll(); armed = performance.now() + 4000; toast(!busy && afterPct >= 0 ? '速さを計算しています。もう一度で戻ります(録画は消えます)' : unsaved || $('recSel').value === 'on' ? 'もう一度で戻ります(録画は消えます)' : 'もう一度で戻ります', afterPct >= 0 ? 3000 : 1400); }
   });
   if (!EMBED) wireBack($('btnBack'), `suburi.html${new URLSearchParams(location.search).has('demo') ? '?demo=1' : ''}`, /\/lab\/suburi\.html$/); }
 $('file').onchange = async (e) => {
@@ -789,7 +796,7 @@ function calmSummary(D, speed, m) { // speed: [平均, 最高]。はっきり見
   if (recT) D = recT.map((at) => ({ at })); const n = fixN, T = D.map((s) => s.at || 0).filter(Boolean), sec = T.length > 1 ? Math.round((T[T.length - 1] - T[0]) / 1000) : 0, p = paceOf(D);
   const prev = readJ(SESS_KEY).filter((x) => x.id !== sessId).pop(), row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
   return `<div class="cs"><h2>おつかれさまでした</h2><div class="csn"><button type="button" data-fx="-1" aria-label="1本減らす">−</button><b><i id="csN" style="font-style:normal">${n}</i><span>本</span></b><button type="button" data-fx="1" aria-label="1本増やす">＋</button></div>`
-    + (speed ? `<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>m/秒</span></div>`).join('')}</div>` : `<div class="css no">${afterPct >= 0 ? `<p>${afterWait()}</p></div>` : `<p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`}`)
+    + (speed ? `<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>m/秒</span></div>`).join('')}</div>` : `<div class="css no">${afterPct >= 0 ? '<p>最高と平均は、計算が終わると出ます</p></div>' : `<p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`}`)
     + afterView()
     + `${p && p[1] >= p[0] * 0.95 ? '<p class="csfb">最後までテンポよく振れました</p>' : ''}<div style="margin-top:12px">${row('今日の合計', `<i id="csT" style="font-style:normal">${todayTotal()}</i>本`)}${prev ? row('前回', `${prev.n}本`) : ''}${sec ? row('時間', sec >= 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec}秒`) : ''}${p ? row('1分の本数(前半 → 後半)', `${p[0]} → ${p[1]}本`) : ''}</div>`
     + `<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
@@ -821,27 +828,48 @@ function saveAfter(end) { // end: 録画の終わりの時刻(ms)
 }
 let afterBox = null, afterT = null; // afterT: 手首で数えた振りの時刻(録画の始まりから何秒)
 const afterTimes = (fc, t0) => { afterT = fc && fc.T && t0 != null ? fc.T.map((t) => t - t0) : null; };
-function afterCancel() { afterStill = ''; afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
+function afterCancel() { afterVideo(null); afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
 async function afterSpeed(blob, show) { // show: 進みと結果を画面に出し直す
-  if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
-  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onFrame: afterShow, onProgress: (x) => { if (live()) { afterPct = Math.round(x * 100); const e = $('afterPct'); if (e) e.textContent = afterPct; } } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterAt = performance.now(); afterLeft = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
+  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onStill: (c) => { if (live()) afterStill(c); }, onProgress: (x) => { if (live()) afterTick(x); } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
   if (W) { W.close(); if (afterW === W) afterW = null; }
-  if (!live()) return; { const c = $('afterV'); if (c && !isFile && r && r.frames) afterStill = c.toDataURL('image/jpeg', 0.8); } afterPct = -1; afterRes = r || { swings: [] }; saveAfter(end); if (DEV) window.__after = afterRes; show();
+  if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; if (!isFile) afterVideo(blob); saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
 const afterV = (s) => ({ tip: s.tip, mono: s.mono, hand: s.hand }[which()] || 0);
 function afterStat() { const a = afterRes ? afterRes.swings.map(afterV) : []; return a.length >= REL_MIN ? { n: a.length, avg: trimMean(a), top: Math.max(...a) } : null; }
-const afterWait = () => `録画から速さを計算しています(<span id="afterPct">${afterPct}</span>%)`;
-// 待つ間は、測るために流している録画をそのまま見せる(自分の振りを見返す時間にする)。流すのは測る所だけなので、待ち時間は変わらない
-let afterStill = ''; // 計算が終わったら最後の1コマを残す(映像が消えて、下のボタンが動かないように)
-const afterView = () => (afterPct >= 0 ? `<canvas class="afv" id="afterV" width="${pcv.width || 480}" height="${pcv.height || 270}" role="img" aria-label="今の素振りの録画"></canvas>` : afterStill ? `<img class="afv" src="${afterStill}" alt="今の素振りの録画">` : '');
-function afterShow(src) { const c = $('afterV'); if (!c) return; if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; } c.getContext('2d').drawImage(src, 0, 0); }
+// 計算中の表示: 進みの棒と、残りの秒数(2026-12-27 中山さん「いつ終わるのかな」「計算していることに気づかず、別のページに行ってしまうかも」)
+let afterAt = 0, afterLeft = 0; // 始めた時刻 / 残りの秒数(0 はまだ分からない)
+const afterLeftText = () => (!afterLeft ? '' : afterLeft > 2 ? `あと約${afterLeft}秒` : 'もうすぐ出ます');
+const afterWait = () => `<div class="afw"><div>速さを計算しています<span class="afl" id="afterLeft">${afterLeftText()}</span></div><i><i id="afterBar" style="width:${afterPct}%"></i></i></div>`;
+function afterTick(x) { // x: 進み(0〜1)。残りの秒数は、ここまでの速さから出し、増やさない
+  afterPct = Math.max(afterPct, Math.round(x * 100)); const el = (performance.now() - afterAt) / 1000;
+  if (x > 0.2) { const n = Math.max(1, Math.ceil(el * (1 - x) / x)); afterLeft = afterLeft ? Math.min(afterLeft, n) : n; }
+  const b = $('afterBar'), e = $('afterLeft'); if (b) b.style.width = afterPct + '%'; if (e && e.textContent !== afterLeftText()) e.textContent = afterLeftText();
+}
+// 計算中は、録画の1コマを暗く敷いて進みを重ねるだけにする(計算の邪魔をしない)。計算が終わったら、録画をゆっくり、くり返し流す
+// (2026-12-27 中山さん「カクカクしたり、止まったりしちゃう」「計算を圧迫するなら、録画再生じゃなくてもいい」「スロー再生とかでいいかも」)
+const SLOW = 0.5; let afterEl = null, afterURL = '';
+function afterStill(c) { const e = $('afterC'); if (e) { e.width = c.width; e.height = c.height; e.getContext('2d').drawImage(c, 0, 0); } }
+function afterVideo(blob) { // null: 片づける
+  if (afterEl) { afterEl.onended = null; afterEl.pause(); afterEl.removeAttribute('src'); afterEl.load(); afterEl.remove(); afterEl = null; } if (afterURL) { URL.revokeObjectURL(afterURL); afterURL = ''; }
+  if (!blob) return; const e = afterEl = document.createElement('video'), from = Math.max(0, ((afterT && afterT[0]) || 0) - 1); // はじめの1本の1秒前から
+  e.className = 'afv'; e.muted = e.playsInline = e.controls = true; e.disablePictureInPicture = true; e.setAttribute('controlslist', 'nodownload noremoteplayback'); e.setAttribute('aria-label', '今の素振りの録画');
+  e.width = pcv.width || 480; e.height = pcv.height || 270; // 読み込む前から、同じ高さを取っておく
+  e.defaultPlaybackRate = e.playbackRate = SLOW; e.onloadedmetadata = () => { if (from) e.currentTime = from; }; e.onended = () => { e.currentTime = from; e.play().catch(() => {}); };
+  e.src = afterURL = URL.createObjectURL(blob);
+}
+const afterView = () => (afterPct >= 0 ? `<div class="afc"><canvas class="afv" id="afterC" width="${pcv.width || 480}" height="${pcv.height || 270}"></canvas>${afterWait()}</div>` : afterEl ? '<div id="afterV"></div>' : '');
+function afterPaint(h) { // 結果を描き直す。映像は同じものを置き直し、頭に戻さない(手で止めていたら、止めたまま)
+  const held = !!afterEl && afterEl.isConnected && afterEl.paused; $('help').innerHTML = h;
+  const c = $('afterV'); if (!c || !afterEl) return; c.replaceWith(afterEl); if (!held) afterEl.play().catch(() => { /* 自動で始まらない端末は、再生ボタンで */ });
+}
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(fixN > 0)) || isFile) return '';
   const n = recT ? fixN : D.length, Rl = D.filter(isRel), m0 = Rl.length, af = afterStat(), okSpeed = !!af || m0 >= REL_MIN, m = af ? af.n : afterRes ? Math.max(m0, afterRes.swings.length) : m0;
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => x.toFixed(1)) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
-  const speedNote = afterView() + (afterPct >= 0 ? `<p>${afterWait()}</p>` : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i><b>${okSpeed ? fmtAvg(a, m) : afterPct >= 0 ? '…' : '—'}</b></div><div class="r"><i>最高(最大)</i><b>${okSpeed ? fmtSw(b) : afterPct >= 0 ? '…' : '—'}</b></div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
+  const speedNote = afterView() + (afterPct >= 0 ? '<p>計算が終わると、録画をゆっくり流します</p>' : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高(最大)</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -951,7 +979,7 @@ function showSave2(blob) {
   const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [recFile] }); } catch (e) { return false; } })());
   $('btnShare').style.display = canShare ? '' : 'none'; $('btnSave').textContent = canShare ? `保存(${Math.floor(recDur / 60)}:${String(recDur % 60).padStart(2, '0')})` : $('btnSave').textContent;
   if (!running) $('saveBar').style.display = 'flex';
-  if (!running && !isFile) afterSpeed(blob, () => { const h = summaryHTML(); if (h) $('help').innerHTML = h; }); // とめたあと: 録画から速さを出す
+  if (!running && !isFile) afterSpeed(blob, () => { const h = summaryHTML(); if (h) afterPaint(h); }); // とめたあと: 録画から速さを出す
 }
 let recFile = null;
 function recName() { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `kensoku-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.${(recMime || '').startsWith('video/mp4') ? 'mp4' : 'webm'}`; }
@@ -1449,7 +1477,7 @@ function fileDone() { // 「動画で試す」の終わり: 撮ったときと�
   if (!isFile || !wristLog.length) return; const D = downs(), fc = finalCount(wristLog, D.map((s) => s.hitT != null ? s.hitT : s.t)); if (DEV) window.__recount = { P: wristLog, seen: D.map((s) => s.hitT != null ? s.hitT : s.t), fc }; afterTimes(fc, 0); wristLog = [];
   if (!fc.T && !D.length) return;
   stopAll(); $('help').style.display = 'flex'; $('help').innerHTML = `<div class="sum"><div class="sumh">動画の結果</div><div class="sumg"><div><i>数えた本数</i><b>${fc.n}</b></div></div><p>${fc.T ? `手首の上下で数え直しました(竹刀の数え ${D.length}本)` : '竹刀の数えです'}</p><div id="afterFile"></div></div>`;
-  if (fileNow) afterSpeed(fileNow, () => { const e = $('afterFile'); if (!e) return; const af = afterStat(); e.innerHTML = afterPct >= 0 ? `<p>${afterWait()}</p>` : af ? `<div class="sumg"><div><i>平均(打突)</i><b>${fmtAvg(af.avg, af.n)}</b></div><div class="r"><i>最高</i><b>${fmtSw(af.top)}</b></div></div><p>速さは、録画の中の <b>${af.n}本</b>で測りました</p>` : `<p>速さを測れた振りは ${afterRes.swings.length}本でした</p>`; });
+  if (fileNow) afterSpeed(fileNow, () => { const e = $('afterFile'); if (!e) return; const af = afterStat(); e.innerHTML = afterPct >= 0 ? afterWait() : af ? `<div class="sumg"><div><i>平均(打突)</i><b>${fmtAvg(af.avg, af.n)}</b></div><div class="r"><i>最高</i><b>${fmtSw(af.top)}</b></div></div><p>速さは、録画の中の <b>${af.n}本</b>で測りました</p>` : `<p>速さを測れた振りは ${afterRes.swings.length}本でした</p>`; });
 }
 function finishSess() { // とめたとき: 確かな振りが足りない回は、速さを残さない(本数だけ)。数えを記録
   if (early) eng.swings = []; // 条件がそろう前にとめた回: 前と同じで、何も残さない
