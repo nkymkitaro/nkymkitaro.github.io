@@ -5,6 +5,8 @@
   "description": "ケンソク！の計算の芯の試験(test/README.md)。サイトの動きには使わない",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "check": "node test/page/run.mjs",
+    "check:full": "node test/page/run.mjs --full",
     "speed-report": "node test/speed-report.mjs",
     "replay": "node test/replay-video.mjs"
   },
