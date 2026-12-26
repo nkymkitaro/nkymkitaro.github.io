@@ -351,7 +351,7 @@ $('col').onchange = () => eng.setColor($('col').value);
 // カメラの切り替え(2026-11-24 中山さん「外カメラも簡単に使えるように」): はじめるの隣のボタンで、インカメ⇄外カメ。選んだカメラは覚える
 try { const f = localStorage.getItem('mitori.speedo.facing'); if (f === 'user' || f === 'environment') $('facing').value = f; } catch (e) { /* そのまま */ }
 const showFlip = () => { $('flipTxt').textContent = $('facing').value === 'environment' ? '外カメ' : 'インカメ'; }; showFlip();
-let toastT = 0; function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1400); }
+let toastT = 0; function toast(t, ms = 1400) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms); }
 $('btnFlip').onclick = () => { $('facing').value = $('facing').value === 'environment' ? 'user' : 'environment'; $('facing').onchange(); toast($('facing').value === 'environment' ? '外カメラにしました' : 'インカメラにしました'); };
 $('facing').onchange = () => { showFlip(); try { localStorage.setItem('mitori.speedo.facing', $('facing').value); } catch (e) { /* そのまま */ } if (!isFile && v.srcObject) openCamera(); }; // 開いているときは、すぐ切り替える
 $('pose').onchange = () => { eng.needPerson = $('pose').value === 'on'; };
@@ -511,13 +511,13 @@ async function openCamera() {
 }
 $('diagSave').onclick = diagSave;
 { let armed = 0; if (!EMBED) $('help').addEventListener('click', (e) => { // 速さの計算中に「素振ログを見る」を押したら、1回目は知らせて待つ(移ると、速さが残らない)
-    if (afterPct < 0 || isFile || !e.target.closest('.sumlink') || performance.now() < armed) return; e.preventDefault(); armed = performance.now() + 4000; toast('速さを計算しています。もう一度で素振ログへ移ります');
+    if (afterPct < 0 || isFile || !e.target.closest('.sumlink') || performance.now() < armed) return; e.preventDefault(); armed = performance.now() + 4000; toast('速さを計算しています。もう一度で素振ログへ移ります', 3000);
   }); }
 // ---- 戻る(2026-12-10 中山さん「入ったら抜けられない、がないように」)。「←」とブラウザの戻るは、素振りのハブへ ----
 // 測っている間・保存していない録画があるときは、1回目で止めて知らせ、4秒以内にもう1回で戻る(録画をうっかり消さない)
 { let armed = 0; $('btnBack').addEventListener('click', (e) => {
     const busy = running && !isFile, unsaved = $('saveBar').style.display !== 'none' && !!recUrl;
-    if ((busy || unsaved) && performance.now() > armed) { e.preventDefault(); e.stopImmediatePropagation(); if (busy) stopAll(); armed = performance.now() + 4000; toast(!busy && afterPct >= 0 ? '速さを計算しています。もう一度で戻ります(録画は消えます)' : unsaved || $('recSel').value === 'on' ? 'もう一度で戻ります(録画は消えます)' : 'もう一度で戻ります'); }
+    if ((busy || unsaved) && performance.now() > armed) { e.preventDefault(); e.stopImmediatePropagation(); if (busy) stopAll(); armed = performance.now() + 4000; toast(!busy && afterPct >= 0 ? '速さを計算しています。もう一度で戻ります(録画は消えます)' : unsaved || $('recSel').value === 'on' ? 'もう一度で戻ります(録画は消えます)' : 'もう一度で戻ります', afterPct >= 0 ? 3000 : 1400); }
   });
   if (!EMBED) wireBack($('btnBack'), `suburi.html${new URLSearchParams(location.search).has('demo') ? '?demo=1' : ''}`, /\/lab\/suburi\.html$/); }
 $('file').onchange = async (e) => {
