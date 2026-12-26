@@ -19,7 +19,7 @@ export function recount(P, seen) {
     if (y == null) continue;
     if (!up) { if (y < low) low = y; if (y > low + RISE) { up = true; top = y; at = t; from = low; } continue; }
     if (y > top) { top = y; at = t; }
-    if (y < top - RISE) { E.push({ t: at, h: top - from }); up = false; low = y; }
+    if (y < top - RISE) { E.push({ t: at, h: top - from, top }); up = false; low = y; }
   }
   if (E.length >= 4) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
@@ -27,10 +27,11 @@ export function recount(P, seen) {
     for (const e of E) if (!out.length || e.t - out[out.length - 1].t >= near) out.push(e);
     E = out;
   }
-  // 最後の1つ: 竹刀では数えていなくて、間があいたか小さいものは、竹刀を下ろして止めに来る動きとみて外す
+  // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
+  // (2026-12-26 夜の5本: 最後の1本は大きく間もあくので、「間があいた」では外さない。止めに来る動きは手首が肩より下のまま)
   if (E.length >= 8 && seen) {
-    const z = E[E.length - 1], b = E.slice(-7, -1), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), h = mid(b.map((e) => e.h));
-    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.t - b[b.length - 1].t > g * 1.5 || z.h < h * 0.65)) E.pop();
+    const z = E[E.length - 1], b = E.slice(-7, -1), h = mid(b.map((e) => e.h)), tp = mid(b.map((e) => e.top));
+    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.h < h * 0.65 || z.top < tp - 0.3)) E.pop();
   }
   return E.map((e) => e.t);
 }
