@@ -1,0 +1,22 @@
+# ケンソク！の軽い点検。lab/・js/ などを変えたPRで、始める→準備OK→数える→とめる が動くかを見る(公開の動きには関わらない)
+name: 点検
+on:
+  pull_request:
+    paths: ['lab/**', 'js/**', 'css/**', 'test/**', 'package.json', '.github/workflows/check.yml']
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  light:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install playwright@1 && npx playwright install --with-deps --only-shell chromium
+      - run: node test/page/run.mjs
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
