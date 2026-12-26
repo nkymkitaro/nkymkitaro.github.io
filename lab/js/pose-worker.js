@@ -3,7 +3,7 @@
 /* global ort */
 (() => { // 名前がぶつからないよう包む(ai-worker.js で骨格と竹刀を1つの計算役にまとめるため。2026-12-19)
 const PQ = new URLSearchParams(self.location.search);
-// 2026-12-27: 大きなファイル(モデル19MB・実行部品11MB。大きさは正確なバイト数)は端末に残し、公開のたびに取り直さない。10秒データが来なければ、つなぎ直す(届かないまま、準備の画面でずっと待っていた)
+// 2026-12-27: 大きなファイル(モデル19MB・実行部品11MB。大きさは正確なバイト数)は端末に残し、公開のたびに取り直さない。途中で10秒データが止まれば、つなぎ直す(届かないまま、準備の画面でずっと待っていた)。最初のデータだけは30秒待つ(公開の直後は、届き始めるまで10秒を超えることがあり、切るとまた一から待つことになる)
 // 中身を変えるときは、KEEP の番号を上げる。?pg=1 のときだけ、届いた割合を { prog: 0〜1 } で知らせる
 const KEEP = 'kensoku-files-1', PG = PQ.get('pg') === '1', nap = (ms) => new Promise((z) => setTimeout(z, ms));
 const file = (u, n) => ({ url: new URL(u, self.location.href).href, n, got: 0 }); let FILES = []; // いま読んでいるもの(割合の計算用)
@@ -12,11 +12,11 @@ const tell = () => { if (PG) postMessage({ prog: Math.min(1, FILES.reduce((a, f)
 async function bytesOf(f) {
   let box = null; try { box = await caches.open(KEEP); const hit = await box.match(f.url), b = hit && await hit.arrayBuffer(); if (b && b.byteLength === f.n) { f.got = f.n; tell(); return b; } } catch (e) { box = null; /* 残せない端末: 毎回読む */ }
   for (let k = 0; ; k++) {
-    const stop = new AbortController(); let timer = 0; const watch = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 10000); };
+    const stop = new AbortController(); let timer = 0; const watch = (ms) => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), ms); };
     try {
-      watch(); const res = await fetch(f.url, { signal: stop.signal }); if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { http: true });
+      watch(30000); const res = await fetch(f.url, { signal: stop.signal }); if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { http: true });
       const parts = [], rd = res.body.getReader(); let at = 0; f.got = 0;
-      for (;;) { watch(); const { done, value } = await rd.read(); if (done) break; parts.push(value); f.got += value.length; if (performance.now() - at > 250) { at = performance.now(); tell(); } }
+      for (;;) { watch(f.got ? 10000 : 30000); const { done, value } = await rd.read(); if (done) break; parts.push(value); f.got += value.length; if (performance.now() - at > 250) { at = performance.now(); tell(); } }
       clearTimeout(timer); const b = await new Blob(parts).arrayBuffer(); if (b.byteLength !== f.n) throw new Error('大きさが違う ' + b.byteLength); tell();
       if (box) box.put(f.url, new Response(b.slice(0))).catch(() => { /* 空きがない */ });
       return b;
