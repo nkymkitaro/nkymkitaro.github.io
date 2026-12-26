@@ -286,7 +286,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261225b'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226b';
+const PAGE_VER = '20261226c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -408,7 +408,7 @@ function poseMsg(d) {
     if (d.err) wErr = '骨格: ' + d.err; else poseGot++;
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); profAdd('p', d, poseSendMs, performance.now() - poseSentAt); }
     if (DEV && !isFile && diag.pose.length < 8000) diag.pose.push([d.t == null ? null : +d.t.toFixed(3), d.kp ? 1 : 0]);
-    if (running && prepPhase >= 2 && !isFile && d.t != null && wristLog.length < 40000) wristLog.push([d.t, d.kp ? wristHeight(d.kp) : null]);
+    if (running && prepPhase >= 2 && d.t != null && wristLog.length < 40000) wristLog.push([d.t, d.kp ? wristHeight(d.kp) : null]);
     lastPoseMsgAt = performance.now(); if (d.kp) lastKpAt = performance.now(); annoKp = d.kp ? { kp: d.kp, W: pcv.width, H: pcv.height, at: performance.now() } : annoKp;
     if (d.kp) { eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; prevBoxAt = performance.now(); } else if (performance.now() - prevBoxAt > 1500) prevBox = null; // 座標は縮めた画像のもの
     // 2026-12-19: 測っていた人を見失っても1.5秒は前の箱を覚えておく(すぐ忘れると、次のコマで一番大きく写った別の人・カメラの前の顔に移っていた)
@@ -606,13 +606,13 @@ function frameTime(now, md) {
 }
 function onFrame(now, md) {
   const t = frameTime(now, md), t0 = performance.now(); try { recTick(t); } catch (e) { recBad = true; recClear(); } // 録画の失敗で検出まで止めない
-  if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); } return; }
+  if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) { setGo(false); fileDone(); } } return; }
   if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
   procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
   if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
   draw();
-  if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) setGo(false); }
+  if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) { setGo(false); fileDone(); } }
 }
 let coachShown = { msg: '', at: 0 }, coachMuteUntil = 0, low60 = 0, no60 = false;
 let presentedNow = 0, visPct = 100, coachMsg = '', coachSaid = '', coachSaidAt = 0, coachRun = { msg: '', n: 0 };
@@ -1267,6 +1267,12 @@ function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。�
   const D = downs(), rel = D.filter(isRel).length; let a = readJ(SESS_KEY).filter((x) => x.id !== sessId);
   a.push({ id: sessId, at: new Date().toISOString(), d: todayStr(), ai: logged.size, n: confirmed || EMBED || recT ? fixN : logged.size, ...(recT ? { rc: recT.length } : {}), rel, edited: confirmed && fixN !== logged.size, confirmed: !!confirmed, det: aiOn() ? `ai-${AI_MODEL}` : 'color', ver: PAGE_VER });
   try { localStorage.setItem(SESS_KEY, JSON.stringify(a.slice(-500))); } catch (e) { /* 残せなくても続ける */ }
+}
+v.addEventListener('ended', () => { if (isFile) setTimeout(fileDone, 300); }); // 最後のコマのあと、計算役の答えを待ってから
+function fileDone() { // 「動画で試す」の終わり: 撮ったときと同じく、手首の上下で数え直した本数を出す(記録には残さない。2026-12-26)
+  if (!isFile || !wristLog.length) return; const D = downs(), fc = finalCount(wristLog, D.map((s) => s.hitT != null ? s.hitT : s.t)); wristLog = [];
+  if (!fc.T && !D.length) return;
+  stopAll(); $('help').style.display = 'flex'; $('help').innerHTML = `<div class="sum"><div class="sumh">動画の結果</div><div class="sumg"><div><i>数えた本数</i><b>${fc.n}</b></div></div><p>${fc.T ? `手首の上下で数え直しました(竹刀の数え ${D.length}本)` : '竹刀の数えです'}</p></div>`;
 }
 function finishSess() { // とめたとき: 確かな振りが足りない回は、速さを残さない(本数だけ)。数えを記録
   const fc = !isFile ? finalCount(wristLog, downs().map((s) => s.hitT != null ? s.hitT : s.t)) : null; wristLog = [];
