@@ -6,7 +6,26 @@ if (!self.ort) importScripts('../../js/vendor/ort/ort.wasm.min.js'); // まと�
 ort.env.wasm.wasmPaths = new URL('../../js/vendor/ort/', self.location.href).href;
 ort.env.wasm.numThreads = 1;
 let sess = null;
-const ready = ort.InferenceSession.create(new URL('../models/movenet_multipose_lightning_1.onnx', self.location.href).href, { executionProviders: ['wasm'] })
+// 2026-12-27: 大きなファイル(モデル19MB・実行部品11MB)は端末に残し、公開のたびに取り直さない。10秒データが来なければ、つなぎ直す(届かないまま、準備の画面でずっと待っていた)
+// 中身を変えるときは、KEEP の番号を上げる。?pg=1 のときだけ、届いた割合を { prog: 0〜1 } で知らせる
+const KEEP = 'kensoku-files-1', PG = new URLSearchParams(self.location.search).get('pg') === '1', nap = (ms) => new Promise((z) => setTimeout(z, ms));
+const FILES = [['../models/movenet_multipose_lightning_1.onnx', 19114824], ['../../js/vendor/ort/ort-wasm-simd-threaded.wasm', 11246032]].map(([u, n]) => ({ url: new URL(u, self.location.href).href, n, got: 0 }));
+const tell = () => { if (PG) postMessage({ prog: Math.min(1, FILES.reduce((a, f) => a + f.got, 0) / FILES.reduce((a, f) => a + f.n, 0)), kind: 'pose' }); };
+async function bytesOf(f) {
+  let box = null; try { box = await caches.open(KEEP); const hit = await box.match(f.url), b = hit && await hit.arrayBuffer(); if (b && b.byteLength === f.n) { f.got = f.n; tell(); return b; } } catch (e) { box = null; /* 残せない端末: 毎回読む */ }
+  for (let k = 0; ; k++) {
+    const stop = new AbortController(); let timer = 0; const watch = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 10000); };
+    try {
+      watch(); const res = await fetch(f.url, { signal: stop.signal }); if (!res.ok) throw new Error('HTTP ' + res.status);
+      const parts = [], rd = res.body.getReader(); let at = 0; f.got = 0;
+      for (;;) { watch(); const { done, value } = await rd.read(); if (done) break; parts.push(value); f.got += value.length; if (performance.now() - at > 250) { at = performance.now(); tell(); } }
+      clearTimeout(timer); const b = await new Blob(parts).arrayBuffer(); if (b.byteLength !== f.n) throw new Error('大きさが違う ' + b.byteLength); tell();
+      if (box) box.put(f.url, new Response(b.slice(0))).catch(() => { /* 空きがない */ });
+      return b;
+    } catch (e) { clearTimeout(timer); if (k >= 3) throw e; await nap(1000 * (k + 1)); }
+  }
+}
+const ready = Promise.all(FILES.map(bytesOf)).then(([model, wasm]) => { if (!ort.env.wasm.wasmBinary) ort.env.wasm.wasmBinary = wasm; return ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }); })
   .then((s) => { sess = s; postMessage({ ready: true, kind: 'pose' }); })
   .catch((e) => postMessage({ error: String(e), kind: 'pose' }));
 // 2026-12-19: 1人用(SinglePose Lightning、192×192)。一度見つけた人のまわりだけを追うときに使う(?pm=single)。Chrome で 1回30ms(複数人用の幅192は74ms)
