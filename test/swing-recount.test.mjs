@@ -68,5 +68,6 @@ test('早く始めた回: sure からあとは前と同じに数え、それよ�
   const K = []; for (let i = 0; i <= 8; i++) K.push([i / 10, -0.8 + i * 0.07]); for (let i = 1; i <= 5; i++) K.push([0.8 + i / 10, -0.24 - i * 0.1]); // 構えに入る動き(低い)
   const Q = [...K, ...P.map(([t, y]) => [t + 2, y])];
   assert.equal(countFrom(Q, [], 1.6).n, 12);
-  assert.equal(countFrom(P, [], Infinity).n, 0); // 始めてすぐとめた回
+  assert.equal(countFrom(P.slice(0, 25), [], Infinity).n, 0); // 始めてすぐとめた回
+  assert.equal(countFrom(track(every(6, 1)), [], 4.5).n, 6); // 境目のあとが少ない短い回
 });

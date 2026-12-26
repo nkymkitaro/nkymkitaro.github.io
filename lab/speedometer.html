@@ -430,7 +430,7 @@ function startW2() { // 1つ目が動いてから立ち上げる(読み込みが
 function stopW2() { if (w2) { try { w2.w.terminate(); } catch (e) { /* そのまま */ } } w2 = null; }
 const beat = new SwingBeat(); let lean = false; // lean: いま、骨格だけで数えている
 const leanAble = () => LEAN && !isFile && AFTER && $('pose').value === 'on' && $('recSel').value === 'on' && pickMime() !== null && !['model', 'swk', 'crop'].some((k) => QS.has(k));
-const leanNow = () => prepPhase >= 2 && !early && (lean || (!!rec && rec.state === 'recording' && leanAble())); // 一度始めたら、録画が上限で止まっても続ける(途中で重い形に戻さない)
+const leanNow = () => prepPhase >= 2 && (lean || (!!rec && rec.state === 'recording' && leanAble())); // 一度始めたら、録画が上限で止まっても続ける(途中で重い形に戻さない)
 let wristLog = [], recT = null; // 振っている間の手首の高さ [[秒, 高さ], …] / 数え直した振りの時刻(ミリ秒)。2026-12-26 から直接開いたときも使う(道場の録画: 処理が1秒10コマで竹刀の数え10本、実際32本、手首で32本)
 function poseMsg(d, W = null) { // W: 2つ目の計算役からの答え
     if (d && typeof d.t === 'string') { const f = afterAsk; afterAsk = null; if (f) f(d); return; } // とめたあとの測り直しで頼んだ答え
@@ -441,6 +441,7 @@ function poseMsg(d, W = null) { // W: 2つ目の計算役からの答え
     if (DEV && !isFile && diag.pose.length < 8000) diag.pose.push([d.t == null ? null : +d.t.toFixed(3), d.kp ? 1 : 0]);
     if (running && prepPhase >= 2 && d.t != null && wristLog.length < 40000) { // 計算役が2つのとき、答えの順が入れ替わることがあるので、時刻の順に入れる
       const q = [d.t, d.kp ? wristHeight(d.kp) : null]; let i = wristLog.length; while (i > 0 && wristLog[i - 1][0] > q[0]) i--; wristLog.splice(i, 0, q);
+      if (early) { earlyN++; const k = d.kp; if (k && (k[9][2] > 0.2 || k[10][2] > 0.2) && (k[0][2] > 0.2 || k[5][2] > 0.2 || k[6][2] > 0.2)) earlySeen++; }
       if (lean && !live && i === wristLog.length - 1 && beat.push(q[0], q[1], q[0])) flash();
       if (i < wristLog.length - 1) return; // 遅れて届いた古い答え: 本数にだけ使う
     }
@@ -735,7 +736,7 @@ setInterval(() => {
   const st = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
   const vis = eng.allN ? Math.round(eng.seenN / eng.allN * 100) : 0; eng.seenN = 0; eng.allN = 0; visPct = vis;
   const stt = eng.takeStats();
-  if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else if (early) { earlyTick(stt, vis); coachMsg = ''; prepRender(); } else { coach(stt, vis); prepRender(); }
+  if (prepPhase === -1) { coachMsg = ''; } else if (prepPhase < 2) { prepTick(stt, vis); coachMsg = ''; } else if (early) { earlyTick(); coachMsg = ''; prepRender(); } else { coach(stt, vis); prepRender(); }
   const cp0 = camTrack && camTrack.getCapabilities ? camTrack.getCapabilities() : {};
   if (DEV) stat.textContent = `背景 ${eng.bgFixed ? (eng.bgLost ? 'ずれた→測りながら覚える' : '覚えた') : '測りながら覚える'} ・ 道具が見えた ${vis}% ・ カメラ ${camFps}コマ/秒${cp0.frameRate && cp0.frameRate.max ? `(最大${Math.round(cp0.frameRate.max)})` : ''}${isFile ? '' : `(${st.width || '?'}×${st.height || '?'})`} ・ 測った ${frames}コマ/秒 ・ 処理 ${procMs.toFixed(1)}ms ・ 骨格 ${poseFps.toFixed(1)}回/秒${poseLat.length ? `(遅れ${Math.round(poseLat.slice().sort((a, b) => a - b)[poseLat.length >> 1])}ms)` : ''} ・ 長さ ${eng.lenPx ? Math.round(eng.lenPx) + '画素' : '測定中'} ・ AI ${swWs.filter((W) => W.ready).length}/${AI_W}${poseRestarts ? ` ・ 骨格の立て直し ${poseRestarts}回` : ''}${wErr ? ` ・ エラー ${wErr.slice(0, 80)}` : ''}`;
   if (running && prepPhase >= 2) { // 今回の処理の速さ(結果画面に出す・コピーで渡す。2026-12-20 動画でも)
@@ -1047,19 +1048,20 @@ function startPrep() {
   applyBody(); prepRender([], PREP[0].msg, false); say(PREP[0].say);
 }
 // 顔と腕が0.5秒続けて見えたら、すぐ始める(2026-12-26 中山さん「かぞえる待ち時間どれくらい？短くしてほしい」)。
-// 画面と録画は先に始め、本数は、前からの条件(prepOkNow が2回続く)がそろった時刻 sureT を境に数える(swing-recount.js の countFrom)。本数の正しさが最優先
-let early = false, earlyAt = 0, sureT = null, quickAt = 0;
+// 画面と録画は先に始め、本数は、前からの条件(顔と腕が見えている秒が2回続く)がそろった時刻 sureT を境に数える(swing-recount.js の countFrom)。本数の正しさが最優先
+let early = false, earlyAt = 0, sureT = null, quickAt = 0, quickN = 0, quickKp = 0, earlyN = 0, earlySeen = 0;
 function quickReady() {
   const now = performance.now(), b = eng.bodyInfo, kp = annoKp && annoKp.at > prepPhaseAt && now - annoKp.at < 700 ? annoKp.kp : null, st = eng.st;
   if (!ROBUST || !running || isFile || prepPhase !== 0 || !leanAble() || !kp || !b || !b.face || !(kp[9][2] > 0.2 || kp[10][2] > 0.2)) { quickAt = 0; return; }
   if (st && st.n >= 4 && (st.shaky / st.n >= 0.3 || (st.lumaN && st.luma / st.lumaN < PREP_LUMA))) { quickAt = 0; return; } // ぶれ・暗さは、今までどおり先に案内する
-  if (!quickAt) quickAt = now;
-  if (now - quickAt < 500) return;
-  const k = prepOk; quickAt = 0; early = true; earlyAt = now; sureT = Infinity; prepNext(false); prepOk = k;
+  if (!quickAt) { quickAt = now; quickN = 0; }
+  if (annoKp.at !== quickKp) { quickKp = annoKp.at; quickN++; }
+  if (now - quickAt < 500 || quickN < 4) return; // 骨格の答えが少ない(重い)ときは急がない: 先に録画を始めると、もっと少なくなる
+  const k = prepOk; quickAt = 0; early = true; earlyAt = now; earlyN = earlySeen = 0; sureT = Infinity; prepNext(false); prepOk = k;
 }
 setInterval(quickReady, 150);
-function earlyTick(st, vis) { // 早く始めたあと: 前からの条件がそろったら、ここからは前と同じ
-  if (st && st.n) prepOk = prepOkNow(st, vis).ok ? prepOk + 1 : 0;
+function earlyTick() { // 早く始めたあと(1秒ごと): 顔と腕が見えている秒が、始める前とあわせて2回続いたら、ここからは前と同じ
+  prepOk = earlyN && earlySeen >= earlyN * 0.5 ? prepOk + 1 : 0; earlyN = earlySeen = 0;
   if (prepOk < 2 && performance.now() - earlyAt < 4000) return;
   early = false; sureT = lastT; eng.pending = []; eng.swings = []; eng.signStats = { 1: [], '-1': [] };
 }
@@ -1068,7 +1070,7 @@ function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
   prepPhase = 2; prepOkShow = !skip; startW2(); if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
-  if (prepPhase >= 2) { startRec(); if (!leanNow() && !early) startSword0(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; wristLog = []; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
+  if (prepPhase >= 2) { startRec(); if (!leanNow()) startSword0(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; wristLog = []; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
   if (!skip) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
@@ -1077,17 +1079,13 @@ $('pSkip').onclick = () => { prepNext(true); prepDoneAt = 0; prepRender(); }; //
 let bodyHist = []; // 膝が一瞬見えなくなる(竹刀を上げたとき)ので、直近3秒のうち1回でも全身が見えていればよい
 function bodyCheck() { const b = eng.bodyInfo, now = !!b && b.hips && b.knees && b.torsoFrac != null && b.torsoFrac >= 0.06 && b.torsoFrac <= 0.3; bodyHist.push(now); if (bodyHist.length > 3) bodyHist.shift(); return { body: bodyHist.some(Boolean) && !!b && b.torsoFrac != null && b.torsoFrac <= 0.3 }; }
 function bodyIssue() { const b = eng.bodyInfo; if (b && b.torsoFrac != null && b.torsoFrac > 0.3) return ['近すぎます。もっと離れてください', '近すぎます。もっと離れてください']; if (b && b.torsoFrac != null && b.torsoFrac < 0.06) return ['遠すぎます。少し近づいてください', '遠すぎます。少し近づいてください']; return ['全身が映るよう、離れてください', '全身が映るように、離れてください']; }
-function prepOkNow(st, vis) { // 始めてよいか(1秒ごと)
+function prepTick(st, vis) {
+  if (!st || !st.n) return;
   const r = (k) => (st[k] || 0) / st.n, luma = st.lumaN ? st.luma / st.lumaN : 128, cut = !!(st.seen && st.edge / st.seen > 0.4);
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
   faceHist.push(!!(eng.bodyInfo && eng.bodyInfo.face)); if (faceHist.length > 3) faceHist.shift();
   // 2026-12-12 中山さん「スタンバイOKになっていないのにOKと言う」: 竹刀は色が見えるだけでなく、長さが測れていること(手元から伸びる細長いもの)を条件にする。明るさも見る
   const c = { still: r('shaky') < 0.3, bright: luma >= PREP_LUMA, arm: r('noPerson') < 0.5, face: faceHist.some(Boolean), sword: ROBUST || ($('detMode').value === 'ai' && swWs.some((W) => W.ready) ? aiOkHist.length >= 10 && aiOkHist.filter(Boolean).length >= aiOkHist.length * 0.5 : vis >= 50 && !cut && !!eng.lenPx && eng.lenHist.length > 10) }; // ?robust=1: 本数は手首で数えるので、竹刀が見えなくても顔と腕で始める
-  return { c, luma, cut, ok: c.still && c.bright && c.arm && c.face && c.sword };
-}
-function prepTick(st, vis) {
-  if (!st || !st.n) return;
-  const { c, luma, cut } = prepOkNow(st, vis);
   // 重いスマホ(骨格が1秒5回未満・カメラが25コマ未満)は、止めずに1回だけ正直に伝える
   slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
   if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); if (!EMBED) toast('このスマホでは、数え落としが出ることがあります'); }
@@ -1378,7 +1376,7 @@ const writeLog = (a) => { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.s
 const showLogInfo = () => { $('logInfo').textContent = `保存した記録 ${readLog().length}本`; };
 let logged = new Set();
 function saveDowns() {
-  if (prepPhase < 2) return; // 準備中の素振りは数えない
+  if (prepPhase < 2 || early) return; // 準備中の素振りは数えない
   // 振り下ろしと分かったものだけ(向きの判定が後で変わることがあるので、表示のたびに見直して足す)
   if (isFile) return; const D = downs(), add = D.filter((s) => !logged.has(s)); if (!add.length) return;
   const a = readLog(), tool = $('tool').selectedOptions[0].textContent;
@@ -1423,6 +1421,7 @@ function fileDone() { // 「動画で試す」の終わり: 撮ったときと�
   if (fileNow) afterSpeed(fileNow, () => { const e = $('afterFile'); if (!e) return; const af = afterStat(); e.innerHTML = afterPct >= 0 ? `<p>${afterWait()}</p>` : af ? `<div class="sumg"><div><i>平均(打突)</i><b>${fmtAvg(af.avg, af.n)}</b></div><div class="r"><i>最高</i><b>${fmtSw(af.top)}</b></div></div><p>速さは、録画の中の <b>${af.n}本</b>で測りました</p>` : `<p>速さを測れた振りは ${afterRes.swings.length}本でした</p>`; });
 }
 function finishSess() { // とめたとき: 確かな振りが足りない回は、速さを残さない(本数だけ)。数えを記録
+  if (early) eng.swings = []; // 条件がそろう前にとめた回: 前と同じで、何も残さない
   let fc = !isFile ? countFrom(wristLog, early ? [] : downs().map((s) => s.hitT != null ? s.hitT : s.t), sureT) : null;
   if (DEV) window.__recount = { P: wristLog, sureT, fc };
   if (lean && fc && !fc.T) { const T = recount(sureT == null ? wristLog : wristLog.filter((p) => p[0] >= sureT), []); if (T.length) fc = { n: T.length, T }; } // 骨格だけで数えた回: 竹刀の数えは無いので、骨格が少なくても手首の本数を出す
@@ -1484,7 +1483,7 @@ if (EMBED) {
     },
     stop() { if (running) stopAll(); $('camResume').hidden = true; },
     unlock() { voiceUnlock(); if (live) live.unlock(); }, // 触った操作の中で呼ぶ(端末によっては、これがないと声が出ない)
-    get count() { const n = downs().length, f = n || !running ? 0 : countFrom(wristLog, [], sureT).n; return n || (f >= 5 ? f : 0); }, // 竹刀が見えない回も、手首で数えていれば結果を出す
+    get count() { const n = early ? 0 : downs().length, f = n || !running ? 0 : countFrom(wristLog, [], sureT).n; return n || (f >= 5 ? f : 0); }, // 竹刀が見えない回も、手首で数えていれば結果を出す
     get ar() { return v.videoWidth ? v.videoWidth / v.videoHeight : 0; }, // 映像の縦横比(撮影画面が、横向きの置き方に使う)
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },

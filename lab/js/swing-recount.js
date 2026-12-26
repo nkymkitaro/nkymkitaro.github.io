@@ -60,7 +60,8 @@ export function finalCount(P, seen) {
 const HEAD_GAP = 1.6, HEAD_TOP = 0.15; // 次の振りまでの間(ふつうの間の何倍まで) / 手首の頂点が、ふつうの振りよりどこまで低くてよいか
 export function countFrom(P, seen, sure) {
   if (sure == null) return finalCount(P, seen);
-  const base = finalCount(P.filter((p) => p[0] >= sure), seen), T = base.T; if (!T || T.length < 4) return base;
+  const base = finalCount(P.filter((p) => p[0] >= sure), seen), T = base.T;
+  if (!T || T.length < 4) { const all = finalCount(P, seen); return all.T && all.T.length >= 5 ? all : base; } // 短い回・重いスマホ: 境目のあとが少なすぎるときは、始めからの全部で数える(振ったのに結果が出ない、をなくす)
   const topAt = new Map(P), g = mid(T.slice(1).map((t, i) => t - T[i])), top = mid(T.slice(0, 7).map((t) => topAt.get(t))), head = [];
   let next = T[0];
   for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(0.25, g * NEAR)).reverse()) {
