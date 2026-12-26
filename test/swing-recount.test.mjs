@@ -1,7 +1,7 @@
 // swing-recount.test.mjs: 振り終わってから本数を数え直す計算(lab/js/swing-recount.js)のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wristHeight, recount, finalCount } from '../lab/js/swing-recount.js';
+import { countFrom, wristHeight, recount, finalCount } from '../lab/js/swing-recount.js';
 
 // 手首の高さの列を作る。at: 振りかぶりの頂点の時刻、h: 上がる大きさ
 function track(tops, { hz = 10, end = tops[tops.length - 1][0] + 1, wide = 0.35 } = {}) {
@@ -58,4 +58,16 @@ test('最後の1本: 間があいても、肩より上まで振りかぶって�
   assert.equal(recount(P, []).length, 10);
   t += 1; swing(-0.15, 0.6); // 止めに来る動き(肩より下)
   assert.equal(recount(P, []).length, 10);
+});
+
+test('早く始めた回: sure からあとは前と同じに数え、それより前は同じ拍子・高さの振りだけ足す', () => {
+  const S = every(12, 1), full = recount(track(S)), P = track(S), sure = full[2] - 0.5;
+  assert.deepEqual(countFrom(P, [], null), finalCount(P, []));
+  assert.equal(finalCount(P.filter((p) => p[0] >= sure), []).n, 10);
+  assert.equal(countFrom(P, [], sure).n, 12); // 早い始まりのあとの2本も数える
+  const K = []; for (let i = 0; i <= 8; i++) K.push([i / 10, -0.8 + i * 0.07]); for (let i = 1; i <= 5; i++) K.push([0.8 + i / 10, -0.24 - i * 0.1]); // 構えに入る動き(低い)
+  const Q = [...K, ...P.map(([t, y]) => [t + 2, y])];
+  assert.equal(countFrom(Q, [], 1.6).n, 12);
+  assert.equal(countFrom(P.slice(0, 25), [], Infinity).n, 0); // 始めてすぐとめた回
+  assert.equal(countFrom(track(every(6, 1)), [], 4.5).n, 6); // 境目のあとが少ない短い回
 });

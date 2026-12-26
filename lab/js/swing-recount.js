@@ -54,3 +54,19 @@ export function finalCount(P, seen) {
   if (mid(T.slice(1).map((t, i) => t - T[i])) < step * 4 && seen.length > T.length) return keep;
   return { n: T.length, T };
 }
+// 早く始めた回の数え方(2026-12-27)。sure: 前からの条件で「準備ができた」と確かめた時刻(秒)。
+// 待ちを短くすると、構えに入る動きまで1本と数えやすい。そこで sure からあとは前とまったく同じに数え、
+// それより前の動きは、あとの振りと同じ高さ・同じ拍子でつながっているときだけ足す。だから前の数え方より減ることはない
+const HEAD_GAP = 1.6, HEAD_TOP = 0.15; // 次の振りまでの間(ふつうの間の何倍まで) / 手首の頂点が、ふつうの振りよりどこまで低くてよいか
+export function countFrom(P, seen, sure) {
+  if (sure == null) return finalCount(P, seen);
+  const base = finalCount(P.filter((p) => p[0] >= sure), seen), T = base.T;
+  if (!T || T.length < 4) { const all = finalCount(P, seen); return all.T && all.T.length >= 5 ? all : base; } // 短い回・重いスマホ: 境目のあとが少なすぎるときは、始めからの全部で数える(振ったのに結果が出ない、をなくす)
+  const topAt = new Map(P), g = mid(T.slice(1).map((t, i) => t - T[i])), top = mid(T.slice(0, 7).map((t) => topAt.get(t))), head = [];
+  let next = T[0];
+  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(0.25, g * NEAR)).reverse()) {
+    if (next - t > g * HEAD_GAP || topAt.get(t) < top - HEAD_TOP) break;
+    head.unshift(next = t);
+  }
+  return { n: base.n + head.length, T: [...head, ...T] };
+}
