@@ -1443,7 +1443,7 @@ const todayStr = () => { const n0 = new Date(); return `${n0.getFullYear()}-${St
 function readJ(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
 function selfBoxHTML() {
   if (selfDone) return `<p>素振ログに <b>${fixN}本</b> で残しました${DEV && fixN !== logged.size ? `(竹刀の数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
-  return `<p>実際に振った本数は?(竹刀の数え ${logged.size}本)</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
+  return `<p>実際に振った本数は?${DEV ? `(竹刀の数え ${logged.size}本)` : ''}</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
 }
 function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
   if (!sessId || (!logged.size && !fixN)) return;
