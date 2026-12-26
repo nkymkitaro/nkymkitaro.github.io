@@ -354,6 +354,7 @@ addEventListener('resize', resize);
 
 // ---- 骨格(別の処理)。1秒10回まで。前の結果のまわりを切り出して読む ----
 const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let poseScale = 1;
+const POSE_PP = new URLSearchParams(location.search).get('pp') === '1', ppv = document.createElement('canvas'), ppx = ppv.getContext('2d', { willReadFrequently: true }); // 試し: 骨格の絵をこちらで AI の大きさにして画素で渡す(2026-12-26)
 let wErr = '', poseRestarts = 0, poseReady = false, poseGot = 0; // poseGot: 今の計算役が答えた回数 // 計算役の最後のエラーと、骨格の計算役を立て直した回数(診断用。2026-12-19)
 let prevBoxAt = 0;
 let poseSendMs = 0;
@@ -426,6 +427,16 @@ async function maybePose(t) {
   pcx.drawImage(v, 0, 0, pcv.width, pcv.height); poseScale = ps;
   let crop = null;
   if (prevBox) { const VW = pcv.width, VH = pcv.height, bw = prevBox[2] - prevBox[0], bh = prevBox[3] - prevBox[1], cx = (prevBox[0] + prevBox[2]) / 2, w2 = Math.max(bw * 2, bh * 1.2), y0 = Math.max(0, prevBox[1] - bh * 0.6), y1 = Math.min(VH, prevBox[3] + bh * 0.15), x0 = Math.max(0, cx - w2 / 2); crop = [x0, y0, Math.min(VW, cx + w2 / 2) - x0, y1 - y0]; }
+  if (POSE_PP && !(POSE_M === 'single' && crop && prevBox)) { // 試し(?pp=1): AI に入れる大きさの絵をこちらで作り、画素で渡す(計算役の中で絵を描き直さない)
+    try { const r = crop ? { x: crop[0], y: crop[1], w: crop[2], h: crop[3] } : { x: 0, y: 0, w: pcv.width, h: pcv.height }; let W = Math.max(96, Math.min(320, Math.round(POSE_W / 32) * 32)), sc = W / r.w, H = Math.ceil(Math.round(r.h * sc) / 32) * 32;
+      if (H > 512) { W = Math.floor(W * 512 / H / 32) * 32 || 128; sc = W / r.w; H = Math.ceil(Math.round(r.h * sc) / 32) * 32; }
+      if (ppv.width !== W || ppv.height !== H) { ppv.width = W; ppv.height = H; } ppx.fillStyle = '#000'; ppx.fillRect(0, 0, W, H);
+      const ax = Math.max(0, r.x), ay = Math.max(0, r.y), bx = Math.min(pcv.width, r.x + r.w), by = Math.min(pcv.height, r.y + r.h);
+      if (bx > ax && by > ay) ppx.drawImage(pcv, ax, ay, bx - ax, by - ay, (ax - r.x) * sc, (ay - r.y) * sc, (bx - ax) * sc, (by - ay) * sc);
+      const px = ppx.getImageData(0, 0, W, H).data; poseSentAt = performance.now(); poseSendMs = poseSentAt - ps0;
+      worker.postMessage({ px, W, H, sc, r, npx: pcv.width * pcv.height, t, prefer: prevBox }, [px.buffer]); } catch (e) { poseBusy = false; }
+    return;
+  }
   try { const bm = await createImageBitmap(pcv); poseSentAt = performance.now(); poseSendMs = poseSentAt - ps0; worker.postMessage({ bitmap: bm, t, crop, prefer: prevBox }, [bm]); } catch (e) { poseBusy = false; }
 }
 
@@ -1270,7 +1281,7 @@ function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。�
 }
 v.addEventListener('ended', () => { if (isFile) setTimeout(fileDone, 300); }); // 最後のコマのあと、計算役の答えを待ってから
 function fileDone() { // 「動画で試す」の終わり: 撮ったときと同じく、手首の上下で数え直した本数を出す(記録には残さない。2026-12-26)
-  if (!isFile || !wristLog.length) return; const D = downs(), fc = finalCount(wristLog, D.map((s) => s.hitT != null ? s.hitT : s.t)); wristLog = [];
+  if (!isFile || !wristLog.length) return; const D = downs(), fc = finalCount(wristLog, D.map((s) => s.hitT != null ? s.hitT : s.t)); if (DEV) window.__recount = { P: wristLog, seen: D.map((s) => s.hitT != null ? s.hitT : s.t), fc }; wristLog = [];
   if (!fc.T && !D.length) return;
   stopAll(); $('help').style.display = 'flex'; $('help').innerHTML = `<div class="sum"><div class="sumh">動画の結果</div><div class="sumg"><div><i>数えた本数</i><b>${fc.n}</b></div></div><p>${fc.T ? `手首の上下で数え直しました(竹刀の数え ${D.length}本)` : '竹刀の数えです'}</p></div>`;
 }
