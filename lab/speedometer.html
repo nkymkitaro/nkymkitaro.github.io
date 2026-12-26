@@ -287,7 +287,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261226c'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226k';
+const PAGE_VER = '20261226j';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -516,7 +516,7 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; startPrep(); keepAwake(true); afterCancel(); cropReset(); eng.reset(); needle = 0; display = 0; logged = new Set(); wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  $('help').style.display = 'none'; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
   if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
   applyBody();
 }
@@ -559,36 +559,18 @@ function swordUp(W) {
   };
   if (!ONE) w.onmessage = (ev) => W.onMsg(ev.data);
 }
-// 切り出しの大きさを、流しながら選ぶ(?crop=auto。2026-12-26)。胴×6 だけだと、録画によって竹刀を見つけられる数が大きく変わる(学習に使っていない録画4本の195コマで A 79・B 97)。
-// 1コマに計算するのは1回のまま、はじめに倍率を順に試し、答えの良さ(自信・竹刀の線の続き方・手首の近くか・短すぎないか)の移動平均が一番高い倍率を使う。
-// 途中でも8コマに1回だけ別の倍率を試し、立つ場所が変わっても選び直す。同じ195コマで A 117・B 134(試作 mb.py / on.py)
-const CROP_AUTO = QS.get('crop') === 'auto', CROP_K = [3.5, 4, 4.5, 5, 6]; let cropN = {}, cropS = {}, cropI = 0, aiWr = null;
-function cropReset() { cropN = {}; cropS = {}; cropI = 0; }
-function cropBest() { return CROP_K.reduce((a, k) => ((cropS[k] || 0) > (cropS[a] || 0) ? k : a), 6); }
-function cropPick() {
-  if (!CROP_AUTO) return 6;
-  cropI++; const cold = CROP_K.filter((k) => (cropN[k] || 0) < 6);
-  if (cold.length) return cold[cropI % cold.length];
-  return cropI % 8 ? cropBest() : CROP_K[(cropI >> 3) % CROP_K.length];
-}
-function cropLearn(P, d) {
-  if (!CROP_AUTO || !P.k || !P.T) return;
-  const near = (P.wr || []).some((w) => Math.hypot(d.grip[0] - w[0], d.grip[1] - w[1]) < 0.9 * P.T), len = Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 0.6 * P.T;
-  const x = near && len ? d.sc : 0, n = cropN[P.k] = (cropN[P.k] || 0) + 1; cropS[P.k] = (cropS[P.k] || 0) + (x - (cropS[P.k] || 0)) * Math.max(0.05, 1 / n);
-}
 function aiCropFromPose() { // 骨格から切り出し: 手首の中点を中心に、一辺 = 胴の長さ×6(学習と同じ決め方)
   if (!annoKp || performance.now() - annoKp.at > 1500) return null;
   const A = annoKp, sx = v.videoWidth / A.W, sy = v.videoHeight / A.H, k = (j) => A.kp[j], ok = (j) => k(j) && k(j)[2] > 0.2, P = (j) => [k(j)[0] * sx, k(j)[1] * sy];
   const sh = [5, 6].filter(ok).map(P), hp = [11, 12].filter(ok).map(P), wr = [9, 10].filter(ok).map(P); if (!sh.length) return null;
   const mean = (a) => [a.reduce((m, q) => m + q[0], 0) / a.length, a.reduce((m, q) => m + q[1], 0) / a.length], S = mean(sh);
   let T = hp.length ? Math.hypot(S[0] - mean(hp)[0], S[1] - mean(hp)[1]) : 0; if (sh.length === 2) T = Math.max(T, 2 * Math.hypot(sh[0][0] - sh[1][0], sh[0][1] - sh[1][1]));
-  if (T < 5) return null; aiWr = wr; const c = wr.length ? mean(wr) : S, side = 6 * T; return [c[0] - side / 2, c[1] - side / 2, side];
+  if (T < 5) return null; const c = wr.length ? mean(wr) : S, side = 6 * T; return [c[0] - side / 2, c[1] - side / 2, side];
 }
-function aiCrop(k = 6) { // k: 一辺 = 胴の長さ×k(aiSide は×6 のときの一辺)
+function aiCrop() {
   const fromPose = aiCropFromPose(); if (fromPose) aiSide = aiSide ? aiSide * 0.8 + fromPose[2] * 0.2 : fromPose[2];
-  if (lastAi && lastAi.ok && performance.now() - lastAi.at < 400 && aiSide) { const g = lastAi.grip, s = aiSide * k / 6; return [g[0] - s / 2, g[1] - s / 2, s]; }
-  if (!fromPose || k === 6) return fromPose;
-  const s = fromPose[2] * k / 6, m = (fromPose[2] - s) / 2; return [fromPose[0] + m, fromPose[1] + m, s];
+  if (lastAi && lastAi.ok && performance.now() - lastAi.at < 400 && aiSide) { const g = lastAi.grip; return [g[0] - aiSide / 2, g[1] - aiSide / 2, aiSide]; }
+  return fromPose;
 }
 // 竹刀の AI に渡す絵を、画面側で切り出す(手元のまわり。映像の外は灰色。sword-worker.js と同じ描き方)。
 // 2026-12-19: 前は映像のコマを丸ごと写して送っていた(iPhone の縦の映像 720×1280 で1コマ3.7MB、1秒20回)。Safari ははみ出した切り出しを描かないので、中の部分だけを描く
@@ -619,9 +601,9 @@ function aiFrame(t, t0, md) {
   if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.n = Math.max(0, (P.W.n || 0) - 1); aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
   if (SWK > 1 && running && prepPhase >= 2 && !isFile && (swSkip++ % SWK)) return; // 試し: 振っている間、竹刀の AI は swk コマに1コマ(骨格に計算の余裕を回す)
   const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
-  const k = cropPick(), crop = aiCrop(k);
+  const crop = aiCrop();
   if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(src, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
-  W.n = (W.n || 0) + 1; const P = { t, t0, md, g: null, d: null, W, at: now, k, T: aiSide / 6, wr: aiWr }; aiQ.push(P);
+  W.n = (W.n || 0) + 1; const P = { t, t0, md, g: null, d: null, W, at: now }; aiQ.push(P);
   // 2026-12-21: このコマのうちに、本数・速さの計算に使う絵(約3万画素)を読み取り、竹刀の AI に渡す192×192を映像から直接切り出す。
   // 前は映像のコマを丸ごと写して(iPhone の縦の映像で1コマ3.7MB)答えが返るまで持ち、そこから切り出していた
   try { P.g = eng.grab(src); } catch (e) { P.g = null; }
@@ -633,7 +615,6 @@ function aiDone(d) { const P = aiQ.find((q) => q.t === d.t && !q.d); if (!P) ret
 function aiFlush() { while (aiQ.length && aiQ[0].d) aiUse(aiQ.shift()); } // 渡した順に使う
 function aiUse(P) {
   const d = P.d; if (d.busy || !P.g) return;
-  cropLearn(P, d);
   const ok = d.conf[0] > AI_CONF && d.conf[1] > AI_CONF && Math.hypot(d.tip[0] - d.grip[0], d.tip[1] - d.grip[1]) > 8;
   lastAi = { grip: d.grip, tip: d.tip, conf: d.conf, ok, at: performance.now(), vw: v.videoWidth, vh: v.videoHeight, t: P.t };
   aiRec.push(lastAi); while (aiRec.length && aiRec[0].t < P.t - 2) aiRec.shift();
@@ -728,7 +709,7 @@ setInterval(() => {
 function fpsLine() {
   const tryM = QS.has('model'), a = sessFps.slice(1, -1); if (!(DEV || tryM) || a.length < 3) return ''; // 始めと終わりの1秒は半端なので除く。開発用の数字なので ?dev=1 のときだけ(2026-12-26)
   const avg = Math.round(a.reduce((x, y) => x + y, 0) / a.length), lo = Math.min(...a), n = eng.lowFpsN || 0;
-  const mdl = tryM ? `竹刀のモデル ${{ b8c: 'A', b9: 'B' }[AI_MODEL] || AI_MODEL}・竹刀が見えた ${sessAi ? Math.round(sessAiOk / sessAi * 100) : 0}%(${sessAi}コマ中)${CROP_AUTO ? `・切り出し×${cropBest()}` : ''}<br>` : ''; // ?model= で比べるとき用
+  const mdl = tryM ? `竹刀のモデル ${{ b8c: 'A', b9: 'B' }[AI_MODEL] || AI_MODEL}・竹刀が見えた ${sessAi ? Math.round(sessAiOk / sessAi * 100) : 0}%(${sessAi}コマ中)<br>` : ''; // ?model= で比べるとき用
   return `<p class="sumfps">${mdl}処理 平均${avg}コマ/秒・最低${lo}コマ/秒${n ? `・遅かった振り${n}本(速さは低めの目安)` : ''}</p>`;
 }
 // ---- とめたあとの「今回の結果」(本数・平均・最高。自己ベストなら赤い帯)。0本なら最初の絵に戻す ----

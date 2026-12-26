@@ -35,7 +35,7 @@ function tipPick(h, a) {
     const t = [sx / sw * 4, sy / sw * 4], cf = 1 / (1 + Math.exp(-v)), sc = cf * (0.2 + lineScore(h, a, t));
     if (!best || sc > best.sc) best = { sc, t, cf };
   }
-  return [best.t[0], best.t[1], best.cf, best.sc];
+  return [best.t[0], best.t[1], best.cf];
 }
 const onMsg = async (ev) => { // 2026-12-19: 中で失敗しても必ず返事をする(返事が無いとページが待ち続ける)
   try { await run(ev); } catch (e) { try { ev.data.bm.close(); } catch (e2) { /* 閉じ済み */ } postMessage({ t: ev.data.t, busy: true, err: String(e && e.message || e) }); }
@@ -57,7 +57,7 @@ async function run(ev) {
   for (let f = 0; f < N; f++) for (let i = f * S * S * 4, e = i + S * S * 4, o = f * 3; i < e; i += 4, o += 3 * N) { buf[o] = d[i]; buf[o + 1] = d[i + 1]; buf[o + 2] = d[i + 2]; }
   const q1 = performance.now(), r = await sess.run({ image: new ort.Tensor('float32', buf, [1, S, S, 3 * N]) }), q2 = performance.now(); const h = r.heat.data;
   const a = peak(h, 0), b = h.length >= 3 * G * G ? tipPick(h, a) : peak(h, 1), k = side / S;
-  postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]], sc: b.length > 3 ? b[3] * a[2] : a[2] * b[2], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数)
+  postMessage({ t, grip: [x0 + a[0] * k, y0 + a[1] * k], tip: [x0 + b[0] * k, y0 + b[1] * k], conf: [a[2], b[2]], pm: [q1 - q0, q2 - q1, performance.now() - q2, npx] }); // pm: 1回の内訳(下ごしらえ・計算・後始末 ms、受け取った絵の画素数)
 }
 let chain = Promise.resolve(); const onMsgQ = (ev) => { chain = chain.then(() => onMsg(ev)); }; // 預けられたコマは届いた順に1つずつ計算する(同時に2つ預けるため。2026-12-19)
 (self.__ai || (self.__ai = {})).sword = onMsgQ; if (!self.__COMBINED) self.onmessage = onMsgQ;
