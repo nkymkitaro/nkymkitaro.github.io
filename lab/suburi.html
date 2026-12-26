@@ -83,7 +83,7 @@
     <span class="wip">ただいま開発中！ときどきズレます</span>
     <section class="sec" id="recent"></section>
     <a class="go" id="btnGo" href="speedometer.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5"/><circle cx="12" cy="17" r="1.4" fill="currentColor"/></svg>測る</a>
-    <a class="hand" id="btnHand" href="kensoku-record.html#hand">撮らずに振った日も、記録する</a>
+    <a class="hand" id="btnHand" href="keiko.html#su">撮らずに振った日も、記録する</a>
   </div>
   <div class="colB">
     <section class="sec" id="list" hidden></section>
@@ -169,7 +169,7 @@ function drawSpark(pts) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
 }
 
-if (DEMO) { $('btnGo').href = `speedometer.html?demo=12.3`; $('btnHand').href = `kensoku-record.html${location.search}#hand`; }
+if (DEMO) { $('btnGo').href = `speedometer.html?demo=12.3`; }
 render();
 // 「←」とブラウザの戻るは、撮影画面へ(2026-12-10)
 // 試作の MITORI(lab/mitori-suburog.html)から来たときは、← もそこへ戻す(このタブの間だけ覚える)
