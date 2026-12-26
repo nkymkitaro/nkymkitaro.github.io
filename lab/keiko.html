@@ -71,6 +71,7 @@ footer p{margin:0}
 .tile:only-child{grid-column:1/-1}.sm{font-size:.85rem}
 .st .nm{background:none;text-align:left;padding:4px 8px;line-height:1.25;font-weight:800;overflow-wrap:anywhere;word-break:keep-all}.st .nm.lg{font-size:.82rem}.st .nm.on{background:var(--ink);color:#fff}
 .st .del{grid-column:1/-1;background:none;min-height:44px;font-weight:500;font-size:.85rem;text-align:left;text-decoration:underline;color:var(--soft)}
+#st:focus{outline:none}
 .hd{margin:16px 0 2px;font-size:.9rem;font-weight:900;color:var(--soft)}
 .no2{display:block;width:100%;min-height:52px;margin-top:10px;background:var(--tint);border-radius:12px;font-weight:900}
 .nw{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:8px;margin-top:14px}.nw button{background:var(--tint);border-radius:8px;font-weight:900}
@@ -119,7 +120,7 @@ footer p{margin:0}
 <header><div class="w"><h1>稽古の記録</h1><div class="last" id="last"></div><button class="go" id="go">今日の稽古を記録する</button></div></header>
 <main class="w">
   <div class="sum" id="sum"></div>
-  <button class="tx" id="kb" style="font-size:.88rem"></button>
+  <button class="tx" id="kb" style="font-size:.88rem"></button><a class="tx" id="gr" href="kensoku-record.html" style="font-size:.88rem;display:inline-flex;align-items:center;color:inherit">素振りのグラフを見る</a>
   <div class="mon"><button id="prev" aria-label="前の月">‹</button><h2 id="mt"></h2><button id="next" aria-label="次の月">›</button></div>
   <div class="cal" id="cal"></div>
   <section class="day" id="day" aria-live="polite"></section>
@@ -434,6 +435,7 @@ if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)$('hom
 const fresh=()=>{if(!D&&!P&&!document.hidden&&$('fx')?.hidden!==false){pull();draw()}};
 addEventListener('pageshow',fresh);addEventListener('storage',fresh);document.addEventListener('visibilitychange',fresh);
 pull();draw();
+if(location.hash==='#su'){history.replaceState(null,'',location.pathname+location.search);open(back(0));go('su')} // 素振ログの「記録する」から
 </script>
 </body>
 </html>
