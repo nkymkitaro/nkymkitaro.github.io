@@ -50,9 +50,9 @@
   .toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 50; background: rgba(7,13,34,.9); color: #fff; font-weight: 900; font-size: 1.05rem; padding: 12px 22px; border-radius: 999px; pointer-events: none; opacity: 0; transition: opacity .2s; white-space: nowrap; }
   .toast.on { opacity: 1; }
   details.set summary::-webkit-details-marker { display: none; }
-  details.set .setp { position: absolute; z-index: 20; top: 56px; right: 0; width: min(86vw, 340px); max-height: 70vh; overflow: auto; background: var(--n900); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  details.set .setp { position: absolute; z-index: 20; top: 56px; right: 0; width: min(86vw, 340px); max-height: 70vh; overflow: auto; background: var(--n900); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
   .setp h4 { margin: 4px 0 0; font-size: .8rem; color: var(--soft); font-weight: 800; }
-  .setp label { display: grid; grid-template-columns: 6.5em 1fr; align-items: center; gap: 8px; font-size: .9rem; font-weight: 800; }
+  .setp label { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: center; gap: 8px; font-size: .9rem; font-weight: 800; }
   .setp select, .setp .btn, .file { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--n800); color: #fff; font-size: .95rem; font-weight: 800; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .setp .row { display: flex; flex-wrap: wrap; gap: 8px; }
   input[type=file] { display: none; }
@@ -185,6 +185,7 @@
   .sumg .r b { color: #ff5a52; }
   .sumpb { display: inline-block; margin-top: 10px; background: var(--red); font-weight: 900; padding: 4px 18px 4px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
   .sum p { margin: 10px 0 0; font-size: .9rem; color: var(--soft); }
+  .sumlog { display: contents; } /* 「本数を変える」と「素振ログを見る」を同じ行に並べる(保存ボタンの下にかくれないように) */
   .sumlog p { margin: 12px 0 0; color: #fff; } .sumlog b { font-size: 1.1rem; }
   .sumfix { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .sumfix .v { min-width: 4.2em; text-align: center; font-weight: 900; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
   .sumfix button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1.5px solid #c9d0e6; background: transparent; color: #fff; font: inherit; font-weight: 900; font-size: 1.2rem; } .sumfix .ok { background: #fff; color: #0c1636; font-size: .95rem; padding: 0 16px; }
@@ -882,7 +883,7 @@ function summaryHTML() {
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => x.toFixed(1)) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
   const speedNote = afterView() + (afterPct >= 0 ? '<p>計算が終わると、録画をゆっくり流します</p>' : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高(最大)</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}${sessRows.length ? '<button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高(最大)</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1456,7 +1457,7 @@ const todayStr = () => { const n0 = new Date(); return `${n0.getFullYear()}-${St
 function readJ(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
 function selfBoxHTML() {
   if (selfDone) return `<p>素振ログに <b>${fixN}本</b> で残しました${DEV && fixN !== logged.size ? `(竹刀の数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
-  return `<p>実際に振った本数は?(竹刀の数え ${logged.size}本)</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
+  return `<p>実際に振った本数は?${DEV ? `(竹刀の数え ${logged.size}本)` : ''}</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
 }
 function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
   if (!sessId || (!logged.size && !fixN)) return;
