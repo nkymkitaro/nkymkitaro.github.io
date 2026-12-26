@@ -1,6 +1,7 @@
 // run.mjs: ケンソク！を実際のブラウザ(Chromium)で通す点検。使い方は test/README.md
 //   node test/page/run.mjs          軽い点検(直すたびに)
 //   node test/page/run.mjs --full   公開前の点検(遅い・届かない回線、遅い端末、正解つきの動画)。動画は --videos フォルダ
+//   でたらめな操作の点検は rough.mjs
 //   ほかに: --only 名前  --shots フォルダ(終わりの画面を残す)  --root 別の場所の中身を点検する  --base /try(その下に置いた形で点検する)
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -74,6 +75,18 @@ async function says(o, want, ms) {
   while (Date.now() - t0 < ms) { last = await words(o.page); if (want.test(last)) return `${((Date.now() - t0) / 1000).toFixed(0)}秒で「${last}」`; await sleep(300); }
   throw new Error(`${ms / 1000}秒待っても知らせが出ない。画面の言葉「${last}」`);
 }
+// カメラを許可しなかった: 何をすればよいかが出て、許可して押し直せば測れること
+async function denied(o) {
+  const p = o.page; await p.evaluate(() => { __cam.deny = true; }); await p.click('#btnCam');
+  await p.getByText('カメラを開けませんでした').waitFor({ timeout: 4000 }).catch(() => { throw new Error('カメラを開けないときの案内が出ない'); });
+  await p.evaluate(() => { __cam.deny = false; }); return direct(o);
+}
+// 始まらないとき: 「状況を送る」が出て、版と画面の言葉が文字で送れること
+async function report(o) {
+  const p = o.page; await p.evaluate(() => { navigator.share = async (d) => { window.__sent = d.text; }; }); await p.click('#btnCam');
+  await p.click('#prepRep', { timeout: 35000 }).catch(() => { throw new Error('「状況を送る」が出ない'); }); const t = await p.evaluate(() => window.__sent || '');
+  must(/版 \d{8}/.test(t) && /読み込んでいます/.test(t), `送る文が足りない: ${t.slice(0, 80)}`); if (SHOTS) await p.waitForTimeout(100); return `${t.length}文字`;
+}
 // 正解つきの動画: 始まるまで最初のコマで待ち、数え始めたら流す
 async function video(o, want) {
   const p = o.page; await p.click('#btnCam'); await started(p, 40000).catch(async () => { throw new Error(`始まらない。画面の言葉「${await words(p)}」`); });
@@ -100,6 +113,8 @@ const HEAVY = [
   ['AIのファイルが途中で止まり、つなぎ直すと届く', async () => { const o = await open(KENSOKU, { net: { stall: 1 } }); return [o, () => direct(o)]; }],
   ['AIのファイルがずっと届かない', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => says(o, /通信|読み込めません/, 40000)]; }],
   ['AIのファイルがない', async () => { const o = await open(KENSOKU, { net: { missing: true } }); return [o, () => says(o, /通信|読み込めません/, 60000)]; }],
+  ['カメラを許可しなかった', async () => { const o = await open(KENSOKU); return [o, () => denied(o)]; }],
+  ['始まらないときに、状況を送る', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => report(o)]; }],
   ['遅い端末(3倍遅い)', async () => { const o = await open(KENSOKU, { slow: 3 }); return [o, () => direct(o)]; }],
   ...videos(),
 ];
