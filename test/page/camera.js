@@ -4,7 +4,7 @@
 (() => {
   if (window.__cam) return;
   const W = 1280, H = 720, SEC = 1.0; // 1本の長さ(秒)
-  let from = 0, total = 0, video = null, cv = null;
+  let from = 0, total = 0, video = null, cv = null; const given = []; // given: 渡したカメラの流れ
   const smooth = (u) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
   // 手の高さ 0(構え) → 1(頭の上) → 0
   function lift(now) {
@@ -14,6 +14,8 @@
   function limb(c, pts, w, color) { c.strokeStyle = color; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
   function draw(c, up) {
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#d9d4c8'); g.addColorStop(0.72, '#c9c2b2'); g.addColorStop(0.73, '#a5805a'); g.addColorStop(1, '#8d6a48'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    if (window.__cam.dark) { c.fillStyle = 'rgba(0,0,0,.93)'; c.fillRect(0, 0, W, H); }
+    if (window.__cam.away) return; // 画面の外へ出た
     const X = 640, skin = '#d9a27c', gi = '#2b3a63', hk = '#1c2542';
     // 足と袴
     limb(c, [[X - 28, 640], [X - 44, 648]], 20, skin); limb(c, [[X + 30, 640], [X + 50, 648]], 20, skin);
@@ -43,10 +45,14 @@
       return cv.captureStream(30);
     }
     cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
-    draw(c, 0); setInterval(() => draw(c, lift(performance.now())), 33);
+    draw(c, 0); setInterval(() => { if (!window.__cam.frozen) draw(c, lift(performance.now())); }, 33);
     return cv.captureStream(30);
   }
-  window.__cam = { ended: false, draw, swing(n) { total = n; from = performance.now() + 700; return n * SEC + 1.2; }, play() { video.play(); } };
+  window.__cam = { ended: false, away: false, dark: false, frozen: false, deny: false,
+    get live() { return given.filter((x) => x.getTracks().some((t) => t.readyState === 'live')).length; }, // 開いたままのカメラの数
+    kill() { for (const x of given) for (const t of x.getTracks()) if (t.readyState === 'live') { t.stop(); t.dispatchEvent(new Event('ended')); } }, // 電話などでカメラを取られた
+    calm() { this.away = this.dark = this.frozen = this.deny = false; },
+    draw, swing(n) { total = n; from = performance.now() + 700; return n * SEC + 1.2; }, play() { video.play(); } };
   const md = navigator.mediaDevices; if (!md) return;
-  md.getUserMedia = async (ask) => { if (!ask.video) throw new DOMException('マイクなし', 'NotFoundError'); return stream(); };
+  md.getUserMedia = async (ask) => { if (!ask.video) throw new DOMException('マイクなし', 'NotFoundError'); if (window.__cam.deny) throw new DOMException('許可されていません', 'NotAllowedError'); await new Promise((z) => setTimeout(z, 80 + Math.random() * 250)); const x = stream(); given.push(x); return x; };
 })();
