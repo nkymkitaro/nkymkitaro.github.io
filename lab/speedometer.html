@@ -285,9 +285,9 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter } from './js/swing-after.js?v=20261226n'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, finalCount, recount } from './js/swing-recount.js?v=20261226k'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, finalCount, recount } from './js/swing-recount.js?v=20261226n'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
-import { SwingLive } from './js/swing-live.js?v=20261226m'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
+import { SwingLive } from './js/swing-live.js?v=20261226n'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)

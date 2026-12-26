@@ -3,6 +3,7 @@
 // 終わってから数えるので「その回のふつうの振り」が分かり、それに比べて小さすぎる動き・間が近すぎる動きを外せる。
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
+const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // 骨格の17点 [x, y, 自信] → 手首の高さ(0 = 肩、+ が上、胴の長さが1)。見えないときは null
 export function wristHeight(kp) {
@@ -24,7 +25,8 @@ export function recount(P, seen) {
   if (E.length >= 4) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
     const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, near = Math.max(0.25, g * NEAR), out = [];
-    for (const e of E) if (!out.length || e.t - out[out.length - 1].t >= near) out.push(e);
+    // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
+    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
     E = out;
   }
   // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す

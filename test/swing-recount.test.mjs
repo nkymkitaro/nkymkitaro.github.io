@@ -21,6 +21,12 @@ test('最後に竹刀を下ろして止めに来る動きは外す。竹刀で�
   assert.equal(recount(P, seen).length, 12);
   assert.equal(recount(P, [...seen, 14.3]).length, 13);
 });
+test('2本続けて打って間をおく技(連続左右面): 2本とも数える。頂点が割れただけの1本は1本のまま', () => {
+  const pairs = every(10, 1.8).flatMap(([t, h]) => [[t, h], [t + 0.5, h]]);
+  assert.equal(recount(track(pairs, { hz: 14, wide: 0.24 })).length, 20);
+  const split = every(10, 1.8).flatMap(([t, h], i) => (i % 3 ? [[t, h]] : [[t, h], [t + 0.3, h]])); // ときどき頂点が2つに割れる(間で手首が半分も戻らない)
+  assert.equal(recount(track(split, { hz: 14, wide: 0.35 })).length, 10);
+});
 test('見えないコマ(null)があっても数える', () => assert.equal(recount(track(every(20, 1)).map((p, i) => (i % 7 ? p : [p[0], null]))).length, 20));
 test('骨格が少ない・人が写らないときは、竹刀の数えのまま', () => {
   const S = every(20, 1), seen = S.slice(0, 15).map((s) => s[0] + 0.3);
