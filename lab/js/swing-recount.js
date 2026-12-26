@@ -30,8 +30,9 @@ export function recount(P, seen) {
   // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
   // (2026-12-26 夜の5本: 最後の1本は大きく間もあくので、「間があいた」では外さない。止めに来る動きは手首が肩より下のまま)
   if (E.length >= 8 && seen) {
-    const z = E[E.length - 1], b = E.slice(-7, -1), h = mid(b.map((e) => e.h)), tp = mid(b.map((e) => e.top));
-    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.h < h * 0.65 || z.top < tp - 0.3)) E.pop();
+    const z = E[E.length - 1], b = E.slice(-7, -1), h = mid(b.map((e) => e.h)), tp = mid(b.map((e) => e.top)), g = mid(b.slice(1).map((e, i) => e.t - b[i].t));
+    const late = z.t - b[b.length - 1].t > g * 3 && z.top < tp; // 大きく間があいて、ふだんより低い: 撮っている端末へ歩いて止めに来る動き(2216: 1.9秒あと、肩より下)
+    if (!seen.some((t) => t > z.t - 0.2 && t < z.t + 0.9) && (z.h < h * 0.65 || z.top < tp - 0.3 || late)) E.pop();
   }
   return E.map((e) => e.t);
 }
