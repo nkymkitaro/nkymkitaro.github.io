@@ -29,9 +29,14 @@ test('最初に位置について構える動きは外す。竹刀で数えて�
 test('見えないコマ(null)があっても数える', () => assert.equal(recount(track(every(20, 1)).map((p, i) => (i % 7 ? p : [p[0], null]))).length, 20));
 test('骨格が少ない・人が写らないときは、竹刀の数えのまま', () => {
   const S = every(20, 1), seen = S.slice(0, 15).map((s) => s[0] + 0.3);
-  assert.deepEqual(finalCount(track(S, { hz: 3 }), seen), { n: 15, T: null });
+  assert.deepEqual(finalCount(track(S, { hz: 2 }), seen), { n: 15, T: null });
   assert.deepEqual(finalCount(track(S).map((p) => [p[0], null]), seen), { n: 15, T: null });
   assert.equal(finalCount(track(S), seen).n, 20);
+});
+test('骨格が1秒2.5〜5回: 竹刀の数えより多いときだけ、手首の数えを使う', () => {
+  const S = every(20, 1);
+  assert.equal(finalCount(track(S, { hz: 4 }), S.slice(0, 10).map((s) => s[0] + 0.3)).n, 20); // 竹刀が速い振りを落とした(2026-12-26 道場: 竹刀10本・手首32本)
+  assert.deepEqual(finalCount(track(S, { hz: 4 }), [...S, ...S].map((s, i) => s[0] + (i < 20 ? 0.3 : 0.5))), { n: 40, T: null }); // 竹刀のほうが多ければ、竹刀のまま
 });
 test('手首の高さ: 肩が0、胴の長さが1、上が+', () => {
   const kp = Array.from({ length: 17 }, () => [0, 0, 0]); for (const i of [5, 6]) kp[i] = [0, 100, 0.9]; for (const i of [11, 12]) kp[i] = [0, 200, 0.9]; for (const i of [9, 10]) kp[i] = [0, 50, 0.9];
