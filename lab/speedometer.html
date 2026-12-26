@@ -354,10 +354,12 @@ addEventListener('resize', resize);
 
 // ---- 骨格(別の処理)。1秒10回まで。前の結果のまわりを切り出して読む ----
 const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let poseScale = 1;
-const POSE_PP = new URLSearchParams(location.search).get('pp') === '1', ppv = document.createElement('canvas'), ppx = ppv.getContext('2d', { willReadFrequently: true }); // 試し: 骨格の絵をこちらで AI の大きさにして画素で渡す(2026-12-26)
+// 試し ?robust=1(2026-12-26 yuta「ロバストにちゃんと測れるシステムをつくろう」): 本数(骨格)を最優先にする。録画はカメラの映像そのまま(線を描かない)、骨格は画面の処理を待たずに一定の間隔で送る、竹刀の AI は swk コマに1コマ
+const QS = new URLSearchParams(location.search), ROBUST = QS.get('robust') === '1', SWK = Math.max(1, +(QS.get('swk') || (ROBUST ? 2 : 1)) || 1); let swSkip = 0;
+const POSE_PP = QS.get('pp') === '1' || ROBUST, ppv = document.createElement('canvas'), ppx = ppv.getContext('2d', { willReadFrequently: true }); // 試し: 骨格の絵をこちらで AI の大きさにして画素で渡す(2026-12-26)
 let wErr = '', poseRestarts = 0, poseReady = false, poseGot = 0; // poseGot: 今の計算役が答えた回数 // 計算役の最後のエラーと、骨格の計算役を立て直した回数(診断用。2026-12-19)
 let prevBoxAt = 0;
-let poseSendMs = 0;
+let poseSendMs = 0, lastFrameAt = 0;
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
 // 2026-12-19: 骨格の読み込みに失敗したら(iPhone SE2 でメモリ不足になった)、少し待ってから2回まで読み直す。だめなら画面に出す
 let poseTries = 0;
@@ -414,6 +416,7 @@ function poseMsg(d) {
     if (d.kp) { eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; prevBoxAt = performance.now(); } else if (performance.now() - prevBoxAt > 1500) prevBox = null; // 座標は縮めた画像のもの
     // 2026-12-19: 測っていた人を見失っても1.5秒は前の箱を覚えておく(すぐ忘れると、次のコマで一番大きく写った別の人・カメラの前の顔に移っていた)
 }
+if (ROBUST) setInterval(() => { if (running && !isFile && lastT != null) maybePose(lastT + (performance.now() - lastFrameAt) / 1000); }, 40); // 試し: 画面の処理が遅れても、骨格は間隔どおり送る
 async function maybePose(t) {
   const now = performance.now();
   // 2026-12-19: 骨格の計算役が、一度答えたあと10秒答えないときだけ作り直す。
@@ -577,6 +580,7 @@ function swCut(src, crop) {
 function aiFrame(t, t0, md) {
   const now = performance.now();
   if (aiQ.length && now - aiQ[0].at > 1000) { const P = aiQ[0]; P.d = { busy: true }; P.W.n = Math.max(0, (P.W.n || 0) - 1); aiFlush(); } // 1秒返ってこない答えは待たない(先のコマが止まらないように)
+  if (SWK > 1 && running && prepPhase >= 2 && !isFile && (swSkip++ % SWK)) return; // 試し: 振っている間、竹刀の AI は swk コマに1コマ(骨格に計算の余裕を回す)
   const W = swWs.find((x) => x.ready && (x.n || 0) < AI_DEPTH); if (!W) return; // 全部ふさがっている: このコマは飛ばす
   const crop = aiCrop();
   if (!crop) { if (aiQ.length) return; eng.aiAng = null; eng.aiTip = null; eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; afterProcess(t, t0, md); return; } // 人が見えない: 今までどおり(AI の答え待ちがあるときは、順番を守るため飛ばす)
@@ -601,7 +605,7 @@ function aiUse(P) {
   P.g = null; afterProcess(P.t, P.t0, P.md);
 }
 function afterProcess(t, t0, md) { // 1コマの処理のあと(いつもの経路と同じ)
-  diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick();
+  lastFrameAt = performance.now(); diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick();
   procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
   if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
   draw();
@@ -744,7 +748,7 @@ function startRec() {
   discardRec();
   // 2026-12-19: iPhone の Safari は、キャンバスを置いても requestFrame で渡しても、キャンバスの録画が最初の1コマだけだった(実機 2秒で1コマ)。
   // iPhone ではひとまずカメラの映像をそのまま録る(本数・速さ・線は入らない)。?recov=1 でキャンバスの録画を試せる
-  const ov = !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || new URLSearchParams(location.search).get('recov') === '1';
+  const ov = !ROBUST && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || new URLSearchParams(location.search).get('recov') === '1';
   const st = (ov && recStream()) || v.srcObject; // 本数と速さを焼き込んだ映像。作れない端末は、カメラの映像そのまま
   try { recMime = m; rec = new MediaRecorder(st, m ? { mimeType: m, videoBitsPerSecond: 4e6 } : { videoBitsPerSecond: 4e6 }); } catch (e) { rec = null; recDrop(); return; }
   const r = rec;
