@@ -1066,6 +1066,7 @@ function startPrep() {
 // 画面と録画は先に始め、本数は、前からの条件(顔と腕が見えている秒が2回続く)がそろった時刻 sureT を境に数える(swing-recount.js の countFrom)。本数の正しさが最優先
 let early = false, earlyAt = 0, sureT = null, quickAt = 0, quickN = 0, quickKp = 0, earlyN = 0, earlySeen = 0;
 function quickReady() {
+  if (prepLoading && poseGot) prepLoad(); // 読み込みが終わったら、1秒ごとの見回りを待たずに準備へ進む
   const now = performance.now(), b = eng.bodyInfo, kp = annoKp && annoKp.at > prepPhaseAt && now - annoKp.at < 700 ? annoKp.kp : null, st = eng.st;
   if (!ROBUST || !running || isFile || prepPhase !== 0 || prepLoading || !leanAble() || !kp || !b || !b.face || !(kp[9][2] > 0.2 || kp[10][2] > 0.2)) { quickAt = 0; return; }
   if (st && st.n >= 4 && (st.shaky / st.n >= 0.3 || (st.lumaN && st.luma / st.lumaN < PREP_LUMA))) { quickAt = 0; return; } // ぶれ・暗さは、今までどおり先に案内する
