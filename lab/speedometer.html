@@ -143,6 +143,9 @@
   .ghost g { transform-origin: 60px 100px; }
   .pskip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); pointer-events: auto; min-height: 48px; padding: 0 26px; background: rgba(7,13,34,.72); border: 2px solid rgba(255,255,255,.85); border-radius: 999px; color: #fff; font-weight: 900; font-size: 1rem; cursor: pointer; white-space: nowrap; } /* 押せるものはボタンの形に(2026-12-10 レビュー: 下線の文字は押しにくい) */
   .prepov.ok .pskip { display: none; }
+  .pload { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(62%, 280px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.35); overflow: hidden; } /* 読み込みの棒 */
+  .pload i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
+  .prepov.load { right: 0 !important; background: rgba(7,13,34,.82); } .prepov.load .pload { display: block; } .prepov.load .ghost, .prepov.load .pskip { display: none !important; }
   .pmsg { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* 区切り(、。)で折り返す */
   body.popping .view, body.ready .view { opacity: .12; transition: opacity .2s; } /* 数字が弾ける間・合図の間は、メーターを引っ込めて主役を一つに */
   .view { transition: opacity .4s; }
@@ -268,7 +271,7 @@
     <canvas id="ov"></canvas>
     <div id="fx" aria-hidden="true"></div>
     <div class="big" id="big"><span class="tag" id="bigTag">剣先</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
-    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
+    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
     <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button">シェア</button></div>
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
   </div>
@@ -292,7 +295,7 @@ import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている�
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261227b';
+const PAGE_VER = '20261227e';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -375,11 +378,16 @@ let poseSendMs = 0, lastFrameAt = 0;
 let w2 = null; // 2つ目の骨格の計算役 { w, ready, busy, at, send }
 let worker = null, poseBusy = false, poseLast = 0, prevBox = null, poseN = 0, poseT0 = performance.now(), poseSentAt = 0, poseLat = []; // poseLat: 送ってから結果が届くまで(ms)。手元の遅れの目安
 // 2026-12-19: 骨格の読み込みに失敗したら(iPhone SE2 でメモリ不足になった)、少し待ってから2回まで読み直す。だめなら画面に出す
-let poseTries = 0;
+let poseTries = 0, poseNote = 0, poseProg = 0, poseProgAt = 0, prepLoading = false; // prepLoading: 準備の画面で読み込みを待っている / poseProgAt: 読み込みが最後に進んだ時刻 / poseNote: 計算役から最後に知らせがあった時刻 / poseProg: 読み込みが届いた割合(0〜1)
+function poseStuck() { // 準備中に、骨格の計算役が動き出さない: 25秒知らせがなければ作り直す(2026-12-27)
+  const now = performance.now(); if (!worker || poseGot || (poseReady ? !(poseBusy && poseSentAt > 0) : false) || now - Math.max(poseNote, poseReady ? poseSentAt : 0) < 25000) return;
+  try { (ONE ? aiW : worker).terminate(); } catch (e) { /* そのまま */ } if (ONE) { aiW = null; aiPoseReady = false; } worker = null; poseBusy = false; poseRestarts++; startWorker();
+}
+
 function poseRetry() {
   poseBusy = false; if (!ONE && IOS_DEV) { try { worker && worker.terminate(); } catch (e) { /* そのまま */ } worker = null; aiFallback('骨格'); return; } if (ONE) { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません)'; toast('骨格の読み込みに失敗しました'); return; }
   try { worker && worker.terminate(); } catch (e) { /* そのまま */ } worker = null;
-  if (poseTries < 2) { poseTries++; setTimeout(() => { if (!worker && running) startWorker(); }, 4000); }
+  if (poseTries < 2) { poseTries++; setTimeout(() => { if (!worker) startWorker(); }, 4000); }
   else { stat.textContent = '骨格の読み込みに失敗しました(メモリ不足かもしれません。ほかのタブやアプリを閉じて、開き直してください)'; toast('骨格の読み込みに失敗しました'); }
 }
 // 2026-12-19: iPhone・iPad では、骨格と竹刀を1つの計算役(ai-worker.js)で動かす。計算役ごとに AI の実行部品を丸ごと読み込み、1つ約95MB かかるため
@@ -407,25 +415,25 @@ const POSE_N = (() => { const q = parseInt(QS.get('pn'), 10); return ONE || !LEA
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
-  aiW = new Worker(`./js/ai-worker.js?v=${PAGE_VER}&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
+  aiW = new Worker(`./js/ai-worker.js?v=${PAGE_VER}&pg=1&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
   aiW.onmessage = (ev) => { const d = ev.data; if (!d) return; if (d.kind === 'pose' || 'kp' in d) poseMsg(d); else if (swWs[0] && swWs[0].onMsg) swWs[0].onMsg(d); };
   aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.n = 0; } };
   return aiW;
 }
 function startWorker() {
   if (worker) return;
-  poseReady = false; poseGot = 0;
+  poseReady = false; poseGot = 0; poseNote = poseProgAt = performance.now(); poseProg = 0; poseBusy = false;
   if (ONE) { try { worker = aiShared(); } catch (e) { worker = null; return; } poseReady = aiPoseReady; return; }
-  try { worker = new Worker(`./js/pose-worker.js?v=${PAGE_VER}&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
-  worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
-  worker.onmessage = (ev) => poseMsg(ev.data);
+  try { worker = new Worker(`./js/pose-worker.js?v=${PAGE_VER}&pg=1&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
+  const w = worker; worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; if (worker === w && !poseReady) poseRetry(); }; // 立ち上がる前の失敗は、作り直す(前は壊れたまま残り、始め直しても動かなかった)
+  worker.onmessage = (ev) => { if (worker === w) poseMsg(ev.data); };
 }
 const live = ROBUST && QS.get('fx') !== '0' ? new SwingLive($('fx'), v) : null; // 振っている間の演出。手首の動きだけを合図にし、映像の上に重ねる(録画には入らない)。?fx=0: 重さをくらべる用に、演出なしで動かす
 function startW2() { // 1つ目が動いてから立ち上げる(読み込みが重ならないように)。だめなら1つのまま続ける
   if (w2 || POSE_N < 2 || !running || isFile) return;
-  const W = { w: null, ready: false, busy: false, at: 0, send: 0 }; try { W.w = new Worker(`./js/pose-worker.js?v=${PAGE_VER}&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { return; }
+  const W = { w: null, ready: false, busy: false, at: 0, send: 0 }; try { W.w = new Worker(`./js/pose-worker.js?v=${PAGE_VER}&pg=1&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { return; }
   w2 = W; W.w.onerror = () => stopW2();
-  W.w.onmessage = (ev) => { const d = ev.data; if (w2 !== W) return; if (d.error) { stopW2(); return; } if (d.ready) { W.ready = true; return; } W.busy = false; poseMsg(d, W); };
+  W.w.onmessage = (ev) => { const d = ev.data; if (w2 !== W || d.prog != null) return; if (d.error) { stopW2(); return; } if (d.ready) { W.ready = true; return; } W.busy = false; poseMsg(d, W); };
 }
 function stopW2() { if (w2) { try { w2.w.terminate(); } catch (e) { /* そのまま */ } } w2 = null; }
 const beat = new SwingBeat(); let lean = false; // lean: いま、骨格だけで数えている
@@ -433,6 +441,7 @@ const leanAble = () => LEAN && !isFile && AFTER && $('pose').value === 'on' && $
 const leanNow = () => prepPhase >= 2 && (lean || (!!rec && rec.state === 'recording' && leanAble())); // 一度始めたら、録画が上限で止まっても続ける(途中で重い形に戻さない)
 let wristLog = [], recT = null; // 振っている間の手首の高さ [[秒, 高さ], …] / 数え直した振りの時刻(ミリ秒)。2026-12-26 から直接開いたときも使う(道場の録画: 処理が1秒10コマで竹刀の数え10本、実際32本、手首で32本)
 function poseMsg(d, W = null) { // W: 2つ目の計算役からの答え
+    if (!W) poseNote = performance.now(); if (d.prog != null) { if (d.prog > poseProg) { poseProg = d.prog; poseProgAt = performance.now(); } prepLoad(); return; }
     if (d && typeof d.t === 'string') { const f = afterAsk; afterAsk = null; if (f) f(d); return; } // とめたあとの測り直しで頼んだ答え
     if (d.ready) { poseReady = true; aiPoseReady = true; startW2(); } if (d.ready || d.error) { if (d.error) { wErr = '骨格: ' + d.error; poseRetry(); } return; }
     if (d.err && POSE_PP && /bitmap|width/.test(d.err)) POSE_PP = false; // 古い計算役(画素の渡し方を知らない)が残っているとき: 前の渡し方に戻す(2026-12-26 robust=1 で骨格が一度も出なかった)
@@ -550,8 +559,8 @@ function checkCamFps() { /* 露出は触らない(上の説明)。見張りと�
 
 function begin() {
   stopped = false; setGo(true); diag.rows = []; diag.rej = []; diag.pose = []; diag.t0 = Date.now();
-  $('help').style.display = 'none'; lean = false; startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); afterSaved = 0; wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
-  if (!running) { running = true; v.requestVideoFrameCallback(onFrame); }
+  $('help').style.display = 'none'; lean = false; poseTries = 0; if (!isFile) startWorker(); startPrep(); keepAwake(true); afterCancel(); eng.reset(); needle = 0; display = 0; logged = new Set(); afterSaved = 0; wristLog = []; recT = null; fixN = 0; fixId = null; sessId = null; selfDone = false; aiTL = []; spoken = new Set(); eng.needPerson = $('pose').value === 'on'; startWorker(); resize();
+  if (!running) { running = true; nextFrame(); }
   applyBody();
 }
 
@@ -672,23 +681,27 @@ function frameTime(now, md) {
   if (!liveClk && rawMT != null && md.mediaTime <= rawMT) { liveClk = true; clkOff = (lastT != null ? lastT : 0) + 1 / 60 - now / 1000; }
   rawMT = md.mediaTime; return liveClk ? now / 1000 + clkOff : md.mediaTime;
 }
-function onFrame(now, md) {
+let frameCb = null; const nextFrame = () => { if (frameCb != null) v.cancelVideoFrameCallback(frameCb); frameCb = v.requestVideoFrameCallback(onFrame); }; // 予約はいつも1つだけ(始め直すたびに前の予約が残り、同じコマを2重・3重に処理していた。2026-12-27)
+function onFrame(now, md) { // 途中で失敗しても、次のコマは必ず頼む(1回の失敗で映像の処理が止まると、準備の画面のまま進まなくなる)
+  frameCb = null; try { onFrame1(now, md); } catch (e) { wErr = '映像: ' + (e && e.message || e); if (!stopped) nextFrame(); else running = false; }
+}
+function onFrame1(now, md) {
   const t = frameTime(now, md), t0 = performance.now(); try { recTick(t); } catch (e) { recBad = true; recClear(); } // 録画の失敗で検出まで止めない
   if (leanNow()) { // 骨格だけ: 1コマごとの仕事は、時刻を進めることと画面の札だけ
     if (!lean) { lean = true; beat.reset(); aiQ = []; for (const W of swWs) W.n = 0; }
     if (lastT == null || t > lastT) { lastT = t; lastFrameAt = performance.now(); maybePose(t); }
     procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++; if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
     if (coachMsg !== $('coach').textContent || !document.body.classList.contains('calm')) draw();
-    if (!stopped) v.requestVideoFrameCallback(onFrame); else running = false; return;
+    if (!stopped) nextFrame(); else running = false; return;
   }
   lean = false;
-  if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) { setGo(false); fileDone(); } } return; }
-  if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
+  if (aiOn() && (lastT == null || t > lastT)) { aiFrame(t, t0, md); if (!v.ended && !stopped) nextFrame(); else { running = false; if (v.ended) { setGo(false); fileDone(); } } return; }
+  if (lastT == null || t > lastT) { eng.process(v, t, { keepDebug: $('dbg').value === 'on' }); lastT = t; lastFrameAt = performance.now(); diagFrame(t); maybePose(t); if (prepPhase === -1) bgTick(); }
   if (lastT != null && t < lastT - 0.5) { eng.reset(); lastT = t; } // 動画を巻き戻したとき
   procMs = procMs * 0.9 + (performance.now() - t0) * 0.1; frames++;
   if (lastPresented == null) lastPresented = md.presentedFrames; presentedNow = md.presentedFrames;
   draw();
-  if (!v.ended && !stopped) v.requestVideoFrameCallback(onFrame); else { running = false; if (v.ended) { setGo(false); fileDone(); } }
+  if (!v.ended && !stopped) nextFrame(); else { running = false; if (v.ended) { setGo(false); fileDone(); } }
 }
 let coachShown = { msg: '', at: 0 }, coachMuteUntil = 0, low60 = 0, no60 = false;
 let presentedNow = 0, visPct = 100, coachMsg = '', coachSaid = '', coachSaidAt = 0, coachRun = { msg: '', n: 0 };
@@ -1002,6 +1015,7 @@ $('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode')
 const startSword0 = () => { if ($('detMode').value === 'ai') startSword(); };
 const needSword = () => { if ($('detMode').value === 'ai' && !leanAble()) startSword(); }; // 骨格だけで数える回は、竹刀の AI を読み込まない(メモリ約95MB×計算役の数と、読み込みの時間が浮く)
 setTimeout(needSword, 0);
+if (!EMBED) setTimeout(startWorker, 0); // 骨格の AI は、ページを開いたときに読み始める(公開のたびに約30MBを取り直すので、「はじめる」を押してからだと、準備の画面で長く待つ。2026-12-27)
 const BG_PREP = { say: 'いったん、画面の外に出てください', msg: '画面の外へ', sayReady: '入って、構えてください' };
 function bgTick() { // 1コマごと(背景の段のときだけ)
   // 入る直前の背景を使う(2026-12-12 中山さん「セッティングが終わっていないのに背景を覚え始める」): 人がいない・ぶれていない間の映像を新しい順に9枚ためておき、
@@ -1044,7 +1058,8 @@ function startPrep() {
   prepOkShow = false;
   if (isFile) { prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; applyBody(); return; } // 2026-12-20: 動画でも「数字をコピー」の数字を最初から数える(Safari と Chrome で同じ動画を流して比べる)
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() };
-  applyBody(); prepRender([], PREP[0].msg, false); say(PREP[0].say);
+  applyBody(); prepLoading = false; if (prepLoad()) { say('読み込んでいます。少しお待ちください'); return; }
+  prepRender([], PREP[0].msg, false); say(PREP[0].say);
 }
 function prepNext(skip) {
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
@@ -1059,8 +1074,23 @@ $('pSkip').onclick = () => { prepNext(true); prepDoneAt = 0; prepRender(); }; //
 let bodyHist = []; // 膝が一瞬見えなくなる(竹刀を上げたとき)ので、直近3秒のうち1回でも全身が見えていればよい
 function bodyCheck() { const b = eng.bodyInfo, now = !!b && b.hips && b.knees && b.torsoFrac != null && b.torsoFrac >= 0.06 && b.torsoFrac <= 0.3; bodyHist.push(now); if (bodyHist.length > 3) bodyHist.shift(); return { body: bodyHist.some(Boolean) && !!b && b.torsoFrac != null && b.torsoFrac <= 0.3 }; }
 function bodyIssue() { const b = eng.bodyInfo; if (b && b.torsoFrac != null && b.torsoFrac > 0.3) return ['近すぎます。もっと離れてください', '近すぎます。もっと離れてください']; if (b && b.torsoFrac != null && b.torsoFrac < 0.06) return ['遠すぎます。少し近づいてください', '遠すぎます。少し近づいてください']; return ['全身が映るよう、離れてください', '全身が映るように、離れてください']; }
+let prepNoFrame = 0;
+// 読み込みの画面: 骨格の AI が最初の答えを返すまでは、人の影を出さず、読み込み中と届いた割合を出す(2026-12-27 yuta「取り込み中は、そう分かるようにしよう」)
+function prepLoad() {
+  if (!running || isFile || prepPhase !== 0) return false;
+  const on = !poseGot && $('pose').value === 'on', P = $('prep'); P.classList.toggle('load', on);
+  if (on) {
+    const failed = !worker && poseTries >= 2, slow = performance.now() - poseProgAt > 12000 && !poseReady; prepLoading = true; prepOk = 0; prepRun = { msg: '', n: 0 }; P.classList.remove('good');
+    prepRender([], failed ? '読み込めませんでした。ページを開き直してください' : slow ? '通信が止まっています。つなぎ直しています' : `読み込んでいます ${Math.min(99, Math.round(poseProg * 100))}%`, false); $('pBar').style.width = Math.round(poseProg * 100) + '%';
+  } else if (prepLoading) { prepLoading = false; prepPhaseAt = performance.now(); prepRender([], PREP[0].msg, false); say(PREP[0].say); } // 読み込みが終わった: ここから構えてもらう
+  return on;
+}
 function prepTick(st, vis) {
-  if (!st || !st.n) return;
+  if (!st || !st.n) { // 映像のコマが来ていない: 3秒続いたら、頼み直して知らせる
+    if (++prepNoFrame >= 3) { v.play().catch(() => {}); nextFrame(); prepOk = 0; prepRender([], 'カメラの映像を待っています', false); } return;
+  }
+  prepNoFrame = 0;
+  if (prepLoad()) { poseStuck(); return; }
   const r = (k) => (st[k] || 0) / st.n, luma = st.lumaN ? st.luma / st.lumaN : 128, cut = !!(st.seen && st.edge / st.seen > 0.4);
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
   faceHist.push(!!(eng.bodyInfo && eng.bodyInfo.face)); if (faceHist.length > 3) faceHist.shift();
@@ -1073,7 +1103,7 @@ function prepTick(st, vis) {
   const dark = ['もう少し明るい場所へお願いします', '少し暗いようです。明るい場所へお願いします'];
   if (!c.still) { iss = ['スマホを置いて、固定してください', 'スマホを置いて、固定してください']; key = 'still'; }
   else if (!c.bright) { iss = ['暗いです。明かりをつけてください', '少し暗いです。明かりをつけてください']; key = 'dark'; }
-  else if (!c.arm || !c.face) { iss = luma < 45 ? dark : ['顔と腕が映るようにしてください', '顔と腕が映るようにしてください']; key = 'arm'; }
+  else if (!c.arm || !c.face) { iss = luma < 45 ? dark : [c.arm ? '顔が映るようにしてください' : '顔と腕が映るようにしてください', '顔と腕が映るようにしてください']; key = 'arm'; }
   else if (!c.sword) { iss = luma < 45 ? dark : cut ? ['竹刀が切れています。少し離れてください', '竹刀が切れています。少し離れてください'] : ['竹刀を構えてください', '竹刀を、構えてください']; key = 'sword'; }
   const ok = !iss;
   if (performance.now() - prepPhaseAt < 3000) iss = null; // はじめの3秒は、置いて構える時間。何も言わない
@@ -1081,7 +1111,7 @@ function prepTick(st, vis) {
   prepOk = ok ? prepOk + 1 : 0;
   if (iss && prepRun.n >= 3 && !prepSpoken.has(key)) { prepSpoken.add(key); say(iss[1]); } // 同じことは1回だけ言う
   if (prepOk >= 2) { prepNext(false); return; }
-  prepRender([], ok ? '✓ OK。そのままで' : iss && prepRun.n >= 2 ? iss[0] : PREP[0].msg, false); $('prep').classList.toggle('good', ok);
+  prepRender([], ok ? '✓ OK。そのままで' : iss && (prepRun.n >= 2 || performance.now() - prepPhaseAt > 8000) ? iss[0] : PREP[0].msg, false); $('prep').classList.toggle('good', ok);
 }
 let faceHist = [], slowHist = []; const PREP_LUMA = 70; // 明るさの基準(0〜255の平均)。暗いと竹刀の色が出ず、ぶれる。中山さんの部屋の診断で調整する
 
