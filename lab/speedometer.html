@@ -286,7 +286,7 @@ import { wristHeight, finalCount } from './js/swing-recount.js?v=20261226c'; // 
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 // このページの版。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261226d';
+const PAGE_VER = '20261226e';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -356,7 +356,7 @@ addEventListener('resize', resize);
 const pcv = document.createElement('canvas'), pcx = pcv.getContext('2d'); let poseScale = 1;
 // 試し ?robust=1(2026-12-26 yuta「ロバストにちゃんと測れるシステムをつくろう」): 本数(骨格)を最優先にする。録画はカメラの映像そのまま(線を描かない)、骨格は画面の処理を待たずに一定の間隔で送る、竹刀の AI は swk コマに1コマ
 const QS = new URLSearchParams(location.search), ROBUST = QS.get('robust') === '1', SWK = Math.max(1, +(QS.get('swk') || (ROBUST ? 2 : 1)) || 1); let swSkip = 0;
-const POSE_PP = QS.get('pp') === '1' || ROBUST, ppv = document.createElement('canvas'), ppx = ppv.getContext('2d', { willReadFrequently: true }); // 試し: 骨格の絵をこちらで AI の大きさにして画素で渡す(2026-12-26)
+let POSE_PP = QS.get('pp') === '1' || ROBUST; const ppv = document.createElement('canvas'), ppx = ppv.getContext('2d', { willReadFrequently: true }); // 試し: 骨格の絵をこちらで AI の大きさにして画素で渡す(2026-12-26)
 let wErr = '', poseRestarts = 0, poseReady = false, poseGot = 0; // poseGot: 今の計算役が答えた回数 // 計算役の最後のエラーと、骨格の計算役を立て直した回数(診断用。2026-12-19)
 let prevBoxAt = 0;
 let poseSendMs = 0, lastFrameAt = 0;
@@ -392,7 +392,7 @@ const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (ON
 let aiW = null, aiPoseReady = false;
 function aiShared() {
   if (aiW) return aiW;
-  aiW = new Worker(`./js/ai-worker.js?v=20261220b&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
+  aiW = new Worker(`./js/ai-worker.js?v=20261226e&m=${AI_MODEL}&pw=${POSE_W}&pm=${POSE_M}`);
   aiW.onmessage = (ev) => { const d = ev.data; if (!d) return; if (d.kind === 'pose' || 'kp' in d) poseMsg(d); else if (swWs[0] && swWs[0].onMsg) swWs[0].onMsg(d); };
   aiW.onerror = (e) => { wErr = 'AI: ' + (e.message || 'error'); poseBusy = false; for (const W of swWs) { W.dead = true; W.ready = false; W.n = 0; } };
   return aiW;
@@ -401,13 +401,14 @@ function startWorker() {
   if (worker) return;
   poseReady = false; poseGot = 0;
   if (ONE) { try { worker = aiShared(); } catch (e) { worker = null; return; } poseReady = aiPoseReady; return; }
-  try { worker = new Worker(`./js/pose-worker.js?v=20261220b&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
+  try { worker = new Worker(`./js/pose-worker.js?v=20261226e&pw=${POSE_W}&pm=${POSE_M}`); } catch (e) { worker = null; return; }
   worker.onerror = (e) => { wErr = '骨格: ' + (e.message || 'error'); poseBusy = false; };
   worker.onmessage = (ev) => poseMsg(ev.data);
 }
 let wristLog = [], recT = null; // 振っている間の手首の高さ [[秒, 高さ], …] / 数え直した振りの時刻(ミリ秒)。2026-12-26 から直接開いたときも使う(道場の録画: 処理が1秒10コマで竹刀の数え10本、実際32本、手首で32本)
 function poseMsg(d) {
     if (d.ready) { poseReady = true; aiPoseReady = true; } if (d.ready || d.error) { if (d.error) { wErr = '骨格: ' + d.error; poseRetry(); } return; }
+    if (d.err && POSE_PP && /bitmap|width/.test(d.err)) POSE_PP = false; // 古い計算役(画素の渡し方を知らない)が残っているとき: 前の渡し方に戻す(2026-12-26 robust=1 で骨格が一度も出なかった)
     if (d.err) wErr = '骨格: ' + d.err; else poseGot++;
     poseBusy = false; poseN++; if (poseSentAt) { poseLat.push(performance.now() - poseSentAt); if (poseLat.length > 30) poseLat.shift(); profAdd('p', d, poseSendMs, performance.now() - poseSentAt); }
     if (DEV && !isFile && diag.pose.length < 8000) diag.pose.push([d.t == null ? null : +d.t.toFixed(3), d.kp ? 1 : 0]);
