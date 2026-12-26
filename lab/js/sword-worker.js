@@ -10,7 +10,7 @@ const S = 192, G = 48; let sess = null;
 const M = new URLSearchParams(self.location.search).get('m'), N = M === 'b9' ? 3 : 1; // N: 1回に見るコマの数。b9 は前・今・後の3コマ(縦に並べた 192×576 で受け取る。2026-12-26)
 const oc = new OffscreenCanvas(S, S * N), cx = oc.getContext('2d', { willReadFrequently: true });
 const buf = new Float32Array(S * S * 3 * N);
-const MODEL = N === 3 ? 'try/swordnet_b9' : 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[M] || 'v5'); // ページの ?model=(標準 v5)
+const MODEL = M === 'b8c' || M === 'b9' ? 'try/swordnet_' + M : 'swordnet_' + ({ v1: 'v1', v2: 'v2', v3: 'v3', v4: 'v4' }[M] || 'v5'); // ページの ?model=(標準 v5)
 ort.InferenceSession.create(new URL(`../models/${MODEL}.onnx`, self.location.href).href, { executionProviders: ['wasm'] })
   .then((s) => { sess = s; postMessage({ ready: true, kind: 'sword' }); }).catch((e) => postMessage({ error: String(e), kind: 'sword' }));
 function peak(h, k) { // 地図の山の位置(やわらかい最大。学習のときと同じ)と、確からしさ(最大値のsigmoid)
