@@ -143,6 +143,8 @@
   .ghost g { transform-origin: 60px 100px; }
   .pskip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); pointer-events: auto; min-height: 48px; padding: 0 26px; background: rgba(7,13,34,.72); border: 2px solid rgba(255,255,255,.85); border-radius: 999px; color: #fff; font-weight: 900; font-size: 1rem; cursor: pointer; white-space: nowrap; } /* 押せるものはボタンの形に(2026-12-10 レビュー: 下線の文字は押しにくい) */
   .prepov.ok .pskip { display: none; }
+  .prep-rep { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 1; pointer-events: auto; min-height: 44px; padding: 0 20px; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; background: rgba(7,13,34,.72); color: #fff; font: inherit; font-weight: 800; font-size: .95rem; white-space: nowrap; } .prep-rep[hidden], .prepov.ok .prep-rep { display: none; }
+  .camno { width: min(100%, 340px); text-align: left; line-height: 1.7; } .camno h2 { margin: 0 0 8px; font-size: 1.3rem; font-weight: 900; } .camno p { margin: 0 0 10px; } .help:has(.camno) { background: rgba(7,13,34,.9); } .repnote { margin: 0; font-size: .8rem; color: var(--soft); }
   .pload { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(62%, 280px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.35); overflow: hidden; } /* 読み込みの棒 */
   .pload i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
   .prepov.load { right: 0 !important; background: rgba(7,13,34,.82); } .prepov.load .pload { display: block; } .prepov.load .ghost, .prepov.load .pskip { display: none !important; }
@@ -264,6 +266,7 @@
     <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
     <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label><label>録画に竹刀と骨格の線 <select id="recAnno"><option value="on">入れる</option><option value="off">入れない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
+    <h4>うまく動かないとき</h4><div class="row"><button class="btn" type="button" data-report>状況を送る</button></div><p class="repnote">押した所と画面の言葉、機種を文字で送ります。映像と記録は入りません。</p>
     <span id="logInfo"></span>
   </div></details>
 </header>
@@ -275,7 +278,7 @@
     <canvas id="ov"></canvas>
     <div id="fx" aria-hidden="true"></div>
     <div class="big" id="big"><span class="tag" id="bigTag">剣先</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
-    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
+    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button><button type="button" class="prep-rep" id="prepRep" data-report hidden>始まらないときは、状況を送る</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
     <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button">シェア</button></div>
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
   </div>
@@ -298,8 +301,9 @@ import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている�
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
+import { startReport, note } from './js/report.js?v=20261227i'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261227h';
+const PAGE_VER = '20261227i';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -509,6 +513,7 @@ async function maybePose(t) {
 // ---- 入力 ----
 let stopped = false;
 function stopAll() { // とめる: カメラを閉じ、計測を止める(記録はそのまま)
+  camAsk++; camOpening = false; // 開いている途中のカメラも、開いたらすぐ閉じる
   try { saveDowns(); finishSess(); } catch (e) { /* そのまま */ } // 最後の1秒の振りも、すぶろぐに残してから止める
   $('cnt').style.display = 'none'; $('rej').style.display = 'none'; cntLast = 0;
   stopRec(); keepAwake(false); stopped = true; running = false; if (live) live.stop();
@@ -521,16 +526,25 @@ const KSLOGO = $('band').innerHTML; // ロゴ「ケンソク！」(案A 一太�
 function setGo(on) { const b = $('btnCam'); b.textContent = on ? 'とめる' : 'はじめる'; b.classList.toggle('stop', on); $('band').dataset.state = on ? 'on' : 'idle'; $('band').innerHTML = on ? '計測中' : KSLOGO; }
 $('btnCam').onclick = () => { if (running) stopAll(); else openCamera(); };
 let lent = null; // 撮影画面(?embed=1)から借りている映像の流れ
+let camOpening = false, camAsk = 0; // camOpening: いま開いている途中(自動の開き直しを休ませる) / カメラを頼んだ番号。連打・切り替え・とめるが重なったら、最後の頼みだけを生かし、遅れて開いた分はすぐ閉じる(前は、とめてもカメラが開いたまま残ることがあった。2026-12-27)
+const closeCam = (st) => { if (st && st !== lent) st.getTracks().forEach((tr) => tr.stop()); };
+function cameraHelp(e) { // カメラを開けないとき: 何をすればよいかを真ん中に出す(前は上に小さく英語の理由が出るだけだった)
+  if (running) return; const no = e.name === 'NotAllowedError' || e.name === 'SecurityError' || !navigator.mediaDevices, busy = e.name === 'NotReadableError' || e.name === 'AbortError';
+  $('help').innerHTML = `<div class="camno"><h2>カメラを開けませんでした</h2><p>${no ? 'このページにカメラの使用を許可して、もう一度「はじめる」を押してください。' : busy ? 'カメラを使っているほかのアプリを閉じて、もう一度「はじめる」を押してください。' : 'カメラが使えるか確かめて、もう一度「はじめる」を押してください。'}</p>${no ? '<p>LINEなどの中で開いているときは、SafariやChromeで開いてください。</p>' : ''}<button type="button" class="sumcopy" data-report>状況を送る</button></div>`; $('help').style.display = 'flex';
+}
 async function openCamera() {
+  const ask = ++camAsk; camOpening = true;
   rawMT = null; liveClk = false; // 新しいカメラの映像では、コマの時刻の扱いを決め直す
   try {
     voiceUnlock(); if (live) live.unlock(); stat.textContent = ''; discardRec();
     if (v.srcObject && v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop());
     // まず高い画質(1280×720)で60コマを頼み、60が出なければ640×480に下げる(中山さん 2026-11-22「Bで」)。測るのは小さい画像なので、速さの精度は変わらない
     const st = lent || await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
-    isFile = false; v.srcObject = st; v.removeAttribute('src'); await v.play(); begin();
+    if (ask !== camAsk) { closeCam(st); return; }
+    isFile = false; closeCam(v.srcObject); v.srcObject = st; v.removeAttribute('src'); await v.play(); if (ask !== camAsk) { if (v.srcObject !== st) closeCam(st); return; } begin();
     tuneCamera(st.getVideoTracks()[0]);
-  } catch (e) { stat.textContent = 'カメラを開けません: ' + e.message; }
+  } catch (e) { if (ask !== camAsk) return; note(`カメラ: ${e.name} ${e.message}`); stat.textContent = 'カメラを開けません: ' + e.message; cameraHelp(e); }
+  finally { if (ask === camAsk) camOpening = false; }
 }
 $('diagSave').onclick = diagSave;
 { let armed = 0; if (!EMBED) $('help').addEventListener('click', (e) => { // 速さの計算中に「素振ログを見る」を押したら、1回目は知らせて待つ(移ると、速さが残らない)
@@ -556,12 +570,12 @@ const TIERS = [[1280, 720], [640, 480], [320, 240]];
 // 別のアプリから戻ったときなどに、止まったカメラを開き直す(数えた本数はそのまま続ける。js/camera-resume.js。2026-12-23)
 const camWatch = watchCamera({
   video: v,
-  active: () => running && !isFile && !stopped,
+  active: () => running && !isFile && !stopped && !camOpening,
   reopen: async () => {
-    const old = v.srcObject; if (old) old.getTracks().forEach((tr) => tr.stop()); // 撮影画面から借りた映像も、止まっているので手放す(撮影画面は、戻ったときに開き直す)
+    const ask = camAsk, old = v.srcObject; if (old) old.getTracks().forEach((tr) => tr.stop()); // 撮影画面から借りた映像も、止まっているので手放す(撮影画面は、戻ったときに開き直す)
     const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: $('facing').value }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
-    if (!running) { st.getTracks().forEach((tr) => tr.stop()); return false; }
-    lent = null; v.srcObject = st; await v.play(); tuneCamera(st.getVideoTracks()[0]); return true;
+    if (!running || ask !== camAsk) { st.getTracks().forEach((tr) => tr.stop()); return false; } // 開き直している間に、とめた・始め直した
+    if (v.srcObject !== old) closeCam(v.srcObject); lent = null; v.srcObject = st; await v.play(); tuneCamera(st.getVideoTracks()[0]); return true;
   },
   onState: (s) => { $('camResume').hidden = s !== 'failed'; if (s === 'resuming') toast('カメラを再開しています'); },
 });
@@ -1090,7 +1104,9 @@ function learnBg(use) {
   chime(); applyBody(); prepRender([], PREP[0].msg, false); $('prep').classList.remove('good');
 }
 let bgLearnedAt = 0;
+let prepFrom = 0;
 function startPrep() {
+  prepFrom = performance.now(); $('prepRep').hidden = true;
   eng.setBackground(null); bgLearnedAt = 0; // 毎回、背景は覚え直す
   if (!isFile && $('detMode').value === 'learn' && $('pose').value === 'on') {
     prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); slowHist = []; prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
@@ -1128,6 +1144,7 @@ function prepLoad() {
   return on;
 }
 function prepTick(st, vis) {
+  $('prepRep').hidden = performance.now() - prepFrom < 25000; // 25秒たっても始まらない: 状況を送れるようにする
   if (!st || !st.n) { // 映像のコマが来ていない: 3秒続いたら、頼み直して知らせる
     if (++prepNoFrame >= 3) { v.play().catch(() => {}); nextFrame(); prepOk = 0; prepRender([], 'カメラの映像を待っています', false); } return;
   }
@@ -1538,7 +1555,7 @@ if (EMBED) {
     get running() { return running; },
     get unsaved() { return !!recUrl && !saved; },
     dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)
-      afterCancel();
+      afterCancel(); camAsk++;
       if (running) stopAll(); stopW2(); for (const w of new Set([worker, aiW, ...swWs.map((W) => W.w)])) if (w) w.terminate();
       for (const W of swWs) W.dead = false; // 読み直しの予約が残っていても、立ち上げ直さない
       worker = null; aiW = null; swWs = []; discardRec(); recFile = null; v.srcObject = null; if (live) live.sound.close();
@@ -1546,6 +1563,8 @@ if (EMBED) {
   };
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href^="kensoku-record.html"]'); if (a) { e.preventDefault(); parent.postMessage({ mitori: 'log-open' }, location.origin); } });
 }
+startReport({ words: [$('pMain'), $('band')], toast: (t) => toast(t, 3000), getState: () => ({ 版: PAGE_VER + (EMBED ? '(撮影画面の中)' : ''), 段階: running ? (prepPhase < 2 ? '準備中' : '計測中') : '止まっている',
+  カメラ: `${v.videoWidth}×${v.videoHeight}・${camFps}コマ/秒・${camTrack ? camTrack.readyState : 'なし'}`, 骨格: `準備${poseReady ? '済み' : `中 ${Math.round(poseProg * 100)}%`}・答え${poseGot}回・${poseFps.toFixed(1)}回/秒・立て直し${poseRestarts}回・部品${poseRt || "-"}・計算役${POSE_N}`, 明るさ: Math.round(lastLuma), 最後のエラー: wErr || 'なし' }) });
 resize();
 </script>
 </body>
