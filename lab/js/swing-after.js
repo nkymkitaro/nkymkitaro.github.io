@@ -119,7 +119,7 @@ function swordVotes(F, kps, T, sword, w, h) { // 1コマの答え: [向き(度),
     return [Math.atan2(dy, dx) * 180 / Math.PI, ok ? Math.min(1, d.sc) : 0];
   };
 }
-export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onFrame = null, cancelled = () => false }) {
+export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onStill = null, cancelled = () => false }) {
   const v = document.createElement('video'), url = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none'; document.body.appendChild(v);
   const wait = (ev, ms) => new Promise((res) => { const f = () => { clearTimeout(k); v.removeEventListener(ev, f); res(true); }, k = setTimeout(() => { v.removeEventListener(ev, f); res(false); }, ms); v.addEventListener(ev, f); });
@@ -131,7 +131,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const dur = v.duration; if (!Number.isFinite(dur) || dur < 2) return null;
     const sc = LONG / Math.max(v.videoWidth, v.videoHeight), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const cx = cv.getContext('2d', { willReadFrequently: true }), grab = () => { cx.drawImage(v, 0, 0, w, h); return cx.getImageData(0, 0, w, h).data; };
-    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); } if (S.length < 9) return null;
+    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); if (S.length === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * (i + 1) / 22); } if (S.length < 9) return null;
     const bg = makeBg(S, w, h); S.length = 0; onProgress(0.1);
     // 長い録画は、全体から同じ間隔で選んだ所だけ見る
     const tm = (times || []).filter((t) => t > 0 && t < dur), lo = tm.length ? Math.max(0, tm[0] - 0.8) : 0, hi = tm.length ? Math.min(dur, tm[tm.length - 1] + 1.5) : dur;
@@ -142,19 +142,20 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const chunks = [];
     for (let c = 0; c < starts.length; c++) {
       if (cancelled()) return null; const a = Math.max(0, starts[c] - 0.3), b = Math.min(dur, starts[c] + CHUNK + 0.3); await seek(a);
+      const part = (x) => onProgress(0.1 + 0.9 * (c + Math.max(0, Math.min(1, x))) / starts.length); // ひとまとまりの中の進み(流す所までで0.7)
       const F = [], K = []; let busy = false, lastPose = -1, on = true;
       const ask = async (t) => { busy = true; lastPose = t; try { const bm = await createImageBitmap(cv), kp = await pose(bm); if (kp) K.push([t, kp]); } catch (e) { /* 次のコマで */ } busy = false; };
       await new Promise((done) => {
         const end = () => { if (!on) return; on = false; clearTimeout(k); v.pause(); done(); }, k = setTimeout(end, (b - a) * 2500 + 2000);
-        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); if (onFrame) onFrame(cv); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
+        const step = (now, md) => { if (!on) return; if (cancelled() || md.mediaTime >= b) { end(); return; } if (!F.length || md.mediaTime > F[F.length - 1].t) { F.push({ t: md.mediaTime, img: grab() }); part(0.7 * (md.mediaTime - a) / (b - a)); if (!busy && md.mediaTime - lastPose >= POSE_GAP) ask(md.mediaTime); } v.requestVideoFrameCallback(step); };
         v.requestVideoFrameCallback(step); v.addEventListener('ended', end, { once: true }); v.play().catch(end);
       });
       for (let i = 0; i < 100 && busy; i++) await sleep(50);
-      K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { onProgress(0.1 + 0.9 * (c + 1) / starts.length); continue; }
+      K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { part(1); continue; }
       const kpAt = (t) => { let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const [t0, p] = K[i - 1], [t1, q] = K[i], f = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0))); return p.map((z, j) => [z[0] + (q[j][0] - z[0]) * f, z[1] + (q[j][1] - z[1]) * f]); };
       for (const [, k] of K) Ps.push([Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), k[9][0] + k[10][0] - k[5][0] - k[6][0]]);
       const torso = med(Ps.map((p) => p[0])); if (torso < 12) continue;
-      const E = [], H = [], kps = []; for (let i = 0; i < F.length; i++) { const kp = kpAt(F[i].t); kps.push(kp); E.push(polar(F[i].img, bg, kp, torso)); if (!sword) F[i].img = null; H.push([(kp[9][0] + kp[10][0]) / 2, (kp[9][1] + kp[10][1]) / 2]); if (i % 6 === 5) await sleep(0); }
+      const E = [], H = [], kps = []; for (let i = 0; i < F.length; i++) { const kp = kpAt(F[i].t); kps.push(kp); E.push(polar(F[i].img, bg, kp, torso)); if (!sword) F[i].img = null; H.push([(kp[9][0] + kp[10][0]) / 2, (kp[9][1] + kp[10][1]) / 2]); if (i % 6 === 5) { part(0.7 + 0.3 * i / F.length); await sleep(0); } }
       if (sword && lag > 12000) { if (job) await job; job = null; for (const f of F) f.img = null; } else if (sword) { // 待ちが合わせて12秒を超えた遅い端末では、残りは背景だけで測る。次のひとまとまりを再生している間に計算する(絵を持ちすぎないよう、前の分が終わってから)
         const q0 = performance.now(); if (job) await job; lag += performance.now() - q0; if (cancelled()) return null;
         const Ts = med(K.map(([, k]) => Math.max(Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), 2 * Math.hypot(k[5][0] - k[6][0], k[5][1] - k[6][1])))), ask1 = swordVotes(F, kps, Ts, sword, w, h);
@@ -168,7 +169,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
           for (const f of F) f.img = null;
         })().catch(() => {});
       }
-      frames += F.length; chunks.push({ E, T: F.map((f) => f.t), hands: H, from: starts[c], to: starts[c] + CHUNK }); onProgress(0.1 + 0.9 * (c + 1) / starts.length);
+      frames += F.length; chunks.push({ E, T: F.map((f) => f.t), hands: H, from: starts[c], to: starts[c] + CHUNK }); part(1);
     }
     if (job) await job; if (cancelled()) return null;
     if (!Ps.length) return null; const front = med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, torso = med(Ps.map((p) => p[0]));
