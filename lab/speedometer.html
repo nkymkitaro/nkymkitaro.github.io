@@ -248,13 +248,14 @@
   <span class="sp"></span>
   <button class="ib" id="btnVoice" type="button" aria-label="速さを読み上げる" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
   <details class="set"><summary class="ib" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></summary><div class="setp">
+    <!-- 設定に出すのは、ふだん使う項目だけ(2026-12-27)。試すための項目は ?dev=1 で出る。カメラの向きは下のボタン、書き出し・消すは素振ログの画面 -->
     <h4>測り方</h4>
     <label>出す速さ <select id="which"><option value="tip">剣先</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
     <label>道具 <select id="tool">
       <option value="101.5">木刀(形の大刀)</option><option value="120" selected>竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option>
     </select></label>
-    <label>竹刀の色 <select id="col"><option value="wood">木・竹</option><option value="white">白</option><option value="black">黒</option></select></label>
-    <label>カメラ <select id="facing"><option value="user">インカメ(自撮り)</option><option value="environment">外カメ</option></select></label>
+    <label class="devonly">竹刀の色 <select id="col"><option value="wood">木・竹</option><option value="white">白</option><option value="black">黒</option></select></label>
+    <label class="devonly">カメラ <select id="facing"><option value="user">インカメ(自撮り)</option><option value="environment">外カメ</option></select></label>
     <label class="devonly">骨格 <select id="pose"><option value="on">使う(1秒10回)</option><option value="off">使わない</option></select></label>
     <h4 class="devonly">試験用</h4>
     <div class="row devonly"><button id="diagSave" type="button" class="file">診断を保存(数字だけ・映像なし)</button></div>
@@ -263,9 +264,10 @@
     <label class="devonly">再生 <select id="rate"><option value="1">そのまま</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
     <label class="devonly">重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <h4>記録(この端末の中だけ)</h4>
-    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">素振ログを見る</a><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
-    <h4>検出のしかた</h4><label>竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
-    <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label><label>録画に竹刀と骨格の線 <select id="recAnno"><option value="on">入れる</option><option value="off">入れない</option></select></label>
+    <div class="row"><a class="btn" href="kensoku-record.html" style="text-decoration:none">素振ログを見る</a></div>
+    <div class="row devonly"><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
+    <h4 class="devonly">検出のしかた</h4><label class="devonly">竹刀の見つけ方 <select id="detMode"><option value="ai" selected>AI(おすすめ)</option><option value="slow">AIなし(色と動きで探す)</option><option value="learn">AIなし・先に背景を覚える(はじめに画面の外へ)</option></select></label>
+    <h4>録画</h4><label>素振りの録画 <select id="recSel"><option value="on">する</option><option value="off">しない</option></select></label><label class="devonly">録画に竹刀と骨格の線 <select id="recAnno"><option value="on">入れる</option><option value="off">入れない</option></select></label>
     <h4>案内の声</h4><label>声の種類<select id="voiceSel"></select></label>
     <h4>うまく動かないとき</h4><div class="row"><button class="btn" type="button" data-report>状況を送る</button></div><p class="repnote">押した所と画面の言葉、機種を文字で送ります。映像と記録は入りません。</p>
     <span id="logInfo"></span>
@@ -304,7 +306,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261227l';
+const PAGE_VER = '20261227m';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -627,8 +629,8 @@ function swordUp(W) {
   let w; try { w = ONE ? aiShared() : new Worker(`./js/sword-worker.js?v=${PAGE_VER}&m=${AI_MODEL}`); } catch (e) { W.dead = true; return; }
   Object.assign(W, { w, ready: false, n: 0, dead: false });
   const fail = (msg) => {
-    wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.n = 0; if (ONE) { toast('AIの読み込みに失敗しました'); return; } try { w.terminate(); } catch (e) { /* そのまま */ } if (IOS_DEV) { aiFallback('竹刀のAI'); return; }
-    if (W.tries < 1) { W.tries++; setTimeout(() => { if (W.dead) swordUp(W); }, 4000); } else if (swWs.every((x) => x.dead)) toast('AIの読み込みに失敗しました');
+    wErr = '竹刀: ' + msg; W.ready = false; W.dead = true; W.n = 0; if (ONE) { toast('竹刀を見つける準備ができませんでした'); return; } try { w.terminate(); } catch (e) { /* そのまま */ } if (IOS_DEV) { aiFallback('竹刀のAI'); return; }
+    if (W.tries < 1) { W.tries++; setTimeout(() => { if (W.dead) swordUp(W); }, 4000); } else if (swWs.every((x) => x.dead)) toast('竹刀を見つける準備ができませんでした');
   };
   if (!ONE) w.onerror = (e) => fail(e.message || 'error');
   W.onMsg = (d) => {
@@ -913,7 +915,7 @@ let rec = null, recChunks = [], recBytes = 0, recUrl = '', recT0 = 0, recDur = 0
 const REC_MAX = 150e6; // 約5分(4Mbps)。超えたら録画だけ止める(測るのは続く)
 try { if (localStorage.getItem('mitori.speedo.rec') === 'off') $('recSel').value = 'off'; } catch (e) { /* そのまま */ }
 $('recSel').onchange = () => { try { localStorage.setItem('mitori.speedo.rec', $('recSel').value); } catch (e) { /* そのまま */ } };
-try { if (localStorage.getItem('mitori.speedo.recAnno') === 'off') $('recAnno').value = 'off'; } catch (e) { /* そのまま */ }
+try { if (DEV && localStorage.getItem('mitori.speedo.recAnno') === 'off') $('recAnno').value = 'off'; } catch (e) { /* そのまま */ }
 $('recAnno').onchange = () => { try { localStorage.setItem('mitori.speedo.recAnno', $('recAnno').value); } catch (e) { /* そのまま */ } };
 function pickMime() { if (typeof MediaRecorder === 'undefined') return null; for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) { /* 次へ */ } } return ''; }
 function discardRec() { rec = null; recChunks = []; recBytes = 0; if (recUrl) { URL.revokeObjectURL(recUrl); recUrl = ''; } $('saveBar').style.display = 'none'; }
@@ -1068,7 +1070,7 @@ function chime() { if (!voiceOn) return; try { actx = actx || new (window.AudioC
 // 先に覚えるときの順: ①画面の外へ(人がいない・スマホが止まっているのを確かめて、9コマの中央値で背景を覚える)→ ②構える(今までの準備: 顔・腕・竹刀が見えるか)→ ③開始
 let bgDarkUntil = 0, lastPoseMsgAt = 0, lastKpAt = 0, bgShots = [], bgLastShot = 0, bgEmptySince = 0;
 const DET_KEY = 'mitori.kensoku.det';
-try { const m = localStorage.getItem(DET_KEY); if (m) $('detMode').value = m; } catch (e) { /* そのまま */ }
+try { const m = localStorage.getItem(DET_KEY); if (m && DEV) $('detMode').value = m; } catch (e) { /* そのまま */ }
 $('detMode').onchange = () => { try { localStorage.setItem(DET_KEY, $('detMode').value); } catch (e) { /* そのまま */ } needSword(); if ($('detMode').value !== 'ai') eng.aiAng = null; };
 const startSword0 = () => { if ($('detMode').value === 'ai') startSword(); };
 const needSword = () => { if ($('detMode').value === 'ai' && !leanAble()) startSword(); }; // 骨格だけで数える回は、竹刀の AI を読み込まない(メモリ約95MB×計算役の数と、読み込みの時間が浮く)
