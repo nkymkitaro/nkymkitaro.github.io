@@ -29,6 +29,12 @@ export function recount(P, seen) {
     for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
     E = out;
   }
+  // 始めの2〜4つが続く動きで、そのあと大きく間があき、どれもふだんよりはっきり低い: 竹刀を持ち直して構える動きとみて、まとめて外す
+  // (2026-12-27 6:49 の録画: 3つ続いてから6秒あけて振り始めた。1つずつ見る下の決まりでは、間が近いので外れなかった)
+  for (let k = Math.min(4, E.length - 7); k > 1; k--) {
+    const b = E.slice(k, k + 6), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), tp = mid(b.map((e) => e.top));
+    if (b[0].t - E[k - 1].t > g * 3 && E.slice(0, k).every((e) => e.top < tp - 0.2)) { E = E.slice(k); break; }
+  }
   // 始めの1〜2つ: そのあと大きく間があいて、ふだんより低いものは、位置につく動きとみて外す(2026-12-27 0:23 の録画: 歩いて位置につく動き)
   for (let k = 0; k < 2 && E.length >= 8; k++) {
     const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), tp = mid(b.map((e) => e.top));
