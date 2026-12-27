@@ -33,6 +33,12 @@ test('始めに位置につく動き(大きく間があいて、低い)は外す
   assert.equal(recount(track([[3.9, 0.9], ...S], { hz: 14, wide: 0.24 })).length, 13); // 間が短い
   assert.equal(recount(track([[2, 1.4], ...S], { hz: 14, wide: 0.24 })).length, 13); // 間があいても、ふだんと同じ高さまで上がっている
 });
+test('始めに竹刀を持ち直して構える動き(低い動きが3つ続き、大きく間があく)は、まとめて外す。同じ高さの続いた振りは残す', () => {
+  const S = every(12, 0.5).map(([x, h]) => [x + 9, h]), head = (h) => [[1, h], [2.9, h], [3.5, h]]; // 1つ目と2つ目の間も、2つ目と3つ目の間も、ふだんの3倍に届く所と届かない所がある
+  assert.equal(recount(track([...head(0.7), ...S], { hz: 14, wide: 0.24 })).length, 12);
+  assert.equal(recount(track([[2, 0.7], [2.6, 0.7], [3.2, 0.7], ...S], { hz: 14, wide: 0.24 })).length, 12);
+  assert.equal(recount(track([[2, 1.4], [2.6, 1.4], [3.2, 1.4], ...S], { hz: 14, wide: 0.24 })).length, 15);
+});
 test('見えないコマ(null)があっても数える', () => assert.equal(recount(track(every(20, 1)).map((p, i) => (i % 7 ? p : [p[0], null]))).length, 20));
 test('骨格が少ない・人が写らないときは、竹刀の数えのまま', () => {
   const S = every(20, 1), seen = S.slice(0, 15).map((s) => s[0] + 0.3);
