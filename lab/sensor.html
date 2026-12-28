@@ -60,7 +60,7 @@ const $ = (id) => document.getElementById(id), U = (n) => `7d1a000${n}-6b5e-4c3a
 const DPS = 0.07, G = 0.000488, RAD = Math.PI / 180;      // LSM6DS3TR-C: ±2000度/秒は70m度/秒、±16gは0.488mg きざみ
 const ON = 3, MIN_PEAK = 8, MIN_ANG = 50 * RAD;            // 区切り(ラジアン/秒)、1本とみなす最高の回る速さ・回った角度
 let dev = null, bias = [0, 0, 0], axis = null, still = null, turn = null, rec = false, flip = false;
-let raw = [], segs = [], seg = null, S = [0, 0, 0, 0, 0, 0], side = null, clock = null, nextIdx = null, lost = 0, got = [], view = [], mv = 0;
+let raw = [], segs = [], seg = null, S = [0, 0, 0, 0, 0, 0], side = null, clock = null, nextIdx = null, lost = 0, got = [], view = [], mv = 0, info = null;
 let stream = null, mr = null, vStart = 0, blob = null, spd = [], burn = null, lock = null, slow = false, adj = 0, off = 0, sel = null, cutting = false;
 try { adj = parseFloat(localStorage.getItem('mitori.sensor.adj')) || 0; } catch (e) { /* 保存できない環境 */ }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len3 = (a) => Math.hypot(a[0], a[1], a[2]);
@@ -148,12 +148,20 @@ async function open_(d) { // センサーにつなぐ。撮り終えた記録と
         const c = await sv.getCharacteristic(U(2)); c.addEventListener('characteristicvaluechanged', onData); await within(c.startNotifications(), 8000, '受信を始められない'); L('受信の準備OK');
         for (let k = 0; k < 40 && !pk; k++) await wait(100);
         if (!pk) throw new Error('センサーの値が届かない'); L(`届いた 1回${pkSize}バイト`);
-        try { const inf = await sv.getCharacteristic(U(3)); mv = (await inf.readValue()).getUint16(0, true); } catch (e) { L(`電池は読めず ${why(e)}`); }
+        mv = 0; info = null; try { info = await sv.getCharacteristic(U(3)); await readBatt(); } catch (e) { L(`電池は読めず ${why(e)}`); }
         return;
       } catch (e) { L(`接続 ${i}回目 だめ ${why(e)}`); try { d.gatt.disconnect(); } catch (x) { /* 切れている */ } if (i >= 3) throw e; await wait(800 * i); }
     }
   } finally { opening = false; ui(); }
 }
+// 電池: リポ1本の電圧から残りの目安(ミリボルト, %)。10%きざみで出す
+const BATT = [[3270, 0], [3610, 5], [3690, 10], [3730, 20], [3770, 30], [3800, 40], [3840, 50], [3870, 60], [3950, 70], [4020, 80], [4110, 90], [4200, 100]];
+const readBatt = async () => { mv = (await info.readValue()).getUint16(0, true); };
+function batt() {
+  if (mv < 2500 || mv > 4600) return ''; const i = BATT.findIndex((q) => mv < q[0]); if (i === 0) return '・電池 約0%'; if (i < 0) return '・電池 約100%';
+  const [a, x] = BATT[i - 1], [b, y] = BATT[i]; return `・電池 約${Math.round((x + (y - x) * (mv - a) / (b - a)) / 10) * 10}%`;
+}
+setInterval(() => { if (info && dev?.gatt.connected && !opening) readBatt().catch(() => { /* 次の回で読む */ }); }, 20000);
 async function closed() {
   L(`切れた 撮影中=${rec}`); if (opening) return;
   still = null; if (turn) endTurn(); if (rec) await toggleRec(); $('state').textContent = '未接続'; ui();
@@ -260,7 +268,7 @@ $('bCsv').onclick = () => {
   const v = $('play'), re = !v.hidden && blob, line = (a, t0) => { x.strokeStyle = '#c8202f'; x.lineWidth = 2; x.beginPath(); a.forEach((q, i) => { const X = (q[0] - t0) / 6 * w, Y = h - q[1] / 35 * h; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); x.stroke(); };
   if (re) { const t = toT(v.currentTime); line(spd.filter((q) => q[0] > t - 3 && q[0] < t + 3), t - 3); x.strokeStyle = '#14264d'; x.beginPath(); x.moveTo(w / 2, 0); x.lineTo(w / 2, h); x.stroke(); $('hud').hidden = false; $('hudN').textContent = speedAt(t).toFixed(1); if (document.activeElement !== $('seek') || !v.paused) $('seek').value = v.currentTime; if (burn) burn(); }
   else if (view.length > 1) line(view, view.at(-1)[0] - 6);
-  if (dev?.gatt.connected && got.length) $('state').textContent = `接続中・1秒に${got.length}回${mv > 2500 && mv < 4600 ? `・電池 ${(mv / 1000).toFixed(2)}V` : ''}${lost ? `・抜け ${lost}` : ''}`;
+  if (dev?.gatt.connected && got.length) $('state').textContent = `接続中・1秒に${got.length}回${batt()}${lost ? `・抜け ${lost}` : ''}`;
   requestAnimationFrame(draw);
 })();
 </script></body></html>
