@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>撮りながら測る(試作)</title>
+<title>TSUBAME 撮りながら測る(試作)</title>
 <style>
   :root { --navy: #14264d; --red: #c8202f; --line: #d9dee8; --sub: #5b6579; }
   * { box-sizing: border-box; }
@@ -38,7 +38,7 @@
   th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; } th { color: var(--sub); font-weight: 500; font-size: .85rem; }
   .over { color: var(--red); } details { margin-top: 20px; color: var(--sub); }
 </style></head><body><main>
-<header><h1>撮りながら測る</h1><span id="state">未接続</span></header>
+<header><h1>TSUBAME</h1><span id="state">未接続</span></header>
 <div id="stage" style="margin-top:16px"><video id="cam" autoplay muted playsinline></video><video id="play" playsinline hidden></video><div id="dot" hidden>撮影中</div><div id="hud" hidden><b id="hudN">0.0</b><span>m/秒</span></div></div>
 <p id="msg" role="status"></p>
 <button id="bLog" hidden>状況をコピー</button>
@@ -165,9 +165,9 @@ async function connect() {
   if (!navigator.bluetooth) { say('AndroidかMacのChromeで開いてください。ほかのアプリの中で開いているときは、「Chromeで開く」を選んでください'); $('bLog').hidden = false; return; }
   let d; try {
     if (navigator.bluetooth.getAvailability && !await navigator.bluetooth.getAvailability()) L('BluetoothがOFFの返事');
-    say('一覧から「MITORI-」で始まるものを選んでください');
-    d = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(1)] }, { namePrefix: 'MITORI-' }], optionalServices: [U(1)] }); L(`選んだ ${d.name}`);
-  } catch (e) { trouble('「MITORI-」が一覧に出るのは、センサーが青く点滅しているときです。消えていたらリセットを1回押し、Macでページを開いていたら閉じてから、もう一度押してください', e); return; }
+    say('一覧から「TSUBAME-」で始まるものを選んでください');
+    d = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(1)] }, { namePrefix: 'TSUBAME-' }, { namePrefix: 'MITORI-' }], optionalServices: [U(1)] }); L(`選んだ ${d.name}`);
+  } catch (e) { trouble('「TSUBAME-」が一覧に出るのは、センサーが青く点滅しているときです。消えていたらリセットを1回押し、Macでページを開いていたら閉じてから、もう一度押してください', e); return; }
   if (d !== dev) { d.addEventListener('gattserverdisconnected', closed); axis = null; bias = [0, 0, 0]; } dev = d;
   $('state').textContent = '接続中…'; say('つないでいます。10秒ほどかかることがあります'); $('bMain').disabled = true;
   try { await open_(d); say('つながりました'); $('bLog').hidden = true; } catch (e) { $('state').textContent = '未接続'; trouble('つながりませんでした。センサーのリセットを1回押し、青い点滅を見てから、もう一度押してください', e); }
@@ -247,7 +247,7 @@ $('bSaveV').onclick = async () => { // 最初から再生しながら、映像�
 };
 $('bFlip').onclick = () => { flip = !flip; sel = null; show(); }; $('len').onchange = show;
 $('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(text()); say('コピーしました。チャットに貼ってください'); } catch (e) { const a = document.createElement('textarea'); a.value = text(); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); say('コピーしました。チャットに貼ってください'); } };
-$('bLog').onclick = async () => { const v = $('cam'), t = [`撮りながら測る 状況 ${new Date().toLocaleString('ja-JP')}`, navigator.userAgent, `画面 ${innerWidth}x${innerHeight} / カメラ ${v.videoWidth}x${v.videoHeight} / 包み ${pk}個 ${pkSize}バイト / 1秒 ${got.length}回 / 抜け ${lost} / 電池 ${mv}`, ...log].join('\n');
+$('bLog').onclick = async () => { const v = $('cam'), t = [`TSUBAME 状況 ${new Date().toLocaleString('ja-JP')}`, navigator.userAgent, `画面 ${innerWidth}x${innerHeight} / カメラ ${v.videoWidth}x${v.videoHeight} / 包み ${pk}個 ${pkSize}バイト / 1秒 ${got.length}回 / 抜け ${lost} / 電池 ${mv}`, ...log].join('\n');
   try { await navigator.clipboard.writeText(t); say('コピーしました。チャットに貼ってください'); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); say('コピーしました。チャットに貼ってください'); } };
 $('bCsv').onclick = () => {
   const head = `# 開始(UNIXミリ秒)=${Math.round(performance.timeOrigin + offNow())} 動画の始まり(秒)=${blob ? toT(0).toFixed(3) : 'なし'} 竹刀=${$('len').value}cm 角速度1=${DPS}度/秒 加速度1=${G}g ずれ=${bias.map((x) => (x / RAD).toFixed(3)).join('/')}度/秒 竹刀の軸=${(axis || []).map((x) => x.toFixed(3)).join('/')}\n秒,gx,gy,gz,ax,ay,az\n`;
