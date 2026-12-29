@@ -13,7 +13,7 @@ import { serve } from './server.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const ROOT = resolve(opt('--root') || new URL('../../', import.meta.url).pathname), BASE = opt('--base') || '', FULL = args.includes('--full'), ONLY = opt('--only'), SHOTS = opt('--shots'), VIDEOS = opt('--videos');
-const CAMERA = new URL('./camera.js', import.meta.url).pathname, KENSOKU = `${BASE}/lab/speedometer.html`, MITORI = `${BASE}/lab/mitori-suburog.html`;
+const CAMERA = new URL('./camera.js', import.meta.url).pathname, KENSOKU = `${BASE}/lab/speedometer.html`, MITORI = `${BASE}/index.html`;
 const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
 const must = (ok, why) => { if (!ok) throw new Error(why); };
 

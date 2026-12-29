@@ -12,7 +12,7 @@ const MODES = [
   { k: 'var', lb: 'VAR' },
   { k: 'rec', lb: '録画' },
 ];
-// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。試しは lab/mitori-suburog.html(<html data-mw-log>)だけ。本番の index.html には出さない(2026-12-11 中山さん「本番の場所には置かないで。labの配下に」)
+// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。<html data-mw-log> のページ(本番の index.html と、試しの lab/mitori-suburog.html)で出す。本番に入れたのは 2026-12-29 yuta「すブログは先に実装するか〜」
 // 2026-12-23 yuta「カメラ撮影とすぶろぐ(ケンソク含む)をいい感じにガッチャンコしたい」: 別のページへ移らず、同じ画面・同じ真ん中のボタンで測る。記録は上の段のボタンから
 const LOG = document.documentElement.hasAttribute('data-mw-log');
 if (LOG) MODES.push({ k: 'log', lb: '素振ログ' });
@@ -100,7 +100,7 @@ function init() {
   const root = document.createElement('div');
   root.className = 'mw';
   root.innerHTML = `<div class="mw-zone"></div>
-    <div class="mw-top"><div class="mw-secs"></div>${LOG ? `<button type="button" class="mw-ic" id="mwLog" aria-label="素振ログの記録">${ICON_LOG}</button>` : ''}<button type="button" class="mw-ic" id="mwList" aria-label="一覧">${ICON_LIST}</button><button type="button" class="mw-ic" id="mwHelp" aria-label="使い方">${ICON_HELP}</button><button type="button" class="mw-ic" id="mwGear" aria-label="設定">${ICON_GEAR}</button></div>
+    <div class="mw-top"><div class="mw-secs"></div>${LOG ? `<button type="button" class="mw-ic" id="mwLog" aria-label="素振ログの記録" hidden>${ICON_LOG}</button>` : ''}<button type="button" class="mw-ic" id="mwList" aria-label="一覧">${ICON_LIST}</button><button type="button" class="mw-ic" id="mwHelp" aria-label="使い方">${ICON_HELP}</button><button type="button" class="mw-ic" id="mwGear" aria-label="設定">${ICON_GEAR}</button></div>
     <button type="button" class="mw-ic mw-flip" id="mwFlip" aria-label="カメラを切り替え" hidden></button>
     <button type="button" class="mw-ic mw-fs" id="mwFs" aria-label="全画面" hidden>${ICON_FS}</button>
     <div class="mw-slot dl" hidden><button type="button" class="bx vrb" aria-label="ディレイ"><div class="shape"></div></button><span class="lb"></span></div>
@@ -145,6 +145,10 @@ function init() {
   const sub = LOG ? createSuburiMode({ app, root, note: (t) => showNote(t), onChange: () => { if (cur >= 0) { renderAll(); fit(); } }, goToMode: () => { if (MODES[cur].k !== 'log') snapTo(nearestPos(MODES.findIndex((m) => m.k === 'log'))); else if (!sub.running) main.click(); } }) : null;
   if (sub) window.__mitoriSub = sub; // 試験用(lab/join-test.html)
   if (sub) q('#mwLog').addEventListener('click', () => sub.openRecord());
+  // 記録のボタンは、記録が1つでもある端末だけに出す(素振ログを使わない人の上の段は、前のまま)
+  const hasLog = () => ['mitori.kensoku.sess', 'mitori.speedo.log', 'mitori.kensoku.hand'].some((k) => { const v = readL(k); return !!v && v !== '[]'; });
+  function showLogBtn() { if (sub) q('#mwLog').hidden = !hasLog(); }
+  showLogBtn();
   function showNote(t) { note.textContent = t; note.classList.add('show'); clearTimeout(showNote.t); showNote.t = setTimeout(() => note.classList.remove('show'), 1800); }
 
   // ---- 帯の言葉: LIVE / VAR 15秒前(RECの帯は出さない) ----
@@ -415,7 +419,7 @@ function init() {
     // 真ん中の両横はいつもモードのボタン(案B')なので、カメラを追加などは、いつも録画+ディレイのときと同じ置き方(映像の左下)
     area.classList.toggle('mw-idle', false); area.classList.remove('mw-r', 'mw-d');
     if (pending && Date.now() - pending.t > 4000) pending = null;
-    if (sub) { const sig = `${sub.open}|${sub.busy}|${sub.running}`; if (sig !== sync.sub) { sync.sub = sig; changed = true; } root.classList.toggle('mw-log-on', sub.open); area.classList.toggle('mw-log-on', sub.open); }
+    if (sub) { const sig = `${sub.open}|${sub.busy}|${sub.running}`; if (sig !== sync.sub) { sync.sub = sig; changed = true; showLogBtn(); } root.classList.toggle('mw-log-on', sub.open); area.classList.toggle('mw-log-on', sub.open); }
     if (changed) {
       renderAll();
       // 真ん中にしていた働きが終わっても、そのモードのまま(録画を止めたら録画ボタン。中山さん 2026-11-14)
@@ -556,6 +560,7 @@ function init() {
         // Xの印: ロゴの右。上の段のボタン(秒数・?・⚙)にかかる狭い画面では出さない
         const lw = logo.getBoundingClientRect().width || 76; const xx = (backOn ? 50 : 12) + lw + 18;
         const tl = topRow ? topRow.getBoundingClientRect().left : W;
+        if ((backOn ? 50 : 12) + lw > tl - 6) logo.style.visibility = 'hidden'; // 記録のボタンが増えて重なる狭い画面では、ロゴを出さない
         if (xx + 36 <= tl - 6) { px(xLink, xx, rowY + 4, 36, 36, { zIndex: '6' }); xLink.style.visibility = 'visible'; }
       } else { // 映像の上に重ねる: ←とLIVEの帯を同じ段に並べ、ロゴは段の下に小さく
         if (bandsEl) { bandsEl.style.left = backOn ? '48px' : ''; bandsEl.style.top = `${rowY - vy + 6}px`; }

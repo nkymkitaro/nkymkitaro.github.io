@@ -228,7 +228,7 @@
   .camresume { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 6; min-height: 56px; padding: 0 22px; border: 0; border-radius: 14px; background: #fff; color: var(--n900); font-weight: 900; font-size: 1rem; white-space: nowrap; } .camresume[hidden] { display: none; }
   @media (orientation: landscape) { .camresume { position: fixed; } }
   /* 撮影画面(MITORI)の中に出すとき(?embed=1。lab/js/suburi-mode.js。2026-12-23): 始める・止める・閉じる・カメラの向きは、撮影画面のボタンでする */
-  html.embed #btnBack, html.embed .dock, html.embed .band[data-state="idle"] { display: none; }
+  html.embed #btnBack, html.embed .wip, html.embed .dock, html.embed .band[data-state="idle"] { display: none; }
   html.embed .top { min-height: 64px; }
   /* 撮影画面の中では、振っている間は数字を出さない(yuta 2026-12-25「リアルタイムでは数字を出す必要はなく、気持ちよく素振りをしてもらうことがだいじ」)。自分の映像だけを大きく見せ、数えたときだけ画面のふちが静かに光る */
   body.calm :is(.view, .cnt, .rej, .pop, .big, .wip, #ov) { display: none !important; }
@@ -251,7 +251,6 @@
   .sumg b.calc { font-size: 1.1rem; line-height: 2.64rem; } .sumg .r b.calc { color: #fff; }
   .css.no { display: block; } .css.no p { margin: 0; max-width: none; }
   .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .csr span { color: var(--soft); }
-  @media (orientation: portrait) and (max-width: 380px) { html.embed .wip { left: auto; right: 6px; transform: none; padding: 3px 8px; font-size: .6rem; } html.embed .wip .ver { display: none; } } /* 幅の狭い画面で、本数に重ならない */
 </style>
 </head>
 <body class="ui-a">
@@ -320,7 +319,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261229b';
+const PAGE_VER = '20261229c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;

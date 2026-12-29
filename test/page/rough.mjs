@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const RUNS = +opt('--runs', 20), SEED = +opt('--seed', 1), STEPS = +opt('--steps', 12), JOBS = +opt('--jobs', 2), ONLY = opt('--only', ''), LOUD = args.includes('--verbose'), SHOTS = opt('--shots', ''), ROOT = resolve(opt('--root', new URL('../../', import.meta.url).pathname));
 const CAMERA = new URL('./camera.js', import.meta.url).pathname, sleep = (ms) => new Promise((z) => setTimeout(z, ms));
-const PAGES = [['直接', '/lab/speedometer.html'], ['撮影', '/lab/mitori-suburog.html']].filter(([n]) => n.includes(ONLY));
+const PAGES = [['直接', '/lab/speedometer.html'], ['撮影', '/index.html']].filter(([n]) => n.includes(ONLY));
 const dice = (seed) => { let a = seed * 2654435761 >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const TALL = { width: 412, height: 860 }, WIDE = { width: 860, height: 412 };
 // 前の日の記録。何をしても消えてはいけない(記録を消すボタンだけは押さない)
@@ -85,15 +85,19 @@ async function recover(page, name) {
   } else {
     for (let i = 0; i < 8; i++) { // 重なっている画面を閉じ、最初の画面なら始め直す。いちばん上に出ている物だけを押す(閉じてある物も、画面の外に置いてあるだけなので)
       await sleep(600); if (await page.locator('iframe.mw-log-sheet').count()) { await page.goBack().catch(() => {}); continue; }
-      const hit = await page.evaluate(() => { for (const id of ['btnCloseHelp', 'btnCloseSettings', 'btnRoleClose', 'btnJoinedClose', 'labCloseSheet', 'labBackSheet', 'btnPrepSolo', 'btnStartCamera']) { const e = document.getElementById(id); if (!e) continue; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), t = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (t && e.contains(t)) { e.click(); return id; } } return ''; });
+      const hit = await page.evaluate(() => { for (const id of ['btnCloseHelp', 'btnCloseSettings', 'btnRoleClose', 'btnJoinedClose', 'labCloseSheet', 'labBackSheet', 'btnPrepSolo', 'btnJoinBack', 'btnStartMonitor']) { const e = document.getElementById(id); if (!e) continue; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), t = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (t && e.contains(t)) { e.click(); return id; } } return ''; });
       if (!hit) break;
     }
+    await page.evaluate(() => { if (document.getElementById('monitorArea').classList.contains('replaying')) document.getElementById('btnGoLive').click(); }); await sleep(800); // VARで見ている途中なら、LIVEに戻る
     const seat = page.locator('.mw-slot.dl .bx, .mw-slot.rc .bx[aria-label="録画を止める"]').locator('visible=true').first(); if (await seat.count()) { await seat.click({ timeout: 2000 }).catch(() => {}); await sleep(1500); } // ディレイ・録画が動いている間は測れない(画面にもそう出る)
     await sleep(1500); const main = page.locator('.mw-main'), label = () => main.getAttribute('aria-label', { timeout: 4000 });
     if (/止める|終える/.test(await label())) { await main.click({ timeout: 4000 }); await sleep(2500); }
     await page.evaluate(() => { window.__n0 = JSON.parse(localStorage.getItem('mitori.kensoku.sess') || '[]').length; });
     const on = () => page.evaluate(() => { const s = window.__mitoriSub; return { open: s.open, running: s.running, busy: s.busy }; });
-    if (!(await on()).open) { await page.getByText('素振ログ', { exact: true }).first().click({ force: true, timeout: 4000 }); await sleep(2500); }
+    if (!(await on()).open) { // 横向きの名前は絵なので、文字でなく場所で回す
+      for (let i = 0; i < 4 && !/素振り/.test(await label()); i++) { const r = await page.locator('.mw-wheel').boundingBox(), land = r.height > r.width; await page.mouse.click(r.x + r.width / 2 + (land ? 0 : 112), r.y + r.height / 2 + (land ? 56 : 0)); await sleep(900); }
+      await sleep(2500);
+    }
     for (let i = 0; i < 20 && (await on()).busy; i++) await sleep(300);
     if (!(await on()).running) { await main.click({ timeout: 4000 }); await sleep(1000); }
     f = page.frames().find((x) => /speedometer\.html/.test(x.url())); if (!f) return why('測る画面が開かない');
