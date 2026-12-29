@@ -1,5 +1,5 @@
 // suburi-mode.js: 撮影画面の中で「素振ログ」を使う部品(yuta 2026-12-23「カメラ撮影とすぶろぐ(ケンソク含む)をいい感じにガッチャンコしたい」)。
-// lab/js/mode-wheel.js が、<html data-mw-log> のページ(lab/mitori-suburog.html)でだけ使う。本番の index.html では読み込むだけで何もしない。
+// lab/js/mode-wheel.js が、<html data-mw-log> のページ(本番の index.html と、試しの lab/mitori-suburog.html)で使う。
 // - 測る: lab/speedometer.html?embed=1 を、撮影画面の映像の場所に重ねる。始める・止めるは、撮影画面の真ん中のボタンで
 // - 記録: lab/kensoku-record.html?embed=1 を、画面いっぱいに重ねる(撮影は裏で続く)
 // 計算と記録の残し方は、それぞれのページのまま。ここは出し入れと、カメラの受け渡しだけ。

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-mw-log>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -369,7 +369,6 @@
     <h3>設定</h3>
     <button id="btnLefty" class="lefty-toggle" type="button" role="switch" aria-checked="false"><span>左手で使う</span><span class="lefty-knob" aria-hidden="true"></span></button>
     <button id="btnOpenRecList" class="link-btn prep-link" type="button">録画の一覧と設定</button>
-    <a id="linkKensoku" class="link-btn prep-link" style="width:fit-content;align-self:flex-start;text-decoration:none" href="lab/speedometer.html">素振りを測る(開発中)</a>
 
     <h4>VAR: 戻る秒数</h4>
     <div class="cam-selector" id="rewindSecSelector"></div>
@@ -426,6 +425,10 @@
       <div class="help-mode">
         <svg class="help-mode-icon" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="38" fill="#ff3b30"/></svg>
         <div><b>録画</b><span>録画です</span></div>
+      </div>
+      <div class="help-mode">
+        <svg class="help-mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.5-5"/><circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none"/></svg>
+        <div><b>素振ログ</b><span>素振りの本数と速さを測って、記録に残します</span></div>
       </div>
       <p class="help-modes-hint"><span class="hint-port">下の名前を左右に回すと、切り替わります</span><span class="hint-land">右の名前を上下に回すと、切り替わります</span></p>
     </div>
