@@ -38,7 +38,7 @@ h1{margin:0;font-size:1.15rem;font-weight:900}
 .ms{margin:14px 0 0;font-weight:900;font-size:1.15rem}.eg{margin:4px 0 14px;color:var(--soft)}
 #sy{resize:none;outline:none;display:block;min-height:52px;font-size:1rem}
 .say.has{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px 12px;align-items:center;text-align:left}.say.has .mic{width:60px;height:60px;font-size:1.8rem}.say.has .ms{grid-column:1/-1;order:3;margin:0;font-size:.88rem;color:var(--soft)}.say.has .eg,.say.has~.pv{display:none}.pv{font-size:.82rem;color:var(--soft);margin:10px 0 0;text-align:center}
-.which{margin:14px 0 0;padding:12px;border:2px solid var(--ink);border-radius:12px}.which p{margin:0 0 8px;font-weight:900}.which .pk{margin:0}.which .pk .qn{background:none;font-weight:500;text-decoration:underline;color:var(--soft)}
+#sg.wait{opacity:.3}.fg{background:none;border:0;padding:4px 0 10px;font-size:13px;font-weight:500;text-decoration:underline;color:var(--soft)}.say.has #sy{min-height:92px}.which{margin:14px 0;padding:12px;border:2px solid var(--ink);border-radius:12px}.which p{margin:0 0 8px;font-weight:900}.which .pk{margin:0}.which .pk .qn{background:none;font-weight:500;text-decoration:underline;color:var(--soft)}
 #sg .row b{font-size:1.25rem;font-weight:900}#sg .row em{font-size:2rem}#sg .q{font-size:1rem;font-weight:500}.got{margin:18px 0 0;font-size:.9rem;font-weight:900;color:var(--soft)}
 .sum{display:flex;gap:26px;margin:22px 0 14px;font-weight:800;align-items:baseline;flex-wrap:wrap}
 .sum b{font-size:2.1rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -159,7 +159,9 @@ const FINE=[['連続技',['小手胴','面面','面小手','面胴','小手面�
   ['返し技',['返し胴','返し逆胴','面返し面','面返し小手','小手返し面','小手返し小手']],['抜き技',['抜き胴','面抜き面','小手抜き面','小手抜き小手']],
   ['すり上げ・打ち落とし',['面すり上げ面','面すり上げ胴','小手すり上げ面','小手すり上げ小手','小手打ち落とし面','胴打ち落とし面','切り落とし']],['上段から',['片手面','片手小手','諸手面','諸手小手','上段からの胴','上段からの逆胴']]];
 const REST=FINE.flatMap(x=>x[1]);
-const BASE={sk:[['正面','上下','左右面','早素振り','片手'],[]],kd:[['切り返し','打ち込み','追い込み','掛かり稽古',...WAZA],REST],w:[WAZA,REST]};
+// 素振りの種類(たたんでおくもの)。呼び方の元: 全剣連の部活動指導の手引き、kendoubu.com、kendo-shodan.com、yuma-official、kochi-kendo.jp、ketonkichi.com、kendopark.jp の素振りの一覧
+const SUBURI=['一挙動','二挙動','三挙動','斜め','股割り','踏み込み','中腰','蹲踞','小手','胴','逆胴','突き','小手面','小手面胴','左右胴','開き足','足入れ替え','空間打突','膝抜き','すりかぶり'];
+const BASE={sk:[['正面','上下','左右面','早素振り','片手'],SUBURI],kd:[['切り返し','打ち込み','追い込み','掛かり稽古',...WAZA],REST],w:[WAZA,REST]};
 // 記録の1件(LIST): [{id,at,d,ki,ji,su,memo,w:{技:数。0は数なし},[自分の稽古のk]:数,sk:{素振りの種類:本数。''は種類なし},kd:{基本稽古の中身:数。0は数なし},l:{打たれた技:数},od:{自分の稽古のk:{中身:数}}}]
 // ふりかえり。memo(次に気をつけること)は、次に開いたとき一番上に出す
 const FB=[['good','よかったこと','例：面のあと、まっすぐ抜けられた'],['memo','次に気をつけること','例：打ったあと、左足を引きつける'],['said','先生や相手に言われたこと','例：手元が上がると言われた'],['say','ひとこと','']];
@@ -179,14 +181,14 @@ const ITEMS=[['ki','基本稽古','分'],['ji','地稽古','分'],['su','素振�
 const METS={ki:6.5,ji:7.5};
 const total=o=>Object.values(o||{}).reduce((a,v)=>a+(+v||0),0);
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null||Array.isArray(v)!==Array.isArray(d)?d:v}catch(e){return d}};
-let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', spoken='', said0='', asks=[], picks=new Map(), heard={}, miss='', pos={}, rec=null, micMsg='', plan={where:'道場で',time:60,aim:'技',bare:0}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
+let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[],heard:{}}}, P=null, more=false, unfold=new Set(), aid='', spoken='', said0='', asks=[], picks=new Map(), heard={}, miss='', naming='', pos={}, rec=null, micMsg='', plan={where:'道場で',time:60,aim:'技',bare:0}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
 const mine=h=>h&&/^k-/.test(h.id); // hand のうち、この画面で入れた素振り(id は k-記録のid)
 function pull(){
   days=K.mergeDays(read(K.DAYS_KEY,{}),K.summarize(read(K.LOG_KEY,[]))); hand=read(K.HAND_KEY,[]);
   const su=Object.fromEntries(hand.filter(mine).map(h=>[h.id,h.n]));
   S.list=read(LIST,[]).filter(e=>e&&e.id&&/^\d{4}-\d\d-\d\d$/.test(e.d)).map(e=>({...e,ki:+e.ki||0,ji:+e.ji||0,su:+su['k-'+e.id]||0,memo:String(e.memo||''),good:String(e.good||''),said:String(e.said||''),say:String(e.say||''),w:e.w||{},l:e.l||{},kd:e.kd||{},od:e.od||{}})).map(e=>({...e,sk:total(e.sk)===e.su?e.sk||{}:{'':e.su}}));
   S.goal=String(read(GOAL,{}).t||'');
-  S.menus=read(MENU,[]).filter(m=>m&&m.n&&m.e); const nm=read(NAMES,{}); for(const g of ['sk','kd','w'])S.names[g]=Array.isArray(nm[g])?nm[g].map(String):[];
+  S.menus=read(MENU,[]).filter(m=>m&&m.n&&m.e); const nm=read(NAMES,{}); for(const g of ['sk','kd','w'])S.names[g]=Array.isArray(nm[g])?nm[g].map(String):[]; S.names.heard=nm.heard&&typeof nm.heard==='object'?nm.heard:{};
   S.own=read(OWN,[]).filter(o=>o&&/^o/.test(o.k)); S.kg=+read(KG,0)||0;
 }
 // たたき台のために仮に出した稽古(tmp: 新しく足した、was: 外してあったものを戻した)は、メニューに登録するまで残さない
@@ -238,7 +240,7 @@ function lines(g){const rest=BASE[pool(g)][1],my=S.names[pool(g)],o=box(g,D),all
   const line=x=>`${x==='面'&&g==='kd'?'<h3 class="hd">技</h3>':''}<div class="st">${g==='sk'?`<span>${esc(x)}</span>`:`<button class="nm${x.length>5?' lg':''}" data-tog="${esc(x)}">${esc(x).replace(/^小手(?=.{6})/,'小手<wbr>')}</button>`}${g==='sk'?btns(g+':'+x,x,10,50):btns(g+':'+x,x,1,10)}${my.includes(x)&&!(x in o)?`<button class="del" data-del="${esc(x)}">「${esc(x)}」を外す</button>`:''}</div>`;
   // 種類の行を押すと、その技が開く。入れた技は、たたんでいても見える
   const fold=([t,a])=>{const op=unfold.has(t);return `<button class="row gr" data-grp="${t}" aria-expanded="${op}"><span><b>${t}</b>${op?'':`<small>${a.filter(x=>!(x in o)).slice(0,2).join('、')}${a.filter(x=>!(x in o)).length>2?'など':''}</small>`}</span><em class="no">${op?'−':'＋'}</em></button>${a.filter(x=>op||x in o).map(line).join('')}`};
-  return `${all.filter(x=>!rest.includes(x)).map(line).join('')}${rest.length?FINE.map(fold).join(''):''}${my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：股割り素振り':'ほかの技の名前'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
+  return `${all.filter(x=>!rest.includes(x)).map(line).join('')}${rest.length?(g==='sk'?[['ほかの素振り',SUBURI]]:FINE).map(fold).join(''):''}${my.length<NAME_MAX?`<div class="nw"><input class="line" id="nn" maxlength="12" aria-label="足したい名前" placeholder="${g==='sk'?'例：八の字素振り':'ほかの技の名前'}" autocomplete="off"><button data-new>追加</button></div>`:''}`}
 const row=(key,name,sub,v,u)=>`<button class="row ${hit===key?'hit':''}" data-p="${key}"><span><b>${esc(name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:sub?'<em class="no">›</em>':'<em class="no" aria-label="まだ入れていません">＋</em>'}</button>`;
 const kinds=()=>[...parts('sk',D),...(D.sk['']?[`種類なし ${D.sk['']}本`]:[])];
 const filled=()=>items().some(i=>D[i[0]])||!!D.chk||FB.some(x=>D[x[0]].trim())||[D.w,D.l,D.kd,...Object.values(D.od)].some(o=>Object.keys(o).length>0);
@@ -258,7 +260,7 @@ const VIEW={
   su(){const a=D.draft?0:meas(D.d);return ['素振り',`<div class="tt">合計 <b id="sut"></b>本</div>${a?`<div class="st fix"><span>素振ログで数えた分</span><b>${a}本</b></div>`:''}<div class="st"><span>種類なし</span>${btns('sk:','種類なし',10,50)}</div>${lines('sk')}`]},
   w(){return ['決まった技',`<p class="k">覚えている分だけで大丈夫です。</p>${lines('w')}`]},
   // 話して記録する。声を文字にするのはブラウザの機能(声はGoogleやAppleに送られることがある)。使えない端末では、キーボードのマイクを使ってもらう
-  say(){return ['話して記録する',`<div class="say" id="sb"><button class="mic" id="mic" aria-label="マイク"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><p class="ms" id="ms" role="status"></p><p class="eg">例：基本30分、地稽古20分、面を50本</p><textarea class="line" id="sy" rows="2" maxlength="500" aria-label="話した内容" placeholder="ここを押すと、文字でも入れられます">${esc(spoken)}</textarea></div>${SR?'<p class="pv">声は、文字にするためにGoogleやAppleへ送られることがあります。</p>':''}<div id="sg" aria-live="polite"></div>`,'記録する']},
+  say(){return ['話して記録する',`<div class="say" id="sb"><button class="mic" id="mic" aria-label="マイク"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><p class="ms" id="ms" role="status"></p><p class="eg">例：基本30分、地稽古20分、面を50本</p><textarea class="line" id="sy" rows="2" maxlength="500" aria-label="話した内容" placeholder="ここを押して話すこともできます">${esc(spoken)}</textarea></div>${SR?'<p class="pv">声は、文字にするためにGoogleやAppleへ送られることがあります。</p>':''}<div id="sg" aria-live="polite"></div>`,'記録する']},
   l(){return ['打たれた技',`<p class="k">次の稽古のヒントになります。覚えている分だけで大丈夫です。</p>${lines('l')}`]},
   kd(){return ['基本稽古の中身',`<p class="k">名前だけでも、本数まででも入れられます。</p>${lines('kd')}`]},
   fb(){const l=aim(),open=more||D.say||D.good||D.said||D.chk;return ['ふりかえり',`${S.goal?`<p class="k">目標：${esc(S.goal)}</p>`:''}${field('memo')}<div class="pk" role="group" aria-label="文を選ぶ">${phrases().map(x=>`<button data-hint="${esc(x)}">${esc(x)}</button>`).join('')}</div>${open?field('good')+field('said')+(D.say?field('say'):'')+(l?`<p class="fl">前に決めた「${esc(l)}」は</p><div class="c"><button data-chk="1">できた</button><button data-chk="0">もう少し</button></div>`:''):'<button class="row in" data-more><span><b>もっと書く</b><small>よかったこと、先生や相手に言われたこと</small></span><em class="no">＋</em></button>'}`]},
@@ -295,51 +297,77 @@ function sheet(){
   live();
 }
 // 話した文から、記録を作り直す。前の内容の上に重ねるのは「前回と同じ」「いつもの」「メニューの名前」と言ったときだけ
-const words=()=>({sk:[...BASE.sk[0],...S.names.sk],waza:[...new Set([...BASE.kd[0],...REST,...S.names.kd,...S.names.w])],own:S.own.filter(o=>!o.off&&!o.tmp).map(o=>[o.k,o.n,o.u]),menus:S.menus.map(m=>m.n)});
+const words=()=>({sk:[...BASE.sk[0],...SUBURI,...S.names.sk],waza:[...new Set([...BASE.kd[0],...REST,...S.names.kd,...S.names.w])],own:S.own.filter(o=>!o.off&&!o.tmp).map(o=>[o.k,o.n,o.u]),menus:S.menus.map(m=>m.n)});
+// 前に本人が教えてくれた聞き間違いを、先に直す(S.names.heard: {聞こえた言葉: 稽古の名前})
+// 数のすぐ前にあるときだけ直す。すでにある稽古の名前の一部は覚えない
+let used=[];
+const known=t=>{used=[];for(const h of Object.keys(S.names.heard).sort((a,b)=>b.length-a.length)){const w=S.names.heard[h];
+  t=t.replace(new RegExp(h.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[をがは]?\\s*[\\d０-９〇一二三四五六七八九十百])','g'),()=>{used.push([h,w]);return w})}
+  used=used.map(([h,w])=>[h,w,t.indexOf(w)+w.length-.5]);return t};
+const learn=(x,name)=>{const m=x.t.match(/^(.*?)[をがはもの]?\s*[\d０-９〇一二三四五六七八九十百]+\s*(?:分|本|回)/),h=m&&m[1].trim(),W=words();
+  if(h&&h.length>1&&h.length<=12&&h!==name&&![...W.sk,...W.waza,...W.own.map(o=>o[1]),...ITEMS.map(o=>o[1]),'素振り'].some(n=>n.includes(h)||(n.length>1&&n!==name&&n===h)))S.names.heard[h]=name};
 function hear(){
-  const q=readSay(spoken,words()),plus=(k,n)=>set(k,get(k)+n);
+  const q=readSay(known(spoken),words()),plus=(k,n)=>set(k,get(k)+n);
   S.own=kept(); pos=q.at;
   D=blank(q.day===null?said0:back(q.day)); heard=Object.fromEntries(q.heard.map(([a,b])=>[b,a])); miss='';
+  for(const [h,w] of used)heard[w]=heard[w.replace(/(.)の?素振り$/,'$1')]=h;
   if(q.base){const m=q.base.menu?S.menus.find(m=>m.n===q.base.menu).e:q.base.usual&&S.menus.length===1?S.menus[0].e:newest(main);if(m)fill(m);else miss='前の記録がまだないので、稽古の内容を話してください。'}
   for(const k of ['ki','ji'])if(q[k])set(k,q[k]);
   if(Object.keys(q.sk).length)D.sk={};
   for(const [g,o] of [['sk',q.sk],['kd',q.kd],['w',q.w],['l',q.l]])for(const [n,v] of Object.entries(o)){if(v)set(g+':'+n,v);else if(!(n in D[g]))D[g][n]=0}
   for(const [k,v] of Object.entries(q.own))set(k,v);
+  // 時間で言った素振り(「上下素振り30分」)は、分の稽古として入れる。本数には足さない
+  const mine=(n,u,v,p)=>{let o=S.own.find(o=>!o.off&&o.n===n&&o.u===u);if(!o){if(S.own.filter(o=>!o.off).length>=OWN_MAX)return false;S.own.push(o={k:'o'+uid(),n,u,tmp:true})}set(o.k,(D[o.k]||0)+v);pos[o.k]=Math.min(pos[o.k]??p,p);return true};
+  for(const [n,v] of Object.entries(q.min))if(!mine(n,'分',v,q.at['min:'+n]))q.rest.push(`${n} ${v}分`);
   // 迷うものだけ聞く。c: 候補 [種類, 名前]
   const rest=[],all=[...q.ask];
   for(const t0 of q.rest){const t=unjoin(t0),m=t.match(/^([^\d０-９をとでにがはも、。\s]{2,12})(?:を|が|は)?([\d０-９]+)(分|回)/),at=q.at['?'+t0]??1e4;
     // 決まった入れ先のない稽古(準備体操 10分、素振り 15分)。稽古だと分かる名前はそのまま入れ、分からない名前だけ聞く
-    if(m&&!/休|毎日|車/.test(m[1])){const has=S.own.find(o=>!o.off&&o.n===m[1]&&o.u===m[3]),room=S.own.filter(o=>!o.off).length<OWN_MAX;
-      if(has||room&&PLAIN(m[1])){const o=has||{k:'o'+uid(),n:m[1],u:m[3],tmp:true};if(!has)S.own.push(o);set(o.k,(D[o.k]||0)+num(m[2]));pos[o.k]=Math.min(pos[o.k]??at,at)}
-      else if(room)all.push({t,p:at,n:num(m[2]),u:m[3],c:[['new',m[1],m[3]]]});else rest.push(t)}
+    if(m&&!/休|毎日|車/.test(m[1])){const has=S.own.find(o=>!o.off&&o.n===m[1]&&o.u===m[3]),v=num(m[2]);
+      if((has||PLAIN(m[1]))&&mine(m[1],m[3],v,at)){}else all.push({t,p:at,n:v,u:m[3],c:[]})}
     else if(!m&&/稽古|練習/.test(t)&&span(t)&&!D.ki&&!D.ji)all.push({t,n:span(t),u:'分',c:[['t','ki'],['t','ji']]});
-    else rest.push(t)}
+    else{const b=t.match(/^([^\d０-９、。\s]{2,12}?)(?:を|が|は)?([\d０-９]+)本/);
+      if(b&&(num(b[2])>=10||/振り|打ち|面|小手|胴/.test(b[1])))all.push({t,p:at,n:num(b[2]),u:'本',c:[]});else rest.push(t)}}
   asks=all.filter(x=>{const w=picks.get(x.t);if(!w)return true;
-    if(w==='no'){rest.push(x.t);return false}const k=w[0]==='z'?'kd:'+w[1]:w[0]==='sk'?'sk:'+w[1]:w[1];plus(k,x.n);if(!(k in pos)){pos[k]=x.p??q.at['?'+x.t]??1e4}return false});
+    if(w[0]==='new'){if(!mine(w[1],w[2],x.n,x.p??1e4))rest.push(x.t);return false}
+    if(w[0]==='sk'&&x.u==='分'){const n=w[1]?w[1].replace(/素振り$/,'')+'素振り':'素振り';if(!mine(n,'分',x.n,x.p??q.at['?'+x.t]??1e4))rest.push(x.t);return false}const k=w[0]==='z'?'kd:'+w[1]:w[0]==='sk'?'sk:'+w[1]:w[1];plus(k,x.n);if(!(k in pos)){pos[k]=x.p??q.at['?'+x.t]??1e4}return false});
   for(const [k] of FB)D[k]=(k==='say'?rest:q[k]).join('。').slice(0,200);
   got()}
 // 名前だけで稽古だと分かるもの
 const PLAIN=t=>OTHER.test(t)||/素振り|稽古|練習/.test(t);
 // 残った言葉の中の時間(「1時間半稽古しました」→ 90)
 const span=t=>readSay('基本'+t.replace(/^\D*?(?=[\d０-９一二三四五六七八九十半])/,''),{sk:[],waza:[],own:[],menus:[]}).ki;
-const called=w=>w[0]==='t'?ITEMS.find(i=>i[0]===w[1])[1]:w[0]==='own'?S.own.find(o=>o.k===w[1]).n:w[0]==='sk'?(w[1]?w[1]+'の素振り':'素振り'):w[1];
+// 本人が文字で入れた名前を、入れ先に変えて覚える。分・回は自分の稽古、本は素振りか基本稽古の技
+function named(n,x){const b=n.replace(/(.)の?素振り$/,'$1'),W=words();
+  if(n==='素振り')return ['sk',''];if(ITEMS.some(i=>i[1]===n&&i[0]!=='su'))return ['t',ITEMS.find(i=>i[1]===n)[0]];
+  if(W.waza.includes(n)&&x.u!=='分')return ['z',n];if(W.sk.includes(b))return ['sk',b];
+  if(x.u!=='本')return ['new',n,x.u];
+  if(/素振り$/.test(n)||(Object.keys(D.sk).length&&!Object.keys(D.kd).length)){if(S.names.sk.length<NAME_MAX)S.names.sk.push(b);return ['sk',b]}
+  if(S.names.kd.length<NAME_MAX)S.names.kd.push(n);return ['z',n]}
+const KNOWN=new Set([...BASE.sk[0],...SUBURI]), called=w=>w[0]==='t'?ITEMS.find(i=>i[0]===w[1])[1]:w[0]==='own'?S.own.find(o=>o.k===w[1]).n:w[0]==='sk'?(w[1]?w[1]+(w[1]==='早素振り'?'':KNOWN.has(w[1])?'の素振り':'素振り'):'素振り'):w[1];
 // 読み取った内容。1つずつ大きく出し、押すと直せる
 function got(){const a=meas(D.d),r=(p,n,sub,v,u)=>`<button class="row" data-p="${p}"><span><b>${esc(n)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:'<em class="no">›</em>'}</button>`;
   const h=n=>heard[n]?`「${heard[n]}」と聞こえました`:'', rows=[], add=(k,...x)=>rows.push([pos[k]??1e4,r(...x)]);
   const each=(g,p,t)=>Object.keys(D[g]).forEach(n=>add(g+':'+n,p,n,[t,h(n)].filter(Boolean).join('　'),D[g][n],'本'));
   if(D.ki)add('ki','ki','基本稽古',h('基本稽古'),D.ki,'分'); each('kd','kd',''); if(D.ji)add('ji','ji','地稽古',h('地稽古'),D.ji,'分'); each('w','w','決まった技'); each('l','l','打たれた技');
-  Object.keys(D.sk).filter(n=>D.sk[n]).forEach(n=>add('sk:'+n,'su',n==='早素振り'?n:called(['sk',n]),h(n||'素振り'),D.sk[n],'本')); own().filter(o=>D[o[0]]).forEach(([k,n,u])=>add(k,k,n,n==='素振り'?'':h(n),D[k],u));
+  Object.keys(D.sk).filter(n=>D.sk[n]).forEach(n=>add('sk:'+n,'su',called(['sk',n]),h(n||'素振り'),D.sk[n],'本')); own().filter(o=>D[o[0]]).forEach(([k,n,u])=>add(k,k,n,n==='素振り'?'':h(n),D[k],u));
+  asks.forEach((q,i)=>rows.push([q.p??pos['?'+q.t]??1e4,`<div class="which"><p>「${esc(q.t)}」</p>${naming===q.t?`<div class="nw"><input class="line" id="wn" maxlength="12" aria-label="稽古の名前" placeholder="例：八の字素振り" autocomplete="off" value="${/素振り/.test(q.t)?esc(q.t.replace(/[をはが]?[\d０-９]+(?:分|本|回).*$/,'')):''}"><button data-name="${i}">覚える</button></div>`:`${q.c.length?'<p class="k">もしかして</p>':''}<div class="pk">${q.c.map((w,j)=>`<button data-pick="${i}" data-c="${j}">${esc(called(w))}</button>`).join('')}<button class="qn" data-naming="${i}">${q.c.length?'ちがう名前を入れる':'名前を入れる'}</button></div>`}</div>`]));
+  for(const [h,,at] of used)rows.push([at,`<button class="qn fg" data-forget="${esc(h)}">「${esc(h)}」を覚え直す</button>`]);
   const x=rows.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('') // 話した順
     +FB.filter(z=>D[z[0]]).map(z=>`<button class="row" data-p="fb"><span><small>${z[1]}</small><b class="q">${esc(D[z[0]])}</b></span><em class="no">›</em></button>`).join('');
-  $('sg').innerHTML=(miss?`<p class="fl">${miss}</p>`:'')+asks.map((q,i)=>`<div class="which"><p>「${esc(q.t)}」は、どれですか？</p><div class="pk">${q.c.map((w,j)=>`<button data-pick="${i}" data-c="${j}">${esc(called(w))} ${q.n}${q.u}</button>`).join('')}<button class="qn" data-pick="${i}">どれでもない</button></div></div>`).join('')
+  $('sg').innerHTML=(miss?`<p class="fl">${miss}</p>`:'')
     +(x?`<p class="got">${D.d===back(0)?'今日':D.d===back(1)?'昨日':md(D.d)}の稽古　押すと直せます</p>${x}`:'')+(a&&spoken?`<p class="k sm">このほかに、素振ログで数えた素振り${a}本が入っています。</p>`:'');
   mic()}
+// 話している間は文字だけを出し、話し終わって(文字が止まって)から、読み取った記録を一度に出す
+let busy=0;
+function later(ms){clearTimeout(busy);busy=setTimeout(settle,ms);mic()}
+function settle(){clearTimeout(busy);busy=0;if(P!=='say')return;hear();live()}
 // ---- マイク。1回押すと聞き始め、話し終わると自動で止まる ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const TRY='下の欄を押して、キーボードのマイクで話してください', MORE='文字の欄を押すと、続けて話せます';
-function mic(){if(!$('mic'))return;const on=!!rec;$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-pressed',on);$('sb').classList.toggle('has',!!spoken);
+function mic(){if(!$('mic'))return;const on=!!rec;$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-pressed',on);const typing=document.activeElement===$('sy');$('sb').classList.toggle('has',!!spoken||on||typing);$('sg').classList.toggle('wait',!!busy);
   const y=$('sy');y.style.height='auto';y.style.height=y.scrollHeight+3+'px'; // 話した長さに合わせて広げる
-  $('ms').textContent=on?'聞いています':spoken&&(!SR||micMsg===TRY)?MORE:micMsg||(!SR?TRY:spoken?'マイクを押すと、続けて話せます':'マイクを押して、話してください')}
+  $('ms').textContent=on?(spoken?'聞いています。話し終わると、記録が出ます':'聞いています'):busy?'話し終わると、記録が出ます':!spoken&&typing?'キーボードのマイクを押して、話してください':spoken&&(!SR||micMsg===TRY)?MORE:micMsg||(!SR?TRY:spoken?'マイクを押すと、続けて話せます':'マイクを押して、話してください')}
 // いくつかの聞き取りの候補から、稽古の言葉としていちばん多く読めるものを選ぶ
 const bestOf=a=>{const f=t=>{const q=readSay(t,words());return q.rest.join('').length+q.ask.reduce((n,x)=>n+x.t.length,0)*.8+q.heard.length*.5};return a.map(t=>[f(t),t]).reduce((x,y)=>y[0]<x[0]?y:x)[1]};
 function listen(){
@@ -347,9 +375,9 @@ function listen(){
   micMsg='';if(!SR){mic();$('sy').focus();return}
   const r=rec=new SR(),head=spoken.trim();r.lang='ja-JP';r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
   r.onresult=e=>{if(rec!==r||P!=='say')return;const rs=[...e.results],t=rs.map(x=>x.isFinal?bestOf([...x].map(y=>y.transcript)):x[0].transcript).join('');
-    spoken=(head?head+'。':'')+t;$('sy').value=spoken;hear();live()};
+    spoken=(head?head+'。':'')+t;$('sy').value=spoken;later(2500)};
   r.onerror=e=>{micMsg=e.error==='no-speech'?'もう一度マイクを押して、話してください':e.error==='aborted'?'':TRY};
-  r.onend=()=>{if(rec===r)rec=null;mic()};
+  r.onend=()=>{if(rec===r)rec=null;if(busy)settle();else mic()};
   try{r.start()}catch(e){rec=null;micMsg=TRY}
   mic()}
 function live(){
@@ -380,7 +408,7 @@ const toast=(s,un=true)=>{$('undo').hidden=!un;$('tt').textContent=s;$('toast').
 const keep=()=>{before=JSON.stringify([S.list,hand])};
 
 $('go').onclick=()=>open(back(0));
-const talk=()=>{spoken='';micMsg='';picks.clear();go('say');listen()}; $('talk').onclick=()=>{said0=back(0);open(said0);talk()};
+const talk=()=>{spoken='';micMsg='';picks.clear();naming='';go('say');listen()}; $('talk').onclick=()=>{said0=back(0);open(said0);talk()};
 // キーボードが出ているあいだは、画面をキーボードの上に収める
 const VV=window.visualViewport; function fit(){const b=$('sh').style,on=P==='say'&&VV&&!$('sh').hidden;b.maxHeight=on?VV.height+'px':'';b.height=on?Math.min(VV.height,innerHeight*.94)+'px':'';b.bottom=on?Math.max(0,innerHeight-VV.height-VV.offsetTop)+'px':''}
 if(VV)for(const t of ['resize','scroll'])VV.addEventListener(t,()=>{if(P==='say')fit()}); $('x').onclick=$('ov').onclick=()=>{const e=P==='ask'?D:null;close();if(e)recorded(e)};
@@ -403,8 +431,12 @@ $('last').onclick=e=>{if(e.target.closest('#gb')){D=null;P='goal';aid='';show()}
 $('kb').onclick=()=>{D=null;P='kg';show()};
 $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dataset;
   if(b.id==='mic')listen();
-  else if(q.pick){const x=asks[+q.pick],w=q.c===undefined?'no':x.c[+q.c];
-    if(w[0]==='new'){S.own.push({k:'o'+uid(),n:w[1],u:w[2]});if(!push())return}else picks.set(x.t,w);
+  else if(q.naming){naming=asks[+q.naming].t;got();$('wn').focus();$('wn').select()}
+  else if(q.forget){delete S.names.heard[q.forget];for(const k of [...picks.keys()])if(k.startsWith(q.forget))picks.delete(k);if(push()){hear();live()}}
+  else if(q.name||q.pick){const x=asks[+(q.name||q.pick)];let w;
+    if(q.pick)w=x.c[+q.c];
+    else{const n=$('wn').value.trim();if(!n)return $('wn').focus();w=named(n,x)}
+    picks.set(x.t,w);learn(x,w[0]==='sk'?(w[1]?/素振り$/.test(w[1])?w[1]:w[1]+'素振り':'素振り'):called(w));naming='';if(!push())return;
     hear();live();$('ok').focus({preventScroll:true})}
   else if(q.p){if(q.p==='add')unit='分';go(q.p);}
   else if('talk' in q){said0=D.d;talk()}
@@ -431,7 +463,8 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
   else if(q.v){$('n-'+P).value=set(P,+q.v);live()}
   else if('off' in q){S.own.find(o=>o.k===P).off=true;D[P]=0;delete D.od[P];if(push())go(null)}
   else if(q.u){unit=q.u;live()}};
-$('p').oninput=e=>{if(e.target.id==='sy'){if(rec){const r=rec;rec=null;r.abort()}micMsg='';spoken=e.target.value;hear()}else if(e.target.dataset.hw)D.hw[e.target.dataset.hw]=e.target.value;else if(e.target.dataset.fb)D[e.target.dataset.fb]=e.target.value;else if(e.target.dataset.in)set(e.target.dataset.in,num(e.target.value));live()};
+$('p').addEventListener('focusin',e=>{if(e.target.id==='sy')mic()}); $('p').addEventListener('focusout',e=>{if(e.target.id==='sy')setTimeout(()=>{if(P==='say'){if(busy&&!rec)settle();else mic()}},250)});
+$('p').oninput=e=>{if(e.target.id==='sy'){if(rec){const r=rec;rec=null;r.abort()}micMsg='';spoken=e.target.value;return later(1300)}else if(e.target.dataset.hw)D.hw[e.target.dataset.hw]=e.target.value;else if(e.target.dataset.fb)D[e.target.dataset.fb]=e.target.value;else if(e.target.dataset.in)set(e.target.dataset.in,num(e.target.value));live()};
 $('p').addEventListener('focusin',e=>{if(e.target.dataset.in)e.target.select();});
 $('p').addEventListener('focusout',e=>{const k=e.target.dataset.in;if(k&&e.target.isConnected&&(D||P))e.target.value=get(k)||''});
 $('p').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target.id==='nn')addName();else if(P)$('ok').click();else e.target.blur()}};
@@ -483,6 +516,7 @@ function addOwn(){const n=$('on').value.trim(),msg=t=>{$('om').textContent=t;$('
   if(was){was.off=false;k=was.k}else{k='o'+uid();S.own.push({k,n,u:unit})}
   if(push())go(k)}
 $('ok').onclick=()=>{
+  if(P==='say'&&busy)settle();
   if(P==='say'&&!filled()){if(!asks.length)listen();return}
   const spk=P==='say'; if(spk){D.say=[D.say,...asks.map(x=>x.t)].filter(Boolean).join('。').slice(0,200);P=null}
   if(P==='add')return addOwn();
@@ -508,7 +542,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
     const ids=new Set(S.list.map(e=>e.id)),add=(k.list||[]).filter(e=>e&&e.id&&!ids.has(e.id)).map(e=>key(e));
     for(const x of k.menus||[])if(x&&x.n&&x.e&&S.menus.length<MENU_MAX&&!S.menus.some(y=>y.n===x.n))S.menus.push({...x,e:key(x.e)});
     if(!S.goal&&k.goal)S.goal=String(k.goal).slice(0,60);
-    for(const g of ['sk','kd','w'])S.names[g]=[...new Set([...S.names[g],...((k.names||{})[g]||[]).map(String)])].slice(0,NAME_MAX);
+    for(const g of ['sk','kd','w'])S.names[g]=[...new Set([...S.names[g],...((k.names||{})[g]||[]).map(String)])].slice(0,NAME_MAX);S.names.heard={...(k.names||{}).heard,...S.names.heard};
     S.list=S.list.concat(add);hand=m.hand;
     localStorage.setItem(K.LOG_KEY,JSON.stringify(m.log.slice(-5000)));localStorage.setItem(K.DAYS_KEY,JSON.stringify(m.days));localStorage.setItem(K.GOAL_KEY,JSON.stringify(m.goal));
     if(push()){pull();draw();toast(add.length||m.added?'読み込みました':'新しい記録はありませんでした',false)}
