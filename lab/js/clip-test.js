@@ -37,25 +37,33 @@
     paint();
     shield();
     let note = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { note = s; } } });
+    // 差し替えは大もと(prototype)にも入れる。navigator.mediaDevices だけだと、Safariで作り直されて本物のカメラに戻るおそれがある
+    let asked = 0; const fake = async (ask) => { if (!ask || !ask.video) throw new DOMException('マイクは使いません', 'NotFoundError'); asked++; return cv.captureStream(30); };
+    if (window.MediaDevices) MediaDevices.prototype.getUserMedia = fake;
     const md = navigator.mediaDevices || {}; if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: md });
-    md.getUserMedia = async (ask) => { if (!ask || !ask.video) throw new DOMException('マイクは使いません', 'NotFoundError'); return cv.captureStream(30); };
+    md.getUserMedia = fake; window.__clipKeep = { md, v, cv }; // 途中で片づけられないように持っておく
     const beat = setInterval(() => { try { set.call(store, MARK, JSON.stringify({ sec: Math.round((performance.now() - t0) / 1000), step })); } catch (e) { /* 残せない */ } }, 1000);
     document.open(); document.write(src.replace('data-lab-send', '')); document.close(); // 利用の回数も送らない
     v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
     const until = async (f, sec) => { const a = performance.now(); while (!f()) { if (performance.now() - a > sec * 1000) return false; await nap(100); } return true; };
     if (!await until(() => $('ver') && $('ver').textContent && $('btnCam') && document.readyState === 'complete', 60)) throw new Error('ケンソク！が開きませんでした');
     document.body.append(v); if (v.paused) await v.play();
+    // いま何をしているかを上に出す(見た目がふつうの計測と同じで、動いているか分からなかった。2026-12-30 yuta)
+    const bar = document.createElement('div'); bar.id = 'clipBar'; bar.setAttribute('role', 'status'); bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99998;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#14213d;color:#fff;font:700 16px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none'; document.body.append(bar);
+    const tell = () => { const left = Math.max(0, min * 60 - (performance.now() - a1) / 1000); bar.textContent = step === '計測' ? `動画で確認中 あと約${Math.ceil(Math.max(left, v.duration - v.currentTime))}秒` : step === '速さの計算' ? '動画は終わりました。速さを計算しています' : '動画で確認中 準備しています'; };
+    let a1 = performance.now(); tell(); const telling = setInterval(tell, 500);
     step = '準備'; const a0 = performance.now(); $('btnCam').click();
     if (!await until(() => /計測中/.test($('band').textContent), 180)) throw new Error(`準備OKになりませんでした: ${$('pMain').textContent} ${$('stat').textContent}`);
-    live = true; step = '計測'; const wait = (performance.now() - a0) / 1000, a1 = performance.now();
+    live = true; step = '計測'; const wait = (performance.now() - a0) / 1000; a1 = performance.now(); if (!asked) throw new Error('動画に差し替えられず、本物のカメラで始まりました');
     v.onended = () => { plays++; if ((performance.now() - a1) / 60000 < min) { v.currentTime = 0; v.play(); } else over = true; };
-    await until(() => over, min * 60 + v.duration + 60); over = true; const held = (performance.now() - a1) / 1000;
+    await until(() => { if (!over && !v.ended && v.paused) v.play().catch(() => {}); return over; }, min * 60 + v.duration + 60); over = true; const held = (performance.now() - a1) / 1000;
     step = '速さの計算'; $('btnCam').click(); const a2 = performance.now(); await nap(700);
     await until(() => !/計算中|計算しています|あと約/.test($('help').innerText), 240); const calc = (performance.now() - a2) / 1000;
-    $('btnDiagCopy').click(); await until(() => note, 3); clearInterval(beat); del.call(store, MARK); v.pause();
+    $('btnDiagCopy').click(); await until(() => note, 3); clearInterval(beat); clearInterval(telling); del.call(store, MARK); v.pause();
     done([`動画で確認 ${file.name}(${v.duration.toFixed(0)}秒・${v.videoWidth}x${v.videoHeight})を${plays}回`, `準備OKまで ${wait.toFixed(1)}秒 / 計測 ${held.toFixed(0)}秒 / 速さの計算 ${calc.toFixed(1)}秒`, `結果 ${$('help').innerText.replace(/\s+/g, ' ').slice(0, 160)}`, note].join('\n'));
   }
   function done(text) { // 結果の上に重ねて出す
+    if ($('clipBar')) $('clipBar').remove();
     try { del.call(store, MARK); } catch (e) { /* そのまま */ }
     const d = document.createElement('div'); d.id = 'clipDone'; d.setAttribute('role', 'dialog'); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:#fff;color:#14213d;font:16px/1.6 system-ui,sans-serif;box-shadow:0 -4px 20px rgba(0,0,0,.4)';
     const p = document.createElement('p'); p.style.cssText = 'margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto'; p.textContent = text.split('\n').slice(0, 3).join('\n');
