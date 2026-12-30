@@ -2,7 +2,7 @@
 // 振っている間の竹刀のAIは、ぶれて薄くなったコマで見失う。録画はカメラが動かないので、動かない背景を引けば、薄い竹刀も「手から伸びる細い線」として残る。
 // その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしで水平から60度の高さを通る時の回る速さから出す(撮っている間の測り方と同じ所)。
 // 確かめた動画: 家の録画 17:15(1秒約28コマ)。緑テープの剣先から付けた正解112コマで、向きが12度以内だったのは112(竹刀のAI v5 は82)
-import { openFrames } from './mp4-frames.js?v=20261227n';
+import { openFrames } from './mp4-frames.js?v=20261231b';
 export const N = 120, DEG = 360 / N; // 向きの刻み(3度)
 const RS = []; for (let r = 0.6; r < 2.09; r += 0.07) RS.push(r); // 手からの距離(胴の長さが1)
 const OFFS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => k * 0.12); // 線の横のずれ。まん中の5本が候補、4つ隣が両わき
@@ -135,16 +135,17 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
   for (const k in memo) delete memo[k]; memo.step = '読み込み';
   try {
     if (!v.requestVideoFrameCallback) return null;
-    const ld = wait('loadeddata', 8000); v.src = url; if (!(await ld)) return null;
-    if (!Number.isFinite(v.duration)) { const p = wait('durationchange', 4000); v.currentTime = 1e7; await p; await sleep(50); await seek(0); }
-    const dur = v.duration; if (!Number.isFinite(dur) || dur < 2) return null;
-    await wakeVideo(v); memo.step = '背景';
-    const sc = LONG / Math.max(v.videoWidth, v.videoHeight), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    // iPhone(iOS 26.6)では、src を入れただけの <video> は中身を読みに行かず、loadeddata が来ないまま8秒であきらめていた(2026-12-31 実機: 本数18本に対し、速さが0本)。
+    // すぐ流し始めて読ませる。それでも開けなければ、コマを直接取り出せる録画なら <video> なしで測る
+    const film0 = await openFrames(blob), ld = wait('loadeddata', film0 ? 3000 : 8000); v.src = url; v.load(); v.play().catch(() => {}); const vid = await ld; memo.video = vid; if (!vid && !film0) return null;
+    if (vid && !Number.isFinite(v.duration)) { const p = wait('durationchange', 4000); v.currentTime = 1e7; await p; await sleep(50); await seek(0); }
+    const times0 = film0 ? film0.times : null, dur = vid ? v.duration : Math.max(...times0) + 0.03; if (!Number.isFinite(dur) || dur < 2) return null;
+    if (vid) await wakeVideo(v); memo.step = '背景';
+    const [W, H0] = vid ? [v.videoWidth, v.videoHeight] : film0.size, sc = LONG / Math.max(W, H0), w = Math.round(W * sc), h = Math.round(H0 * sc), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const cx = cv.getContext('2d', { willReadFrequently: true }), grab = (src = v) => { cx.drawImage(src, 0, 0, w, h); return cx.getImageData(0, 0, w, h).data; };
-    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); if (S.length === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * (i + 1) / 22); } memo.bg = `頭出し${S.length}枚`;
-    const film0 = await openFrames(blob); // コマを直接取り出せる録画なら、再生せずに読む(コマが抜けない)。途中でだめになったら、その先は再生して拾う
+    const S = []; for (let i = 0; vid && i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); if (S.length === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * (i + 1) / 22); } memo.bg = `頭出し${S.length}枚`;
     if (film0 && (S.length < 9 || noPic(S))) { // 頭出しでは絵が読めない端末: 録画のコマから、同じ間隔で21枚選ぶ
-      S.length = 0; let n = 0; await film0.read(0, dur, async (f, t) => { if (cancelled()) return false; if (t >= dur * (n + 0.5) / 21) { S.push(grab(f)); n++; } return n < 21; }).catch(() => {}); if (cancelled()) return null; memo.bg = `録画のコマ${S.length}枚`;
+      S.length = 0; let n = 0; await film0.read(0, dur, async (f, t) => { if (cancelled()) return false; if (t >= dur * (n + 0.5) / 21) { S.push(grab(f)); n++; if (n === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * n / 22); } return n < 21; }).catch(() => {}); if (cancelled()) return null; memo.bg = `録画のコマ${S.length}枚`;
     }
     if (S.length < 9 || noPic(S)) return null;
     const bg = makeBg(S, w, h); S.length = 0; onProgress(0.1);
@@ -154,7 +155,8 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const inside = (q) => tm.filter((t) => q.some((a) => t + 0.3 >= a && t + 0.3 < a + CHUNK)).length; let nUse = Math.min(nAll, Math.floor(MAXSEC / CHUNK)); if (tm.length) for (let n = 1; n <= nUse; n++) if (inside(at(n)) >= WANT) { nUse = n; break; }
     const starts = at(nUse);
     const Ps = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0, rate = FAST, tried = false;
-    const chunks = []; let film = film0; memo.step = 'コマ'; memo.read = memo.pose = 0;
+    const chunks = []; let film = film0; // 録画のコマを直接読む(コマが抜けない)。途中でだめになったら、その先は再生して拾う
+    memo.step = 'コマ'; memo.read = memo.pose = 0;
     const speedsOf = (c, E) => swingSpeeds({ ...c, E, front: med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, mpp: 0.5 / med(Ps.map((p) => p[0])), effM, monoM }).filter((s) => s.t >= c.from && s.t < c.to); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
     for (let c = 0; c < starts.length; c++) {
       if (cancelled()) return null; const a = Math.max(0, starts[c] - 0.3), b = Math.min(dur, starts[c] + CHUNK + 0.3); if (!film) await seek(a);
@@ -162,7 +164,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
       const F = [], K = []; let busy = false, lastPose = -1, on = true, lost = false; v.playbackRate = rate;
       const ask = async (t) => { busy = true; lastPose = t; try { const bm = await createImageBitmap(cv), kp = await pose(bm); if (kp) K.push([t, kp]); } catch (e) { /* 次のコマで */ } busy = false; };
       if (film) {
-        try { await film.read(a, b, async (f, t) => { if (cancelled()) return false; if (F.length && t <= F[F.length - 1].t) return true; F.push({ t, img: grab(f) }); part(0.7 * (t - a) / (b - a)); if (t - lastPose >= POSE_GAP) await ask(t); else if (F.length % 4 === 0) await sleep(0); return true; }); } catch (e) { film = null; F.length = K.length = 0; lastPose = -1; await seek(a); }
+        try { await film.read(a, b, async (f, t) => { if (cancelled()) return false; if (F.length && t <= F[F.length - 1].t) return true; F.push({ t, img: grab(f) }); part(0.7 * (t - a) / (b - a)); if (t - lastPose >= POSE_GAP) await ask(t); else if (F.length % 4 === 0) await sleep(0); return true; }); } catch (e) { if (!vid) return null; film = null; F.length = K.length = 0; lastPose = -1; await seek(a); }
         if (cancelled()) return null;
       }
       if (!film) await new Promise((done) => {

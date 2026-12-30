@@ -26,7 +26,7 @@ export function readTable(d) {
     let shift = 0; const el = find(d, trak, 'edts', 'elst'); // 始まりのずれ
     if (el) { const v1 = d.getUint8(el.a), n = d.getUint32(el.a + 4); let p = el.a + 8; for (let i = 0; i < n; i++, p += v1 ? 20 : 12) { const dur = v1 ? Number(d.getBigUint64(p)) : d.getUint32(p), mt = v1 ? Number(d.getBigInt64(p + 8)) : d.getInt32(p + 4); if (mt < 0) shift += dur / mvScale; else { shift -= mt / scale; break; } } }
     for (const s of S) s.t = s.t / scale + shift;
-    return S[0].key && S.every((s) => s.at > 0 && s.n > 0) ? { S, codec, description } : null;
+    return S[0].key && S.every((s) => s.at > 0 && s.n > 0) ? { S, codec, description, size: [d.getUint16(avc1.a + 24), d.getUint16(avc1.a + 26)] } : null;
   }
   return null;
 }
@@ -65,6 +65,6 @@ export async function openFrames(blob) {
         return given;
       } finally { stop = true; for (const f of Q) f.close(); if (dec.state !== 'closed') dec.close(); }
     };
-    return { read, count: S.length, times: S.map((s) => s.t) };
+    return { read, count: S.length, times: S.map((s) => s.t), size: tb.size };
   } catch (e) { return null; }
 }
