@@ -321,3 +321,4 @@ body.mode-monitor #monitorArea.mw-log-on :is(.cam-dock, .zoom-toggle, .zoom-host
 html[data-mw-log] .mw.mw-compact .mw-top { gap: 6px; }
 .mw #mwLog[hidden] { display: none; }
 .mw.mw-log-on .mw-slot.rc.log { visibility: visible; pointer-events: auto; } /* 準備中と結果でも、素振りの記録を開ける */
+.mw.mw-log-on.mw-log-flip .mw-flip { visibility: visible; pointer-events: auto; } /* 準備中は、インカメと外カメラを替えられる(2026-12-30) */
