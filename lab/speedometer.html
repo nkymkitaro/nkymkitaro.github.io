@@ -253,6 +253,7 @@
   .csr { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 1rem; } .csr span { color: var(--soft); }
   .csw { margin-top: 16px; } .csw h3 { margin: 0 0 10px; font-size: 1.25rem; line-height: 1.5; font-weight: 900; text-wrap: pretty; word-break: auto-phrase; }
   .cswp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .cswp2 figure { margin: 0; } .cswp2 :is(img, div) { display: block; width: 100%; aspect-ratio: 1; border-radius: 6px; background: rgba(255,255,255,.08); } .cswp2 div { display: grid; place-items: center; font-size: .85rem; color: var(--soft); } .cswp2 figcaption { font-weight: 900; margin-top: 4px; }
+  .cswr { margin-top: 14px; padding-left: 12px; border-left: 3px solid var(--red); } .cswr b { font-size: .9rem; } .cs .cswr p { margin: 2px 0 0; line-height: 1.6; } .cswr a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-size: .9rem; }
   .cs .cswq { margin-top: 14px; font-size: 1.1rem; font-weight: 900; } .cswa { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 18px; }
   .cswa button { min-height: 48px; border: 2px solid rgba(255,255,255,.7); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-weight: 900; } .cswa button[aria-pressed="true"] { background: #fff; color: var(--n900); }
   .cs .cswp { padding: 6px 0 10px; }
@@ -318,14 +319,14 @@
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter } from './js/swing-after.js?v=20261227n'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, bodyAt, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261230e'; // 撮影画面の中だけ: 終わってから本数を数え直す
-import { changeOf, wordsOf } from './js/swing-words.js?v=20261230e'; // 撮影画面の中だけ: 変わった所を言葉にする
+import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261230e';
+const PAGE_VER = '20261230f';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -866,13 +867,14 @@ let chg = null; const ANS = { aim: 'ねらいどおり', new: '気づかなか�
 function findChange(P, T) {
   chg = null; if (!EMBED || !T || !P.length) return; const c = changeOf(P, T); if (!c) return;
   const at = c.see.map((s) => ({ n: s.n, t: s.t - P[0][0], gap: s.gap }));
-  chg = { ...c, text: wordsOf(c), at: c.top ? at : null, pics: null, ans: '' };
+  chg = { ...c, text: wordsOf(c), at: c.top ? at : null, pics: null, ans: '', ref: studyOf(c, readJ(SESS_KEY).map((x) => x.w && x.w.ref).filter(Boolean).pop()) };
 }
 const sec5 = (x) => (Math.round(x * 20) / 20).toFixed(2); // 骨格は1秒10〜14回なので、0.05秒きざみまで
 function wordsView() {
   if (!chg) return ''; const c = chg, row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
   return `<div class="csw"><h3>${c.text}</h3>${c.at ? `<div class="cswp2">${c.at.map((a, i) => `<figure>${c.pics ? `<img src="${c.pics[i]}" alt="${a.n}本目の振りかぶり">` : `<div>${i ? '' : '写真を用意しています'}</div>`}<figcaption>${a.n}本目</figcaption></figure>`).join('')}</div><p${c.pics ? '' : ' style="visibility:hidden"'}>点線は、${c.at[0].n}本目の手の高さです</p>` : ''}`
     + `${c.gap ? row('1本の間隔', `約${sec5(c.gap[0])} → ${sec5(c.gap[1])}秒`) : ''}${c.same ? row('打ち終わりの手の高さ', 'ほぼ同じ') : ''}`
+    + `<div class="cswr"><b>研究から</b><p>${STUDIES[c.ref].text}</p><a href="${STUDIES[c.ref].url}" target="_blank" rel="noopener">${STUDIES[c.ref].by} ↗</a></div>`
     + `<p class="cswq">ねらいどおりですか？</p><div class="cswa">${Object.entries(ANS).map(([k, x]) => `<button type="button" data-ans="${k}" aria-pressed="${c.ans === k}">${x}</button>`).join('')}</div></div>`;
 }
 document.addEventListener('click', (e) => {
@@ -1594,7 +1596,7 @@ function selfBoxHTML() {
 function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
   if (!sessId || (!logged.size && !fixN)) return;
   const D = downs(), rel = D.filter(isRel).length; let a = readJ(SESS_KEY).filter((x) => x.id !== sessId);
-  a.push({ id: sessId, at: new Date().toISOString(), d: todayStr(), ai: logged.size, n: confirmed || EMBED || recT ? fixN : logged.size, ...(recT ? { rc: recT.length } : {}), rel, edited: confirmed && fixN !== logged.size, confirmed: !!confirmed, det: aiOn() ? `ai-${AI_MODEL}` : recT && !logged.size ? 'pose' : 'color', ver: PAGE_VER, ...(chg ? { w: { text: chg.text, k: chg.k, gap: chg.gap, top: chg.top, ans: chg.ans } } : {}) });
+  a.push({ id: sessId, at: new Date().toISOString(), d: todayStr(), ai: logged.size, n: confirmed || EMBED || recT ? fixN : logged.size, ...(recT ? { rc: recT.length } : {}), rel, edited: confirmed && fixN !== logged.size, confirmed: !!confirmed, det: aiOn() ? `ai-${AI_MODEL}` : recT && !logged.size ? 'pose' : 'color', ver: PAGE_VER, ...(chg ? { w: { text: chg.text, k: chg.k, gap: chg.gap, top: chg.top, ans: chg.ans, ref: chg.ref } } : {}) });
   try { localStorage.setItem(SESS_KEY, JSON.stringify(a.slice(-500))); } catch (e) { /* 残せなくても続ける */ }
 }
 v.addEventListener('ended', () => { if (isFile) setTimeout(fileDone, 300); }); // 最後のコマのあと、計算役の答えを待ってから

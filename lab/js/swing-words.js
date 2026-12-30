@@ -48,3 +48,13 @@ export function wordsOf(c) {
   const tempo = c.gap && (c.gap[1] < c.gap[0] ? ['テンポが上がり', 'テンポが上がっています'] : ['テンポがゆっくりになり', 'テンポがゆっくりになっています']), hand = c.top && `手の上がる高さが${c.top[1] < c.top[0] ? '低く' : '高く'}なっています`;
   return `${c.rest ? `${Math.round(c.rest)}秒あけたあと、${c.k}本目から` : `${c.k}本目あたりから`}${tempo && hand ? `${tempo[0]}、${hand}` : tempo ? tempo[1] : hand}。`;
 }
+
+// ---- 変わった所に合う研究(2026-12-30 yuta「論文を引用するのは面白そう」) ----
+// 決まり: 原文か抄録で数字を確かめたものだけを載せる。何人の、何を調べた研究かを必ず書く。「こうすれば上達する」とは言わない。文は1つ
+export const STUDIES = {
+  lift: { text: '大学の剣道部員20人の面打ちを調べた研究では、竹刀を大きく、速く振り上げることが、打つまでの時間を短くする要素の一つでした。', by: '村瀬ほか、2017年', url: 'https://www.jstage.jst.go.jp/article/ijshs/15/0/15_201611/_article' },
+  fist: { text: '剣道の経験者242人への調査では、振りかぶるときにいちばん意識する所として、約半数が「左こぶし」を挙げました。', by: '植田ほか、2002年', url: 'https://koara.lib.keio.ac.jp/xoonips/modules/xoonips/download.php/AN00135710-00410001-0023.pdf?file_id=61094' },
+  same: { text: '経験者7人と未経験者7人の素振りを比べた研究では、経験者のほうが、1本ごとの竹刀の動きがわずかにそろっていました。', by: '鳥越ほか、2020年', url: 'https://ubi-naist.github.io/paper/JSAI/202003_DOCMAS-WSSIT_torigoe_kendo.pdf' },
+};
+// c: changeOf の答え  last: 前の回に見せた研究。手の高さが変わった回は2つあるので、前と違うほうを見せる
+export const studyOf = (c, last) => (!c.top ? 'same' : (c.gap ? ['lift', 'fist'] : ['fist', 'lift']).find((k) => k !== last));
