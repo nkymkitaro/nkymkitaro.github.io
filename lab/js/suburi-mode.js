@@ -74,7 +74,7 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     } else dropShared();
     if (!ok) {
       const short = link.wantShort || 480;
-      ok = !!(await link.switchLocalCamera(facing, [Math.round(short * 4 / 3), short]));
+      ok = !!(await (app.openLocalCamera ? app.openLocalCamera(facing) : link.switchLocalCamera(facing, [Math.round(short * 4 / 3), short])));
       if (ok) await nextFrame(video, 1500);
     }
     app.recorder.setSuspended(false);
@@ -125,6 +125,19 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     if (busy) return; const a = api(); if (!a) return;
     busy = true; onChange(); let ok = false;
     try { ok = !!(await begin(a)); } finally { busy = false; }
+    if (!ok || want !== open) await set(ok && want); else onChange();
+  }
+
+  // インカメと外カメラを替える(準備中だけ。数え始めたら、途中で映像を替えない)。同時に2つ開けない端末があるので、先に今の映像を手放す。
+  // 開けなければ元の向きで開き直す。替えた向きは撮影画面にも引き継ぐ(shut で、その向きで開き直す)
+  async function flip() {
+    const a = api(); if (busy || !open || !running() || a.began) return;
+    busy = true; onChange(); const old = facing; let ok = false;
+    try {
+      a.stop(); dropShared(); facing = old === 'user' ? 'environment' : 'user';
+      ok = !!(await a.start(facing, null));
+      if (!ok) { a.stop(); facing = old; note('カメラを切り替えられませんでした'); ok = !!(await a.start(facing, null)); }
+    } finally { busy = false; }
     if (!ok || want !== open) await set(ok && want); else onChange();
   }
 
@@ -181,6 +194,8 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     set,
     get want() { return want; },
     openRecord,
+    flip,
+    get canFlip() { const a = api(); return !!(open && !busy && running() && !a.began); },
     // 「記録」のボタン: 準備中なら測るのをやめて開く(見ている間に数え始めない)。結果を見ているときは、そのまま重ねる
     showRecord() { if (running() || busy) set(false); openRecord(); },
     get counting() { const a = api(); return !!(running() && a.began); }, // 準備が終わって、数えている

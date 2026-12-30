@@ -3,7 +3,7 @@
 // 働きは新しく作らず、今の本番のボタンを押して使う(VAR=#btnRewind、録画=#labRec、ディレイ=⚙の秒数ボタン、止める=#btnDelayExit)。
 // 新しい計測の出来事は足さない。映像は端末の中だけ。
 
-import { createSuburiMode } from './suburi-mode.js?v=20261230c';
+import { createSuburiMode } from './suburi-mode.js?v=20261230d';
 
 const $ = (s, r = document) => r.querySelector(s);
 const NAVY = '#0c1636';
@@ -391,7 +391,7 @@ function init() {
   const flip = q('#mwFlip'); const flipSrc = () => $('#btnFlipCam'); const flipDelaySrc = () => $('#btnDelayFlip');
   // 自撮りの絵: カメラの形に、回る矢印2つ。元の絵は横に潰れて見えたので、カメラを高めにした(中山さん 2026-11-07)
   flip.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.4H6.8Q7.5 6.4 7.9 5.7L8.6 4.6Q9 4.2 9.6 4.2H14.4Q15 4.2 15.4 4.6L16.1 5.7Q16.5 6.4 17.2 6.4H19.5A2.4 2.4 0 0 1 21.9 8.8V18.5A2.4 2.4 0 0 1 19.5 20.9H4.5A2.4 2.4 0 0 1 2.1 18.5V8.8A2.4 2.4 0 0 1 4.5 6.4Z"/><path d="M13.6 17.4A4.2 4.2 0 1 1 16.2 14.4"/><path d="M14.7 14.2L15.8 16.3L17.7 15.2"/></svg>'; // 自撮りの絵: 中山さんが描き直した形(線のカメラに、ひと回りの矢印。2026-11-07)
-  flip.addEventListener('click', () => { const b = st.delay ? flipDelaySrc() : flipSrc(); if (b) b.click(); });
+  flip.addEventListener('click', () => { if (sub && sub.open) { sub.flip(); return; } const b = st.delay ? flipDelaySrc() : flipSrc(); if (b) b.click(); });
   // 一時停止・使い方は、⚙の中へ(ふだんは使わない)。元のボタンを押して使う
   { const sh = $('#settingsSheet'); const bar = $('#btnLefty');
     if (sh && bar) {
@@ -419,7 +419,7 @@ function init() {
     // 真ん中の両横はいつもモードのボタン(案B')なので、カメラを追加などは、いつも録画+ディレイのときと同じ置き方(映像の左下)
     area.classList.toggle('mw-idle', false); area.classList.remove('mw-r', 'mw-d');
     if (pending && Date.now() - pending.t > 4000) pending = null;
-    if (sub) { const sig = `${sub.open}|${sub.busy}|${sub.running}`; if (sig !== sync.sub) { sync.sub = sig; changed = true; showLogBtn(); } root.classList.toggle('mw-log-on', sub.open); area.classList.toggle('mw-log-on', sub.open); }
+    if (sub) { const sig = `${sub.open}|${sub.busy}|${sub.running}|${sub.canFlip}`; if (sig !== sync.sub) { sync.sub = sig; changed = true; showLogBtn(); } root.classList.toggle('mw-log-on', sub.open); root.classList.toggle('mw-log-flip', sub.canFlip); area.classList.toggle('mw-log-on', sub.open); }
     if (changed) {
       renderAll();
       // 真ん中にしていた働きが終わっても、そのモードのまま(録画を止めたら録画ボタン。中山さん 2026-11-14)

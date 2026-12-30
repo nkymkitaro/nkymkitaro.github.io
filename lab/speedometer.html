@@ -156,7 +156,7 @@
   .ghost g { transform-origin: 60px 100px; }
   .pskip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); pointer-events: auto; min-height: 48px; padding: 0 26px; background: rgba(7,13,34,.72); border: 2px solid rgba(255,255,255,.85); border-radius: 999px; color: #fff; font-weight: 900; font-size: 1rem; cursor: pointer; white-space: nowrap; } /* 押せるものはボタンの形に(2026-12-10 レビュー: 下線の文字は押しにくい) */
   .prepov.ok .pskip { display: none; }
-  .prep-rep { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 1; pointer-events: auto; min-height: 44px; padding: 0 20px; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; background: rgba(7,13,34,.72); color: #fff; font: inherit; font-weight: 800; font-size: .95rem; white-space: nowrap; } .prep-rep[hidden], .prepov.ok .prep-rep { display: none; }
+  .prep-rep { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 1; pointer-events: auto; min-height: 44px; padding: 0 12px; border: 0; background: none; color: #fff; font: inherit; font-weight: 700; font-size: .9rem; text-decoration: underline; text-underline-offset: 4px; text-shadow: 0 0 4px #000, 0 0 10px #000; white-space: nowrap; } .prep-rep[hidden], .prepov.ok .prep-rep { display: none; }
   .camno { width: min(100%, 340px); text-align: left; line-height: 1.7; } .camno h2 { margin: 0 0 8px; font-size: 1.3rem; font-weight: 900; } .camno p { margin: 0 0 10px; } .help:has(.camno) { background: rgba(7,13,34,.9); } .repnote { margin: 0; font-size: .8rem; color: var(--soft); }
   .pload { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(62%, 280px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.35); overflow: hidden; } /* 読み込みの棒 */
   .pload i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
@@ -319,7 +319,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261230a';
+const PAGE_VER = '20261230d';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -884,7 +884,11 @@ const afterTimes = (fc, t0) => { afterT = fc && fc.T && t0 != null ? fc.T.map((t
 function afterCancel() { afterVideo(null); afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
 async function afterSpeed(blob, show) { // show: 進みと結果を画面に出し直す
   if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterAt = performance.now(); afterLeft = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
-  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onStill: (c) => { if (live()) afterStill(c); }, onProgress: (x) => { if (live()) afterTick(x); } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  let r = null, left = false; const away = () => { if (document.hidden) left = true; }; document.addEventListener('visibilitychange', away);
+  // 計算中に別のアプリへ移ると、録画のコマが読めずに速さが欠ける。戻ってから、はじめから計算し直す(2026-12-30)
+  do { while (document.hidden && live()) await new Promise((z) => setTimeout(z, 300)); left = false; if (!live()) break;
+  try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live() || left, onStill: (c) => { if (live()) afterStill(c); }, onProgress: (x) => { if (live()) afterTick(x); } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  } while (left && live()); document.removeEventListener('visibilitychange', away);
   if (W) { W.close(); if (afterW === W) afterW = null; }
   if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; if (!isFile) afterVideo(blob); saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
@@ -931,6 +935,17 @@ async function keepAwake(on) {
   try { if (on && 'wakeLock' in navigator && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { await wake.release(); wake = null; } } catch (e) { wake = null; }
 }
 document.addEventListener('visibilitychange', () => { if (running && !isFile) keepAwake(true); });
+// 素振りの途中で別のアプリを開いた・画面を消した(yuta 2026-12-30「止まっちゃうかも。回避できないなら、対策を」)。
+// 裏ではスマホがカメラを止めるので、続けては測れない。離れた時に、ここまでの本数を記録して結果にする(そのままページごと消されても、記録は残る)。
+// まだ結果になる本数がないときは止めず、戻ったときにカメラを開き直して続ける(camWatch)
+let leftN = 0;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { if (leftN && !running) toast(`ここまでの${leftN}本を残しました。もう一度押すと、続きを測れます`, 5000); leftN = 0; return; }
+  if (!running || isFile || prepPhase < 2) return;
+  const D = early ? [] : downs(), n = countFrom(wristLog, D.map((x) => x.hitT != null ? x.hitT : x.t), sureT).n;
+  if (Math.max(D.length, n) < 5) return;
+  stopAll(); leftN = logged.size || recT ? fixN : 0;
+});
 
 // ---- 録画(2026-11-24 中山さん「録画できてる方がよさそう」): 素振りの間(準備のあと〜とめるまで)カメラの映像を端末の中に録り、とめたあとに「録画を保存」で書き出す。外には送らない ----
 let rec = null, recChunks = [], recBytes = 0, recUrl = '', recT0 = 0, recDur = 0, recMime = '';
@@ -1195,6 +1210,7 @@ function prepTick(st, vis) {
     if (++prepNoFrame >= 3) { v.play().catch(() => {}); nextFrame(); prepOk = 0; prepRender([], 'カメラの映像を待っています', false); } return;
   }
   prepNoFrame = 0;
+  if (setBox.open) { prepOk = 0; return; } // 設定を見ている間は、始めない
   if (prepLoad()) { poseStuck(); return; }
   const r = (k) => (st[k] || 0) / st.n, luma = st.lumaN ? st.luma / st.lumaN : 128, cut = !!(st.seen && st.edge / st.seen > 0.4);
   // 必要十分: 顔と腕(手首)と竹刀が映っていること(2026-11-24 中山さん「判定が厳しい」)。全身・膝・胴の大きさは見ない
@@ -1205,10 +1221,10 @@ function prepTick(st, vis) {
   slowHist.push(poseFps < 5 || camFps < 25); if (slowHist.length > 3) slowHist.shift();
   if (slowHist.length === 3 && slowHist.every(Boolean) && !prepSpoken.has('slow')) { prepSpoken.add('slow'); if (!EMBED) toast('このスマホでは、数え落としが出ることがあります'); }
   let iss = null, key = '';
-  const dark = ['もう少し明るい場所へお願いします', '少し暗いようです。明るい場所へお願いします'];
+  const dark = ['明るい場所へお願いします', '少し暗いようです。明るい場所へお願いします'];
   if (!c.still) { iss = ['スマホを置いて、固定してください', 'スマホを置いて、固定してください']; key = 'still'; }
   else if (!c.bright) { iss = ['暗いです。明かりをつけてください', '少し暗いです。明かりをつけてください']; key = 'dark'; }
-  else if (!c.arm || !c.face) { iss = luma < 45 ? dark : [c.arm ? '顔が映るようにしてください' : '顔と腕が映るようにしてください', '顔と腕が映るようにしてください']; key = 'arm'; }
+  else if (!c.arm || !c.face) { iss = luma < 45 ? dark : [c.arm ? '顔を映してください' : '顔と腕を映してください', '顔と腕を映してください']; key = 'arm'; }
   else if (!c.sword) { iss = luma < 45 ? dark : cut ? ['竹刀が切れています。少し離れてください', '竹刀が切れています。少し離れてください'] : ['竹刀を構えてください', '竹刀を、構えてください']; key = 'sword'; }
   const ok = !iss;
   if (performance.now() - prepPhaseAt < 3000) iss = null; // はじめの3秒は、置いて構える時間。何も言わない

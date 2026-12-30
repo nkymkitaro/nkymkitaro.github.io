@@ -1408,6 +1408,7 @@ document.addEventListener('keydown', (e) => {
 // 録画は通常のページ(index.html)と試作ページ(lab/multi-rec.html、<html data-lab>)の両方で動く
 {
   window.kendoVarApp = {
+    openLocalCamera, // 素振ログで替えた向きを引き継ぐ(lab/js/suburi-mode.js)
     cameraLink,
     recorder,
     player,

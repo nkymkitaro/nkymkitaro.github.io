@@ -39,11 +39,11 @@ const started = (f, ms) => f.waitForFunction(() => document.body.classList.conta
 const words = async (f) => (await f.locator('#prep').innerText()).trim().split('\n')[0];
 
 // 始める → 準備OK → 振る → とめる → 本数が合う・記録に残る
-async function whole(o, f, go, stop, { n = 6, wait = 40000, slack = 0 } = {}) {
+async function whole(o, f, go, stop, { flip = false, n = 6, wait = 40000, slack = 0 } = {}) {
   const t0 = Date.now(); await go();
   await started(f, wait).catch(async () => { throw new Error(`${wait / 1000}秒たっても始まらない。画面の言葉「${await words(f)}」`); });
   const ready = (Date.now() - t0) / 1000;
-  await sleep(1000 * await o.page.evaluate((k) => __cam.swing(k), n));
+  await sleep(1000 * await (flip ? f : o.page).evaluate((k) => __cam.swing(k), n));
   await stop();
   const got = await result(f, 6000);
   must(Math.abs(got.n - n) <= slack, `${n}本振って ${got.n}本`); must(got.log === got.n, `記録に残ったのは ${got.log}本`); must(!o.errors.length, `画面のエラー: ${o.errors[0]}`);
@@ -67,7 +67,18 @@ async function inside(o, more) {
   await p.waitForSelector('.mw-wheel'); await sleep(1500); let f = null;
   const turn = async () => { await p.getByText('素振ログ', { exact: true }).first().click({ force: true }); f = await frame(); await f.waitForLoadState(); };
   await turn();
+  if (more && more.flip) { await p.waitForSelector('.mw-log-flip', { timeout: 40000 }); await p.click('#mwFlip', { timeout: 3000 }); await sleep(300); await f.waitForFunction(() => mitoriEmbed.running, null, { timeout: 8000 }); }
   return whole(o, f, async () => {}, () => p.click('.mw-main'), more);
+}
+// 素振りの途中で別のアプリへ移り、カメラも取られた: そこまでの本数が記録に残り、戻ると結果が見え、もう一度押すと続きを測れること
+async function away(o) {
+  const p = o.page, hide = (x) => p.evaluate((h) => { for (const k of ['hidden', 'visibilityState']) Object.defineProperty(document, k, { configurable: true, get: () => (k === 'hidden' ? h : h ? 'hidden' : 'visible') }); document.dispatchEvent(new Event('visibilitychange')); }, x);
+  await p.click('#btnCam'); await started(p, 40000); await sleep(1000 * await p.evaluate(() => __cam.swing(6)));
+  await hide(true); await p.evaluate(() => __cam.kill());
+  const kept = await p.evaluate(() => (JSON.parse(localStorage.getItem('mitori.kensoku.sess') || '[]').pop() || {}).n); must(kept === 6, `離れた時に残ったのは ${kept}本`);
+  await sleep(2000); await hide(false); await p.getByText('ここまでの6本を残しました').waitFor({ timeout: 3000 });
+  await p.click('#btnCam'); await started(p, 40000); await sleep(1000 * await p.evaluate(() => __cam.swing(6))); await p.click('#btnCam');
+  const got = await result(p, 6000); must(got.n === 6 && got.log === 12, `続きは ${got.n}本、今日の合計 ${got.log}本`); must(!o.errors.length, `画面のエラー: ${o.errors[0]}`); return '6本を残し、続きの6本と合わせて12本';
 }
 // AIのファイルが届かない: 「構える」のまま黙らず、理由が画面に出ること
 async function says(o, want, ms) {
@@ -109,6 +120,8 @@ const LIGHT = [
   ['ケンソク！を直接開く', async () => { const o = await open(KENSOKU); return [o, () => direct(o)]; }],
 ];
 const HEAVY = [
+  ['撮影画面の中で、カメラを替えてから振る', async () => { const o = await open(MITORI); return [o, () => inside(o, { flip: true })]; }],
+  ['素振りの途中で別のアプリへ', async () => { const o = await open(KENSOKU); return [o, () => away(o)]; }],
   ['撮影画面の中で、4本だけ振っても結果が出る', async () => { const o = await open(MITORI); return [o, () => inside(o, { n: 4, slack: 1 })]; }],
   ['AIのファイルが遅い(1秒3MB)', async () => { const o = await open(KENSOKU, { net: { rate: 3e6 } }); return [o, () => direct(o)]; }],
   ['AIのファイルが途中で止まり、つなぎ直すと届く', async () => { const o = await open(KENSOKU, { net: { stall: 1 } }); return [o, () => direct(o)]; }],
