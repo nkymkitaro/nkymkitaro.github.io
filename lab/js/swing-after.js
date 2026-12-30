@@ -97,7 +97,7 @@ export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
     const at = (L) => Math.min(30, Math.hypot(vh[0] - w * L * Math.sin(r), vh[1] + w * L * Math.cos(r)));
     if (Math.sign(-Math.sin(r) * w) !== front) continue; // 前へ下りる動きだけ
     if (out.length && t - out[out.length - 1].t < 0.25) continue;
-    out.push({ t, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
+    out.push({ t, w: Math.abs(w) * 180 / Math.PI, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
   }
   return out;
 }

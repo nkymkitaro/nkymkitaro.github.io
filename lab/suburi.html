@@ -92,22 +92,22 @@
 </div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js?v=20261218a';
+import * as K from './js/kensoku-log.js?v=20261231c';
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
 const DEMO = qs.has('demo'); // 見本(?demo=1 は40日ぶん、?demo=one は1本、?demo=none は0本)。端末の記録は読まず、書きもしない
 const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
-const f1 = (x) => (x == null ? '--' : x.toFixed(1));
+const f1 = (x) => (x == null ? '--' : String(Math.round(x)));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function load() {
-  if (DEMO) { const log = K.demoLog(qs.get('demo')); return { days: K.summarize(log), goal: { count: 100, avg: 13 } }; }
+  if (DEMO) { const log = K.demoLog(qs.get('demo')); return { days: K.inOmega(K.summarize(log)), goal: { count: 100, avg: null } }; }
   const hand = read(K.HAND_KEY, []); // 手で入れた本数(本数・目標にだけ効く)
   // 記録の画面と同じく、日ごとのまとめを残しながら読む(1本ごとの記録は5,000本で古いものから消えるため)
   const days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(read(K.LOG_KEY, [])));
   try { localStorage.setItem(K.DAYS_KEY, JSON.stringify(days)); } catch (e) { /* 残せなくても表示はする */ }
-  return { days: K.withHand(days, hand), goal: read(K.GOAL_KEY, { count: null, avg: null }) };
+  return { days: K.inOmega(K.withHand(days, hand)), goal: { ...read(K.GOAL_KEY, { count: null }), avg: null } }; // 平均の目標は m/秒 で決めたものなので出さない
 }
 
 function render() {
@@ -129,14 +129,14 @@ function render() {
   let n7 = 0; for (let i = 0; i < 7; i++) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); n7 += K.countOn(days, K.dayOf(x)); } // 本数は手で入れた分も
   const best7 = d7.length ? Math.max(...d7.map((p) => p.best)) : null;
   recent.innerHTML = `<h2><span class="lb">最近7日</span>${tool ? `<span class="sub">${esc(tool)}</span>` : ''}</h2>
-    <div class="stats"><div><div class="k">平均</div><div class="v">${f1(avg7)}</div><span class="u">m/秒</span></div>
-    <div><div class="k">最高</div><div class="v">${f1(best7)}</div><span class="u">m/秒</span></div>
+    <div class="stats"><div><div class="k">平均</div><div class="v">${f1(avg7)}</div><span class="u">度/秒</span></div>
+    <div><div class="k">最高</div><div class="v">${f1(best7)}</div><span class="u">度/秒</span></div>
     <div><div class="k">本数</div><div class="v">${n7}</div><span class="u">本</span></div></div>
     <svg id="spark" role="img" aria-label="14日の平均の推移"></svg>`;
   if (tool) drawSpark(K.lastDays(days, tool, today, 14)); else $('spark').remove();
   // 記録の一覧(新しい5日)。詳しくは記録の画面へ
   const dates = [...new Set(Object.values(days).filter((s) => !s.old).map((s) => s.d))].sort().reverse().slice(0, 5);
-  const rows = dates.map((d) => { const dd = new Date(`${d}T12:00:00`); const s = list.find((x) => x.d === d); return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${'日月火水木金土'[dd.getDay()]})</td><td>${K.countOn(days, d)}</td><td>${s ? (s.sum / s.n).toFixed(1) : '—'}</td><td>${s ? s.best.toFixed(1) : '—'}</td></tr>`; }).join('');
+  const rows = dates.map((d) => { const dd = new Date(`${d}T12:00:00`); const s = list.find((x) => x.d === d); return `<tr><td>${dd.getMonth() + 1}/${dd.getDate()}(${'日月火水木金土'[dd.getDay()]})</td><td>${K.countOn(days, d)}</td><td>${s ? f1(s.sum / s.n) : '—'}</td><td>${s ? f1(s.best) : '—'}</td></tr>`; }).join('');
   sl.hidden = false;
   sl.innerHTML = `<h2><span class="lb">素振ログ</span></h2><table><thead><tr><th>日付</th><th>本数</th><th>平均</th><th>最高</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="more"><a class="btn" href="kensoku-record.html${DEMO ? location.search : ''}">素振ログを見る ›</a></div>`;
@@ -158,7 +158,7 @@ function drawSpark(pts) {
   const svg = $('spark'); if (!svg) return;
   const W = Math.round(svg.getBoundingClientRect().width) || 340; const H = 56;
   const vals = pts.filter((p) => p.avg != null).map((p) => p.avg);
-  const lo = Math.max(0, Math.min(...vals) - 1.5); const hi = Math.max(...vals) + 0.5;
+  const lo = Math.max(0, Math.min(...vals) - 75); const hi = Math.max(...vals) + 25;
   const bw = W / pts.length; let s = '';
   pts.forEach((p, i) => {
     const x = i * bw + bw * 0.18; const w = bw * 0.64;

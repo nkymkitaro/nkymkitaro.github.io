@@ -13,6 +13,12 @@ export const SESS_KEY = 'mitori.kensoku.sess';
 // 速さを「打つ瞬間(前60度)」で測るようにした時刻(8b764aa)。これより前で、測り方の印 m がない記録は「最速」で測った古い記録
 export const HIT60_SINCE = Date.parse('2026-11-23T15:07:05+09:00');
 
+// 角速度(度/秒)。画面に出す速さは、2026-12-31 からこれ(yuta「個人的には角速度がいい」)。竹刀の長さやしなりの仮定が入らない。
+// 前の記録には w が無いので、同じ棒の上の2か所(剣先と、全長の1/4だけ手元寄りの物打ち)の速さの差 ÷ その間の長さ から出す。残す形(m/秒)は変えない
+export const toolCm = (tool) => { const m = /(\d+(?:\.\d+)?)\s*$/.exec(tool || ''); return m ? Number(m[1]) : 101.5; }; // 木刀(形の大刀)は 101.5cm
+export const degPerSec = (tip, mono, cm) => Math.max(0, tip - mono) / (cm * 0.0025) * 180 / Math.PI;
+export const omegaOf = (r) => (r.w > 0 ? r.w : r.mono > 0 ? degPerSec(r.tip, r.mono, toolCm(r.tool)) : 0);
+
 const pad = (n) => String(n).padStart(2, '0');
 // 端末の時計の日付(0時で区切る)
 export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -30,9 +36,9 @@ export function summarize(log) {
     }
     const k = keyOf(d, tool, old);
     const s = out[k] || (out[k] = { d, tool, old, n: 0, sum: 0, best: 0 });
-    s.n += 1; s.sum += v; s.best = Math.max(s.best, v);
+    s.n += 1; s.sum += v; s.best = Math.max(s.best, v); const w = omegaOf(r); s.ws = (s.ws || 0) + w; s.wb = Math.max(s.wb || 0, w);
   }
-  for (const s of Object.values(out)) { s.sum = +s.sum.toFixed(2); s.best = +s.best.toFixed(2); }
+  for (const s of Object.values(out)) { s.sum = +s.sum.toFixed(2); s.best = +s.best.toFixed(2); if (s.ws) { s.ws = Math.round(s.ws); s.wb = Math.round(s.wb); } }
   return out;
 }
 
@@ -41,6 +47,11 @@ export function mergeDays(stored, fresh) {
   const out = { ...(stored || {}) };
   for (const [k, s] of Object.entries(fresh)) if (!out[k] || s.n >= out[k].n) out[k] = s;
   return out;
+}
+
+// 日ごとのまとめの速さを、角速度で見る形にする(表示用。残すほうは m/秒 のまま)。角速度が分からない古いまとめは、本数だけにする
+export function inOmega(days) {
+  return Object.fromEntries(Object.entries(days).map(([k, s]) => [k, s.hand || s.cnt ? s : s.ws > 0 ? { ...s, sum: s.ws, best: s.wb } : { ...s, cnt: true }]));
 }
 
 // 道具ごとの日の並び(古い測り方は除く)。新しい順
