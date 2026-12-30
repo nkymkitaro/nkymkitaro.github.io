@@ -1,7 +1,7 @@
 // swing-words.test.mjs: とめたあとに、変わった所を言葉にする計算(lab/js/swing-words.js)のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeOf, wordsOf } from '../lab/js/swing-words.js';
+import { changeOf, wordsOf, studyOf, STUDIES } from '../lab/js/swing-words.js';
 
 // S: [[前の振りからの間隔, 手の高さ, 胴の写る長さ], …] → 骨格の記録(1秒14回)と、振りの時刻。1本ごとに少しだけゆらす
 function make(S) {
@@ -29,3 +29,9 @@ test('変わっていない・少しだけ・本数が少ないときは、何�
 test('途中の休みは、テンポの変化にしない', () => assert.equal(say([...rep(10, 0.7, 0.3), [5, 0.3], ...rep(9, 0.7, 0.3)]), null));
 test('休みのあとから変わったときは、休みのことも言う', () => assert.equal(say([...rep(10, 0.7, 0.4), [5, 0.2], ...rep(9, 0.7, 0.2)]), '5秒あけたあと、11本目から手の上がる高さが低くなっています。'));
 test('立つ場所が変わって体の写る大きさが変わったら、手の高さは言わない', () => assert.equal(say([...rep(10, 0.7, 0.4, 0.3), ...rep(10, 0.7, 0.2, 0.24)]), null));
+test('研究: 変わった所に合うものを1つ。手の高さのときは、前の回と違うほう。どれにも人数・年・出典がある', () => {
+  assert.equal(studyOf({ gap: [1, 2], top: null }), 'same');
+  assert.equal(studyOf({ gap: [1, 2], top: [1, 2] }), 'lift'); assert.equal(studyOf({ gap: [1, 2], top: [1, 2] }, 'lift'), 'fist');
+  assert.equal(studyOf({ gap: null, top: [1, 2] }), 'fist'); assert.equal(studyOf({ gap: null, top: [1, 2] }, 'fist'), 'lift');
+  for (const s of Object.values(STUDIES)) { assert.match(s.text, /\d+人/); assert.match(s.by, /\d{4}年/); assert.match(s.url, /^https:/); }
+});
