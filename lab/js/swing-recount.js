@@ -13,6 +13,11 @@ export function wristHeight(kp) {
   if (torso <= 0) return null;
   return (s - W.reduce((m, q) => m + q[1] * q[2], 0) / w) / torso;
 }
+// 骨格 → [胴の写る長さ, 肩の横の位置, 肩の高さ](絵の高さ・幅・高さに対する割合)。とめたあとに言葉と写真を作るのに使う(swing-words.js)
+export function bodyAt(kp, W, H) {
+  const avg = (ids, k) => { const Q = ids.map((i) => kp[i]).filter((q) => q && q[2] > 0.2); return Q.length ? Q.reduce((m, q) => m + q[k], 0) / Q.length : NaN; }, y = avg([5, 6], 1);
+  return [(avg([11, 12], 1) - y) / H, avg([5, 6], 0) / W, y / H];
+}
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
