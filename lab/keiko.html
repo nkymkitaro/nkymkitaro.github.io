@@ -32,13 +32,13 @@ h1{margin:0;font-size:1.15rem;font-weight:900}
 .row.in+.row.in{margin-top:0;border-top:0}.line+.pk{margin-top:10px}
 .go{display:block;width:100%;min-height:60px;background:#fff;color:var(--ink);font-size:1.15rem;font-weight:900;border-radius:12px}
 .go.sub{background:none;color:#fff;box-shadow:inset 0 0 0 2px #fff;min-height:52px;font-size:1rem;margin-top:10px}
-#talk svg{font-size:1.5rem;vertical-align:-.3em;margin-right:8px}
+#talk{color:#fff;font-size:.92rem;margin:4px 0 -14px}.quick{display:grid;gap:8px}.quick .tile{background:#fff;color:var(--ink);min-height:66px;padding:10px 16px;border-radius:12px}.quick .tile b{font-size:1.15rem}.quick .tile small{white-space:normal}.quick .done{background:none;color:#fff;box-shadow:inset 0 0 0 2px #fff}.quick .done small{color:#fff}
 .say{text-align:center;padding:10px 0 4px}.mic{width:112px;height:112px;border-radius:50%;background:var(--ink);color:#fff;font-size:3.2rem;line-height:0;display:inline-grid;place-items:center}
 .mic.on{background:var(--red);animation:mic 1.4s infinite}@keyframes mic{0%{box-shadow:0 0 0 0 rgba(214,35,27,.45)}100%{box-shadow:0 0 0 22px rgba(214,35,27,0)}}
 .ms{margin:14px 0 0;font-weight:900;font-size:1.15rem}.eg{margin:4px 0 14px;color:var(--soft)}
 #sy{resize:none;outline:none;display:block;min-height:52px;font-size:1rem}
 .say.has{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px 12px;align-items:center;text-align:left}.say.has .mic{width:60px;height:60px;font-size:1.8rem}.say.has .ms{grid-column:1/-1;order:3;margin:0;font-size:.88rem;color:var(--soft)}.say.has .eg,.say.has~.pv{display:none}.pv{font-size:.82rem;color:var(--soft);margin:10px 0 0;text-align:center}
-#sg.wait{opacity:.3}.fg{background:none;border:0;padding:4px 0 10px;font-size:13px;font-weight:500;text-decoration:underline;color:var(--soft)}.say.has #sy{min-height:92px}.which{margin:14px 0;padding:12px;border:2px solid var(--ink);border-radius:12px}.which p{margin:0 0 8px;font-weight:900}.which .pk{margin:0}.which .pk .qn{background:none;font-weight:500;text-decoration:underline;color:var(--soft)}
+#sg.wait{opacity:.3}.nosr .mic{display:none}.say.nosr{display:block}.say.has.nosr .ms{margin:0 0 8px}.fg{background:none;border:0;padding:4px 0 10px;font-size:13px;font-weight:500;text-decoration:underline;color:var(--soft)}.say.has #sy{min-height:92px}.which{margin:14px 0;padding:12px;border:2px solid var(--ink);border-radius:12px}.which p{margin:0 0 8px;font-weight:900}.which .pk{margin:0}.which .pk .qn{background:none;font-weight:500;text-decoration:underline;color:var(--soft)}
 #sg .row b{font-size:1.25rem;font-weight:900}#sg .row em{font-size:2rem}#sg .q{font-size:1rem;font-weight:500}.got{margin:18px 0 0;font-size:.9rem;font-weight:900;color:var(--soft)}
 .sum{display:flex;gap:26px;margin:22px 0 14px;font-weight:800;align-items:baseline;flex-wrap:wrap}
 .sum b{font-size:2.1rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -126,7 +126,7 @@ footer p{margin:0}
 </style>
 </head>
 <body>
-<header><div class="w"><h1>稽古の記録</h1><div class="last" id="last"></div><button class="go" id="talk"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>話して記録する</button><button class="go sub" id="go">選んで記録する</button></div></header>
+<header><div class="w"><h1>稽古の記録</h1><div class="last" id="last"></div><div class="quick" id="quick"></div><button class="go" id="go"></button><button class="tx" id="talk">声で入れる</button></div></header>
 <main class="w">
   <div class="sum" id="sum"></div>
   <button class="tx" id="kb" style="font-size:.88rem"></button><a class="tx" id="gr" href="kensoku-record.html" style="font-size:.88rem;display:inline-flex;align-items:center;color:inherit">素振りのグラフを見る</a>
@@ -148,7 +148,7 @@ footer p{margin:0}
 
 <script type="module">
 import * as K from './js/kensoku-log.js?v=20261218a';
-import {readSay,unjoin,OTHER} from './js/keiko-say.js?v=20261230d';
+import {readSay as readSay0,unjoin,OTHER} from './js/keiko-say.js?v=20261230e';
 const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal', NOASK='mitori.keiko.noask'; // NOASK: 「今回はしない」と答えた中身(同じ中身では、もう聞かない)
  // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
 // 候補。[いつも見せるもの, 種類ごとにたたんでおくもの]
@@ -221,6 +221,8 @@ function draw(){
   const t=back(0), m=newest(e=>e.memo);
   $('last').innerHTML=S.goal?`<button class="gl" id="gb"><small>目標</small><b>${esc(S.goal)}</b></button>${m?`<p class="nx">次は：${esc(m.memo)}</p>`:''}`
     :m?`<small>次に気をつけること　${md(m.d)}の稽古から</small><p>${esc(m.memo)}</p><button class="tx" id="gb">目標を決める</button>`:'<p>今日の稽古から残せます。</p><button class="tx" id="gb">目標を決める</button>';
+  const qs=quicks();$('quick').innerHTML=qs.map(([n,e],i)=>{const d=doneToday(e);return `<button class="tile${d?' done':''}" data-qk="${i}"><b>${d?'✓ ':''}${esc(n)}</b><small>${d?'今日の分を記録しました。押すと直せます':esc(say(e))}</small></button>`}).join('');
+  $('go').className=qs.length?'go sub':'go';$('go').textContent=qs.length?'ちがう内容で記録する':'今日の稽古を記録する';
   const [y,mo]=view.split('-').map(Number), n=new Date(y,mo,0).getDate(), lead=(new Date(y,mo-1,1).getDay()+6)%7;
   const ds=[...Array(n)].map((_,i)=>`${view}-${p2(i+1)}`), es=S.list.filter(e=>e.d.startsWith(view));
   const min=es.reduce((a,e)=>a+mins(e),0), su=es.reduce((a,e)=>a+e.su,0)+ds.reduce((a,d)=>a+meas(d),0), k=es.reduce((a,e)=>a+kcal(e),0);
@@ -257,10 +259,11 @@ const field=k=>{const [,n,h]=FB.find(x=>x[0]===k);return `<label class="fl" for=
 // 自分が前に書いた文を先に、あとは決まった文。合わせて8つまで
 const phrases=()=>[...new Set([...S.list.filter(e=>e.memo&&e.memo.length<=16).sort((a,b)=>a.d<b.d?1:-1).map(e=>e.memo).slice(0,4),...PHRASES])].slice(0,8);
 const VIEW={
-  su(){const a=D.draft?0:meas(D.d);return ['素振り',`<div class="tt">合計 <b id="sut"></b>本</div>${a?`<div class="st fix"><span>素振ログで数えた分</span><b>${a}本</b></div>`:''}<div class="st"><span>種類なし</span>${btns('sk:','種類なし',10,50)}</div>${lines('sk')}`]},
+  // ふだんは合計の本数だけ。種類は、押した人にだけ出す(入れてあるときは、はじめから出す)
+  su(){const a=D.draft?0:meas(D.d),named=Object.keys(D.sk).some(n=>n&&D.sk[n]),op=named||unfold.has('種類');return ['素振り',`${op||a?`<div class="tt">合計 <b id="sut"></b>本</div>`:''}${a?`<div class="st fix"><span>素振ログで数えた分</span><b>${a}本</b></div>`:''}${op?`<div class="st"><span>種類なし</span>${btns('sk:','種類なし',10,50)}</div>${lines('sk')}`:`${big('sk:','本',10)}<div class="c">${[50,100,200].map(n=>`<button data-add="sk:" data-n="${n}">＋${n}</button>`).join('')}</div><button class="row in" data-grp="種類" aria-expanded="false"><span><b>種類ごとに入れる</b><small>正面、左右面、早素振りなど</small></span><em class="no">›</em></button>`}`]},
   w(){return ['決まった技',`<p class="k">覚えている分だけで大丈夫です。</p>${lines('w')}`]},
   // 話して記録する。声を文字にするのはブラウザの機能(声はGoogleやAppleに送られることがある)。使えない端末では、キーボードのマイクを使ってもらう
-  say(){return ['話して記録する',`<div class="say" id="sb"><button class="mic" id="mic" aria-label="マイク"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><p class="ms" id="ms" role="status"></p><p class="eg">例：基本30分、地稽古20分、面を50本</p><textarea class="line" id="sy" rows="2" maxlength="500" aria-label="話した内容" placeholder="ここを押して話すこともできます">${esc(spoken)}</textarea></div>${SR?'<p class="pv">声は、文字にするためにGoogleやAppleへ送られることがあります。</p>':''}<div id="sg" aria-live="polite"></div>`,'記録する']},
+  say(){return ['話して記録する',`<div class="say${SR?'':' nosr'}" id="sb"><button class="mic" id="mic" aria-label="マイク"><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5" fill="currentColor"/><path d="M5 11v.5a7 7 0 0 0 14 0V11M12 18.5V22M8.5 22h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><p class="ms" id="ms" role="status"></p><p class="eg">例：基本30分、地稽古20分、面を50本</p><textarea class="line" id="sy" rows="2" maxlength="500" aria-label="話した内容" placeholder="${SR?'文字でも入れられます':'例：基本30分、地稽古20分'}">${esc(spoken)}</textarea></div>${SR?'<p class="pv">声は、文字にするためにGoogleやAppleへ送られることがあります。</p>':''}<div id="sg" aria-live="polite"></div>`,'記録する']},
   l(){return ['打たれた技',`<p class="k">次の稽古のヒントになります。覚えている分だけで大丈夫です。</p>${lines('l')}`]},
   kd(){return ['基本稽古の中身',`<p class="k">名前だけでも、本数まででも入れられます。</p>${lines('kd')}`]},
   fb(){const l=aim(),open=more||D.say||D.good||D.said||D.chk;return ['ふりかえり',`${S.goal?`<p class="k">目標：${esc(S.goal)}</p>`:''}${field('memo')}<div class="pk" role="group" aria-label="文を選ぶ">${phrases().map(x=>`<button data-hint="${esc(x)}">${esc(x)}</button>`).join('')}</div>${open?field('good')+field('said')+(D.say?field('say'):'')+(l?`<p class="fl">前に決めた「${esc(l)}」は</p><div class="c"><button data-chk="1">できた</button><button data-chk="0">もう少し</button></div>`:''):'<button class="row in" data-more><span><b>もっと書く</b><small>よかったこと、先生や相手に言われたこと</small></span><em class="no">＋</em></button>'}`]},
@@ -362,6 +365,9 @@ function got(){const a=meas(D.d),r=(p,n,sub,v,u)=>`<button class="row" data-p="$
 let busy=0;
 function later(ms){clearTimeout(busy);busy=setTimeout(settle,ms);mic()}
 function settle(){clearTimeout(busy);busy=0;if(P!=='say')return;hear();live()}
+// 聞き間違いを直すモデル(約170KB)は、話して記録するを開いたときに取りに行く。届くまでも、届かなくても、記録はできる
+let readSay=readSay0, koe=null;
+const getKoe=()=>koe??=import('./js/keiko-koe.js?v=20261230e').then(m=>{readSay=m.withKoe(readSay0,unjoin,OTHER);if(P==='say'&&spoken&&!busy&&!naming)settle()}).catch(()=>{koe=null});
 // ---- マイク。1回押すと聞き始め、話し終わると自動で止まる ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const TRY='下の欄を押して、キーボードのマイクで話してください', MORE='文字の欄を押すと、続けて話せます';
@@ -408,7 +414,14 @@ const toast=(s,un=true)=>{$('undo').hidden=!un;$('tt').textContent=s;$('toast').
 const keep=()=>{before=JSON.stringify([S.list,hand])};
 
 $('go').onclick=()=>open(back(0));
-const talk=()=>{spoken='';micMsg='';picks.clear();naming='';go('say');listen()}; $('talk').onclick=()=>{said0=back(0);open(said0);talk()};
+// 開いてすぐ押せる「いつもの」。前回と同じ中身がメニューにあれば、メニューのほうだけを出す
+function quicks(){const l=newest(e=>e.d<back(0)&&(main(e)||e.su)),a=S.menus.map(m=>[m.n,m.e]);return [...(l&&!a.some(x=>sig(x[1])===sig(l))?[['前回と同じ',l]]:[]),...a].slice(0,4)}
+const doneToday=e=>S.list.find(x=>x.d===back(0)&&sig(x)===sig(e));
+// 1回押すと、そのまま記録する。間違えて押しても「取り消す」で戻せる
+$('quick').onclick=q=>{const b=q.target.closest('[data-qk]');if(!b)return;const [n,e]=quicks()[+b.dataset.qk],was=doneToday(e);if(was)return open(0,was);
+  D=blank(back(0));fill(e);const x=D,has=filled();D=null;if(!has)return toast('今日の素振りは、素振ログの本数が入っています',false);
+  keep();x.id=uid();x.at=new Date().toISOString();S.list.push(x);if(!push())return;sel=x.d;view=x.d.slice(0,7);draw();toast(`「${n}」を記録しました`)};
+const talk=()=>{getKoe();spoken='';micMsg='';picks.clear();naming='';go('say');listen()}; $('talk').onclick=()=>{said0=back(0);open(said0);talk()};
 // キーボードが出ているあいだは、画面をキーボードの上に収める
 const VV=window.visualViewport; function fit(){const b=$('sh').style,on=P==='say'&&VV&&!$('sh').hidden;b.maxHeight=on?VV.height+'px':'';b.height=on?Math.min(VV.height,innerHeight*.94)+'px':'';b.bottom=on?Math.max(0,innerHeight-VV.height-VV.offsetTop)+'px':''}
 if(VV)for(const t of ['resize','scroll'])VV.addEventListener(t,()=>{if(P==='say')fit()}); $('x').onclick=$('ov').onclick=()=>{const e=P==='ask'?D:null;close();if(e)recorded(e)};
@@ -443,7 +456,7 @@ $('p').onclick=e=>{const b=e.target.closest('button');if(!b)return;const q=b.dat
   else if('same' in q){fill(newest(main));sheet();$('ok').focus({preventScroll:true})}
   else if(q.menu){const m=S.menus.find(m=>m.id===q.menu);fill(m.e);note=`「${m.n}」を入れました`;sheet();$('ok').focus({preventScroll:true})}
   else if(q.mdel){S.menus=S.menus.filter(m=>m.id!==q.mdel);if(push())sheet()}
-  else if('grp' in q){const t=q.grp;unfold.has(t)?unfold.delete(t):unfold.add(t);sheet();$('p').querySelector(`[data-grp="${t}"]`).focus({preventScroll:true})}
+  else if('grp' in q){const t=q.grp;unfold.has(t)?unfold.delete(t):unfold.add(t);sheet();$('p').querySelector(`[data-grp="${t}"]`)?.focus({preventScroll:true})}
   else if('more' in q){more=true;sheet()}
   else if(q.tog){const g=grp();if(q.tog in box(g,D))set(g+':'+q.tog,0);else box(g,D)[q.tog]=0;$('n-'+g+':'+q.tog).value='';live()}
   else if(q.del){S.names[pool(grp())]=S.names[pool(grp())].filter(x=>x!==q.del);if(push())sheet()}
