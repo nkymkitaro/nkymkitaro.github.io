@@ -85,7 +85,7 @@
 <div class="sheet" id="goalS" role="dialog" aria-modal="true" aria-labelledby="goalH">
   <h2><span id="goalH">1日の目標</span><button class="ib" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
   <div class="stp"><button class="rb" type="button" data-g="count" data-d="-10" aria-label="10本へらす">−</button><b id="gCount"></b><button class="rb" type="button" data-g="count" data-d="10" aria-label="10本ふやす">＋</button></div>
-  <div class="stp sm" id="avgRow"><button class="rb" type="button" data-g="avg" data-d="-0.5" aria-label="平均の速さを0.5へらす">−</button><b id="gAvg"></b><button class="rb" type="button" data-g="avg" data-d="0.5" aria-label="平均の速さを0.5ふやす">＋</button></div>
+  <div class="stp sm" id="avgRow"><button class="rb" type="button" data-g="avg" data-d="-1" aria-label="平均の速さを1へらす">−</button><b id="gAvg"></b><button class="rb" type="button" data-g="avg" data-d="1" aria-label="平均の速さを1ふやす">＋</button></div>
   <button class="go" id="gOk" type="button">決める</button>
   <button class="sub" id="gNone" type="button">目標をなしにする</button>
 </div>
@@ -100,7 +100,7 @@
 </div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js?v=20261218a';
+import * as K from './js/kensoku-log.js?v=20261231d';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search), DEMO = Q.has('demo');
@@ -122,14 +122,14 @@ const noon = (d) => new Date(`${d}T12:00:00`), plus = (d, n) => { const x = noon
 const md = (d) => { const x = noon(d); return `${x.getMonth() + 1}/${x.getDate()}（${'日月火水木金土'[x.getDay()]}）`; };
 
 function render(toEnd) {
-  const all = K.withHand(days, hand), today = K.dayOf(Date.now()), d = sel || today, n = K.countOn(all, d);
+  const all = K.inUnit(K.withHand(days, hand)), today = K.dayOf(Date.now()), d = sel || today, n = K.countOn(all, d);
   $('d').textContent = d === today ? `今日 ${md(d)}` : md(d);
   $('n').textContent = n;
   // ひと言は1つだけ: 自己ベスト → 目標まで → この2週間
   const spd = K.tools(all).map((tool) => { const L = K.daysFor(all, tool), s = L.find((x) => x.d === d); return s && { tool, s, prev: L.find((x) => x.d < d && x.n >= K.AVG_MIN_N), best: K.bestBefore(all, tool, d) }; }).filter(Boolean).sort((a, b) => b.s.n - a.s.n);
   const pb = spd.filter((x) => x.best > 0 && x.s.best > x.best)[0], two = [...Array(14)].map((_, i) => K.countOn(all, plus(today, -i))), on = two.filter(Boolean).length;
   const say = $('say'); say.classList.toggle('pb', !!pb);
-  say.textContent = pb ? `自己ベスト ${pb.s.best.toFixed(1)} m/秒` : goal.count && n >= goal.count ? '目標達成です' : d !== today ? '' : goal.count ? `目標まで、あと${goal.count - n}本` : on > 1 ? `2週間で${on}日、${two.reduce((a, b) => a + b, 0)}本` : '';
+  say.textContent = pb ? `自己ベスト ${Math.round(pb.s.best)} ${K.unitName()}` : goal.count && n >= goal.count ? '目標達成です' : d !== today ? '' : goal.count ? `目標まで、あと${goal.count - n}本` : on > 1 ? `2週間で${on}日、${two.reduce((a, b) => a + b, 0)}本` : '';
   // 棒: いちばん古い記録の日から今日まで(少なくとも14日、多くても1年)
   const first = Object.values(all).filter((s) => s.n !== 0).reduce((m, s) => (s.d < m ? s.d : m), today);
   const list = []; for (let i = 0, x = today; i < 366 && (i < 14 || x >= first); i++, x = plus(x, -1)) list.unshift({ d: x, n: K.countOn(all, x) });
@@ -138,8 +138,8 @@ function render(toEnd) {
   box.scrollLeft = toEnd ? box.scrollWidth : at;
   // 速さ: 振った道具ごと。伸びた日は前回からの伸び、それ以外はいちばん速い1本(10本より少ない日の平均は、ぶれるので比べない)
   const short = (x) => x.replace(/^竹刀 (\S+) \d+$/, '$1').replace(/\(.*\)$/, '');
-  $('spds').innerHTML = spd.map(({ tool, s, prev }) => { const a = s.sum / s.n, up = prev && s.n >= K.AVG_MIN_N ? +(a - prev.sum / prev.n).toFixed(1) : 0;
-    return `<div class="spd">${spd.length > 1 ? `<p>${esc(short(tool))}</p>` : ''}${s.n > 1 ? `<div><span>平均の速さ</span><b>${a.toFixed(1)}</b><em>m/秒</em></div>` : ''}<div><span>${up > 0 ? '前回から' : 'いちばん速い1本'}</span><b>${up > 0 ? `+${up.toFixed(1)}` : s.best.toFixed(1)}</b><em>m/秒</em></div></div>`; }).join('');
+  $('spds').innerHTML = spd.map(({ tool, s, prev }) => { const a = s.sum / s.n, up = prev && s.n >= K.AVG_MIN_N ? Math.round(a - prev.sum / prev.n) : 0;
+    return `<div class="spd">${spd.length > 1 ? `<p>${esc(short(tool))}</p>` : ''}${s.n > 1 ? `<div><span>${K.useOmega() ? '平均の角速度' : '平均の速さ'}</span><b>${Math.round(a)}</b><em>${K.unitName()}</em></div>` : ''}<div><span>${up > 0 ? '前回から' : 'いちばん速い1本'}</span><b>${up > 0 ? `+${up}` : Math.round(s.best)}</b><em>${K.unitName()}</em></div></div>`; }).join('');
   $('mDay').hidden = !K.handOn(hand, d).length; $('mDay').style.display = $('mDay').hidden ? 'none' : '';
   if (Q.has('dev')) devTable();
 }
@@ -161,11 +161,11 @@ $('btnMore').onclick = () => open('menu'); $('mBack').onclick = () => { $('msg')
 
 // ---- 目標(1日の本数)。平均の速さは、前に決めた人だけに出す ----
 let draft = { count: null, avg: null };
-const showDraft = () => { $('gCount').innerHTML = `${draft.count}<small>本</small>`; $('avgRow').style.display = goal.avg ? '' : 'none'; $('gAvg').innerHTML = draft.avg ? `平均 ${draft.avg.toFixed(1)}<small>m/秒</small>` : '平均 なし'; };
+const showDraft = () => { $('gCount').innerHTML = `${draft.count}<small>本</small>`; $('avgRow').style.display = goal.avg && !K.useOmega() ? '' : 'none'; $('gAvg').innerHTML = draft.avg ? `平均 ${Math.round(draft.avg * K.KMH)}<small>km/時</small>` : '平均 なし'; };
 function openGoal() { draft = { count: goal.count || 100, avg: goal.avg }; $('gNone').style.display = goal.count || goal.avg ? '' : 'none'; showDraft(); open('goalS'); }
 $('mGoal').onclick = openGoal;
 document.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const x = Number(b.dataset.d);
-  if (b.dataset.g === 'count') draft.count = Math.max(10, Math.min(2000, draft.count + x)); else { const v = Math.round(((draft.avg || 0) + x) * 2) / 2; draft.avg = v >= 1 ? Math.min(40, v) : null; }
+  if (b.dataset.g === 'count') draft.count = Math.max(10, Math.min(2000, draft.count + x)); else { const v = Math.round((draft.avg || 0) * K.KMH) + x; draft.avg = v >= 4 ? Math.min(144, v) / K.KMH : null; /* 残すのは m/秒 */ }
   showDraft(); }; });
 const setGoal = (g) => { goal = g; write(K.GOAL_KEY, goal); close(); render(); };
 $('gNone').onclick = () => setGoal({ count: null, avg: null }); $('gOk').onclick = () => setGoal({ ...draft });
