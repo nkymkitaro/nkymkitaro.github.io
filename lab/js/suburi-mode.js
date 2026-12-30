@@ -167,7 +167,7 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.mitori === 'log-open') openRecord();
     else if (e.data.mitori === 'log-close') closeRecord();
-    else if (e.data.mitori === 'log-measure') { closeRecord(); goToMode(); }
+    else if (e.data.mitori === 'log-measure') { closeRecord(); if (settling) settling.then(goToMode); else goToMode(); } // カメラを撮影に戻している途中なら、終わってから測る
   });
 
   return {
@@ -181,6 +181,9 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
     set,
     get want() { return want; },
     openRecord,
+    // 「記録」のボタン: 準備中なら測るのをやめて開く(見ている間に数え始めない)。結果を見ているときは、そのまま重ねる
+    showRecord() { if (running() || busy) set(false); openRecord(); },
+    get counting() { const a = api(); return !!(running() && a.began); }, // 準備が終わって、数えている
     preload,
     unlock() { const a = api(); if (a) a.unlock(); },
     mayTurn,
