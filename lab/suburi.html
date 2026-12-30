@@ -92,7 +92,7 @@
 </div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js?v=20261231c';
+import * as K from './js/kensoku-log.js?v=20261231d';
 
 const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
@@ -102,12 +102,12 @@ const f1 = (x) => (x == null ? '--' : String(Math.round(x)));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function load() {
-  if (DEMO) { const log = K.demoLog(qs.get('demo')); return { days: K.inOmega(K.summarize(log)), goal: { count: 100, avg: null } }; }
+  if (DEMO) { const log = K.demoLog(qs.get('demo')); return { days: K.inUnit(K.summarize(log)), goal: { count: 100, avg: 13 } }; }
   const hand = read(K.HAND_KEY, []); // 手で入れた本数(本数・目標にだけ効く)
   // 記録の画面と同じく、日ごとのまとめを残しながら読む(1本ごとの記録は5,000本で古いものから消えるため)
   const days = K.mergeDays(read(K.DAYS_KEY, {}), K.summarize(read(K.LOG_KEY, [])));
   try { localStorage.setItem(K.DAYS_KEY, JSON.stringify(days)); } catch (e) { /* 残せなくても表示はする */ }
-  return { days: K.inOmega(K.withHand(days, hand)), goal: { ...read(K.GOAL_KEY, { count: null }), avg: null } }; // 平均の目標は m/秒 で決めたものなので出さない
+  return { days: K.inUnit(K.withHand(days, hand)), goal: read(K.GOAL_KEY, { count: null, avg: null }) };
 }
 
 function render() {
@@ -129,8 +129,8 @@ function render() {
   let n7 = 0; for (let i = 0; i < 7; i++) { const x = new Date(`${today}T12:00:00`); x.setDate(x.getDate() - i); n7 += K.countOn(days, K.dayOf(x)); } // 本数は手で入れた分も
   const best7 = d7.length ? Math.max(...d7.map((p) => p.best)) : null;
   recent.innerHTML = `<h2><span class="lb">最近7日</span>${tool ? `<span class="sub">${esc(tool)}</span>` : ''}</h2>
-    <div class="stats"><div><div class="k">平均</div><div class="v">${f1(avg7)}</div><span class="u">度/秒</span></div>
-    <div><div class="k">最高</div><div class="v">${f1(best7)}</div><span class="u">度/秒</span></div>
+    <div class="stats"><div><div class="k">平均</div><div class="v">${f1(avg7)}</div><span class="u">${K.unitName()}</span></div>
+    <div><div class="k">最高</div><div class="v">${f1(best7)}</div><span class="u">${K.unitName()}</span></div>
     <div><div class="k">本数</div><div class="v">${n7}</div><span class="u">本</span></div></div>
     <svg id="spark" role="img" aria-label="14日の平均の推移"></svg>`;
   if (tool) drawSpark(K.lastDays(days, tool, today, 14)); else $('spark').remove();
@@ -144,9 +144,9 @@ function render() {
   const t = list.find((s) => s.d === today); const nToday = K.countOn(days, today);
   let g = '';
   if (goal.count) { const ok = nToday >= goal.count; g += `<div class="goal"><div class="row"><span>今日の本数</span><span class="n">${nToday} / ${goal.count}本${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar${ok ? ' ok' : ''}"><i style="width:${Math.min(100, nToday / goal.count * 100).toFixed(0)}%"></i></div></div>`; }
-  if (goal.avg) {
-    const enough = t && t.n >= K.AVG_MIN_N; const a = enough ? t.sum / t.n : null; const ok = enough && a >= goal.avg;
-    g += `<div class="goal"><div class="row"><span>今日の平均</span><span class="n">${enough ? f1(a) : `${t ? t.n : 0}本 / ${K.AVG_MIN_N}本から`} / ${goal.avg.toFixed(1)} m/秒${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar${ok ? ' ok' : ''}"><i style="width:${enough ? Math.min(100, a / goal.avg * 100).toFixed(0) : 0}%"></i></div></div>`;
+  if (goal.avg && !K.useOmega()) {
+    const enough = t && t.n >= K.AVG_MIN_N; const a = enough ? t.sum / t.n : null; const ok = enough && a >= goal.avg * K.KMH - 0.05;
+    g += `<div class="goal"><div class="row"><span>今日の平均</span><span class="n">${enough ? f1(a) : `${t ? t.n : 0}本 / ${K.AVG_MIN_N}本から`} / ${f1(goal.avg * K.KMH)} km/時${ok ? '<span class="done">達成</span>' : ''}</span></div><div class="bar${ok ? ' ok' : ''}"><i style="width:${enough ? Math.min(100, a / (goal.avg * K.KMH) * 100).toFixed(0) : 0}%"></i></div></div>`;
   }
   if (!g) g = '<p class="note">目標はまだありません。</p>';
   sg.hidden = false;
@@ -158,7 +158,7 @@ function drawSpark(pts) {
   const svg = $('spark'); if (!svg) return;
   const W = Math.round(svg.getBoundingClientRect().width) || 340; const H = 56;
   const vals = pts.filter((p) => p.avg != null).map((p) => p.avg);
-  const lo = Math.max(0, Math.min(...vals) - 75); const hi = Math.max(...vals) + 25;
+  const lo = Math.max(0, Math.min(...vals) - 5.4); const hi = Math.max(...vals) + 1.8;
   const bw = W / pts.length; let s = '';
   pts.forEach((p, i) => {
     const x = i * bw + bw * 0.18; const w = bw * 0.64;

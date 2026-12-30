@@ -57,6 +57,7 @@
   .seth { display: flex; align-items: center; justify-content: space-between; } .seth h2 { margin: 0; font-size: 1.1rem; font-weight: 900; }
   .setx { width: 48px; height: 48px; margin-right: -12px; border: 0; background: none; color: inherit; padding: 12px; cursor: pointer; } .setx svg { display: block; width: 24px; height: 24px; }
   .seg { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 6px; padding: 4px; border-radius: 12px; background: #eef1f8; }
+  .seg.two { grid-template-columns: 1fr 1fr; } .unith { margin: 14px 0 0; font-size: 1.1rem; font-weight: 900; }
   .seg button { min-height: 52px; border: 0; border-radius: 9px; background: none; color: var(--soft); font-size: 1rem; font-weight: 800; cursor: pointer; } .seg button.on { background: #0c1636; color: #fff; }
   .sw { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 64px; margin-top: 10px; padding: 0; border: 0; background: none; color: inherit; font-size: 1.1rem; font-weight: 900; cursor: pointer; }
   .sw i { position: relative; flex: none; width: 58px; height: 34px; border-radius: 17px; background: #b4bccf; transition: background .15s; } .sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: left .15s; }
@@ -192,6 +193,9 @@
   .sum { width: min(100%, 360px); text-align: left; }
   .sumh { display: flex; align-items: baseline; justify-content: space-between; font-size: 1.1rem; font-weight: 900; border-bottom: 2px solid #fff; padding-bottom: 6px; }
   .sumh span { font-size: .85rem; color: var(--soft); }
+  .how { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -11px -12px 0; padding: 0; border: 0; background: none; color: #fff; font: inherit; vertical-align: middle; cursor: pointer; } .how::before { content: '?'; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; font-size: .8rem; font-weight: 900; line-height: 1; }
+  .sum .howt, .cs .howt { margin: 10px 0 0; padding-left: 12px; border-left: 3px solid var(--red); font-size: .95rem; line-height: 1.6; color: #fff; }
+  .cshow { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: .9rem; font-weight: 900; }
   .sumg { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
   .sumg div { display: flex; flex-direction: column; padding-left: 10px; border-left: 2px solid rgba(255,255,255,.2); }
   .sumg div:first-child { border-left: 0; padding-left: 0; }
@@ -266,16 +270,18 @@
   <span class="sp"></span>
   <button class="ib" id="btnVoice" type="button" aria-label="速さを読み上げる" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
   <details class="set"><summary class="ib" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></summary><div class="setp">
-    <!-- 設定は、竹刀と動画の2つだけ(2026-12-29)。押すボタンが、うしろの select に値を入れる。試すための項目は ?dev=1 で出る -->
+    <!-- 設定は、竹刀・動画(2026-12-29)と、速さの表示(2026-12-31)だけ。押すボタンが、うしろの select に値を入れる。試すための項目は ?dev=1 で出る -->
     <div class="seth"><h2 id="toolH">使う竹刀</h2><button class="setx" id="setX" type="button" aria-label="設定を閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="seg" id="toolSeg" role="group" aria-labelledby="toolH"><button type="button" data-t="120">一般</button><button type="button" data-t="117">高校</button><button type="button" data-t="114">中学</button><button type="button" data-t="101.5">木刀</button></div>
     <button type="button" class="sw" id="recSw" role="switch">動画を撮っておく<i></i></button>
+    <h2 class="unith" id="unitH">速さの表示</h2>
+    <div class="seg two" id="unitSeg" role="group" aria-labelledby="unitH"><button type="button" data-u="kmh">時速</button><button type="button" data-u="w">角速度</button></div>
     <button type="button" class="hlp" id="helpBtn" aria-expanded="false" aria-controls="helpBox">うまく動かないときは</button>
     <div id="helpBox" hidden><button class="btn" type="button" data-report>状況を送る</button><p class="repnote">押した所と画面の言葉、機種だけを文字で送ります。</p></div>
     <select id="tool" hidden><option value="101.5">木刀(形の大刀)</option><option value="120" selected>竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option></select>
     <select id="recSel" hidden><option value="on">する</option><option value="off">しない</option></select>
     <div class="devbox devonly">
-    <label>出す速さ <select id="which"><option value="w">角速度</option><option value="tip">刀身の速度</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
+    <label>出す速さ <select id="which"><option value="kmh">刀身の速度(時速)</option><option value="tip">刀身の速度(秒速)</option><option value="w">角速度</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
     <label>竹刀の色 <select id="col"><option value="wood">木・竹</option><option value="white">白</option><option value="black">黒</option></select></label>
     <label>カメラ <select id="facing"><option value="user">インカメ(自撮り)</option><option value="environment">外カメ</option></select></label>
     <label>骨格 <select id="pose"><option value="on">使う(1秒10回)</option><option value="off">使わない</option></select></label>
@@ -299,7 +305,7 @@
     <video id="v" playsinline muted></video>
     <canvas id="ov"></canvas>
     <div id="fx" aria-hidden="true"></div>
-    <div class="big" id="big"><span class="tag" id="bigTag">角速度</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
+    <div class="big" id="big"><span class="tag" id="bigTag">刀身の速度</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
     <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button><button type="button" class="prep-rep" id="prepRep" data-report hidden>始まらないときは、状況を送る</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
     <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button">シェア</button></div>
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
@@ -322,11 +328,11 @@ import { wristHeight, bodyAt, finalCount, recount, countFrom } from './js/swing-
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
-import { wireBack, dayOf, omegaOf, degPerSec } from './js/kensoku-log.js?v=20261231c';
+import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/kensoku-log.js?v=20261231d';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231d';
+const PAGE_VER = '20261231e';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -377,9 +383,11 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 });
 // 設定の板: 竹刀と動画。どちらも、この端末に覚えておく(2026-12-29)
 try { const x = localStorage.getItem('mitori.speedo.tool'); if (x && [...$('tool').options].some((o) => o.value === x)) $('tool').value = x; } catch (e) { /* そのまま */ }
-const showSet = () => { for (const b of $('toolSeg').children) { const on = b.dataset.t === $('tool').value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('recSw').setAttribute('aria-checked', $('recSel').value === 'on'); };
+const showSet = () => { for (const b of $('toolSeg').children) { const on = b.dataset.t === $('tool').value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('recSw').setAttribute('aria-checked', $('recSel').value === 'on'); for (const b of $('unitSeg').children) { const on = b.dataset.u === which(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };
 const setBox = document.querySelector('details.set'), closeSet = () => { setBox.open = false; };
 $('toolSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('tool').value = b.dataset.t; $('tool').onchange(); };
+if (useOmega()) $('which').value = 'w';
+$('unitSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('which').value = b.dataset.u; try { localStorage.setItem(UNIT_KEY, b.dataset.u); } catch (x) { /* 覚えられないだけ */ } showSet(); loadPB(); if (!running && !isFile && $('help').querySelector('.sum, .cs')) { const h = summaryHTML(); if (h) afterPaint(h); } };
 $('recSw').onclick = () => { $('recSel').value = $('recSel').value === 'on' ? 'off' : 'on'; $('recSel').onchange(); showSet(); };
 $('helpBtn').onclick = () => { const h = $('helpBox').hidden; $('helpBox').hidden = !h; $('helpBtn').setAttribute('aria-expanded', h); if (h) $('helpBox').scrollIntoView({ block: 'nearest' }); };
 $('setX').onclick = closeSet; setBox.addEventListener('click', (e) => { if (e.target === setBox) closeSet(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSet(); });
@@ -856,7 +864,7 @@ function calmSummary(D, speed, m) { // speed: [平均, 最高]。はっきり見
   if (recT) D = recT.map((at) => ({ at })); const n = fixN, T = D.map((s) => s.at || 0).filter(Boolean), sec = T.length > 1 ? Math.round((T[T.length - 1] - T[0]) / 1000) : 0, p = paceOf(D);
   const prev = readJ(SESS_KEY).filter((x) => x.id !== sessId).pop(), row = (k, x) => `<div class="csr"><span>${k}</span><b>${x}</b></div>`;
   return `<div class="cs"><h2>おつかれさまでした</h2><div class="csn"><button type="button" data-fx="-1" aria-label="1本減らす">−</button><b><i id="csN" style="font-style:normal">${n}</i><span>本</span></b><button type="button" data-fx="1" aria-label="1本増やす">＋</button></div>`
-    + (speed ? `<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>${UNIT()}</span></div>`).join('')}</div>` : `<div class="css no">${afterPct >= 0 ? '<p>最高と平均は、計算が終わると出ます</p></div>' : `<p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`}`)
+    + (speed ? `<div class="cshow"><span>${WHICH[which()]}</span>${howBtn()}</div>${howText()}<div class="css">${[['最高', speed[1]], ['平均', speed[0]]].map(([k, x]) => `<div><i>${k}</i><b>${x}</b><span>${UNIT()}</span></div>`).join('')}</div>` : `<div class="css no">${afterPct >= 0 ? '<p>最高と平均は、計算が終わると出ます</p></div>' : `<p>速さは、竹刀がはっきり映った振りが${REL_MIN}本になると出ます(今回は${m}本)。</p><p>明るい場所だと映りやすくなります。</p></div>`}`)
     + wordsView() + afterView()
     + `${!chg && p && p[1] >= p[0] * 0.95 ? '<p class="csfb">最後までテンポよく振れました</p>' : ''}<div style="margin-top:12px">${row('今日の合計', `<i id="csT" style="font-style:normal">${todayTotal()}</i>本`)}${prev ? row('前回', `${prev.n}本`) + (prev.w ? `<p class="cswp">${prev.w.text}${prev.w.ans ? `<br>答え：${ANS[prev.w.ans]}` : ''}</p>` : '') : ''}${sec ? row('時間', sec >= 60 ? `${Math.floor(sec / 60)}分${sec % 60}秒` : `${sec}秒`) : ''}${p && !(chg && chg.gap) ? row('1分の本数(前半 → 後半)', `${p[0]} → ${p[1]}本`) : ''}</div>`
     + `<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a></div>`;
@@ -948,7 +956,7 @@ async function afterSpeed(blob, show) { // show: 進みと結果を画面に出�
   if (W) { W.close(); if (afterW === W) afterW = null; }
   if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; if (!isFile) afterVideo(blob); saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
-const afterV = (s) => ({ w: s.w, tip: s.tip, mono: s.mono, hand: s.hand }[which()] || 0);
+const afterV = (s) => ({ kmh: s.tip * 3.6, w: s.w, tip: s.tip, mono: s.mono, hand: s.hand }[which()] || 0);
 function afterStat() { const a = afterRes ? afterRes.swings.map(afterV) : []; return a.length >= REL_MIN ? { n: a.length, avg: trimMean(a), top: Math.max(...a) } : null; }
 // 計算中の表示: 進みの棒と、残りの秒数(2026-12-27 中山さん「いつ終わるのかな」「計算していることに気づかず、別のページに行ってしまうかも」)
 let afterAt = 0, afterLeft = 0; // 始めた時刻 / 残りの秒数(0 はまだ分からない)
@@ -976,13 +984,17 @@ function afterPaint(h) { // 結果を描き直す。映像は同じものを置�
   const held = !!afterEl && afterEl.isConnected && afterEl.paused; $('help').innerHTML = h;
   const c = $('afterV'); if (!c || !afterEl) return; c.replaceWith(afterEl); if (!held) afterEl.play().catch(() => { /* 自動で始まらない端末は、再生ボタンで */ });
 }
+// どういう速さか(2026-12-31 yuta「どういう速度であるかは、どっかに書いておきたい」)。「?」を押したときだけ出す
+let howOn = false; const HOW = { kmh: '振り下ろしの途中、竹刀が水平より60度上を通るときの、刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '振り下ろしの途中、竹刀が水平より60度上を通るときの、竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
+const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${HOW[which()]}</p>` : '');
+$('help').addEventListener('click', (e) => { const b = e.target.closest('[data-how]'); if (!b) return; howOn = !howOn; b.setAttribute('aria-expanded', howOn); const t = $('help').querySelector('.howt'); if (t) t.hidden = !howOn; });
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(fixN > 0)) || isFile) return '';
   const n = recT ? fixN : D.length, Rl = D.filter(isRel), m0 = Rl.length, af = afterStat(), okSpeed = !!af || m0 >= REL_MIN, m = af ? af.n : afterRes ? Math.max(m0, afterRes.swings.length) : m0;
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
-  if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => (which() === 'w' ? String(Math.round(x)) : x.toFixed(1))) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
+  if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => (fine() ? x.toFixed(1) : String(Math.round(x)))) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
   const speedNote = afterView() + (afterPct >= 0 ? '<p>計算が終わると、録画をゆっくり流します</p>' : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・${UNIT()}</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・${UNIT()} ${howBtn()}</span></div>${howText()}<div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1302,17 +1314,17 @@ const countNow = () => { if (!eng.swings.length) shownN = 0; const n = downs().l
 // 画面では「剣先」と書かない(2026-12-31 yuta)。竹刀をまっすぐな棒とみた計算で、しなりは入らず、水平から60度を通る所の値のため
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
 // 振り下ろし中の最大(打突の瞬間より少し前に来る)。打突の瞬間より小さくならないようにする
-const pkOf = (s) => { if (!s) return 0; const m = { w: s.w || spin(s.pv ?? s.v, s.pm ?? s.mono), tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
-const WHICH = { w: '角速度', tip: '刀身の速度', mono: '物打ち', hand: '手元' };
-const which = () => $('which').value, UNIT = () => (which() === 'w' ? '度/秒' : 'm/秒'), SC = () => (which() === 'w' ? 50 : 1), spin = (tip, mono) => (tip > 0 && mono > 0 ? degPerSec(tip, mono, eng.lengthCm) : 0); // SC: 色・目盛りを m/秒 の時と同じ見え方にする倍率
-const val = (s) => (which() === 'w' ? s.w || spin(s.v, s.mono) : which() === 'tip' ? s.v : s[which()]) || 0;
+const pkOf = (s) => { if (!s) return 0; const m = { kmh: (s.pv ?? s.pre ?? s.v) * 3.6, w: s.w || spin(s.pv ?? s.v, s.pm ?? s.mono), tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
+const WHICH = { kmh: '刀身の速度', w: '角速度', tip: '刀身の速度', mono: '物打ち', hand: '手元' };
+const which = () => $('which').value, UNIT = () => ({ kmh: 'km/時', w: '度/秒' }[which()] || 'm/秒'), SC = () => ({ kmh: 3.6, w: 50 }[which()] || 1), fine = () => SC() === 1, spin = (tip, mono) => (tip > 0 && mono > 0 ? degPerSec(tip, mono, eng.lengthCm) : 0); // SC: 色・目盛りを m/秒 の時と同じ見え方にする倍率
+const val = (s) => (which() === 'kmh' ? s.v * 3.6 : which() === 'w' ? s.w || spin(s.v, s.mono) : which() === 'tip' ? s.v : s[which()]) || 0;
 // 平均(2026-11-24 中山さん「30本以上振ろう」): 1本ごとのぶれは平均で薄まる(30コマで1本±4%、30本なら±1%弱)。外れに強いよう、上下1割を除く
 const AVG_MIN = 3; // 平均を出し始める本数
 const SET_N = 30;
 function trimMean(a) { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y), k = Math.floor(b.length * 0.1), c = b.slice(k, b.length - k); return c.reduce((x, y) => x + y, 0) / c.length; }
 const avgLabel = (n) => (n < SET_N ? `平均(あと${SET_N - n}本)` : `平均(${n}本)`);
 // 見せ方(2026-11-24 中山さん「Aで」): 30コマでは1本ごとの数字はばらつく(実測: 正解11〜15に対しメーター5〜16)。1本ごとは整数の目安、平均は10本以上で小数1けた(平均はばらつきが薄まる)
-const fmtSw = (x) => String(Math.round(x)), fmtAvg = (x, n) => (n >= 10 && which() !== 'w' ? x.toFixed(1) : String(Math.round(x)));
+const fmtSw = (x) => String(Math.round(x)), fmtAvg = (x, n) => (n >= 10 && fine() ? x.toFixed(1) : String(Math.round(x)));
 const cur = () => (eng.speeds ? eng.speeds[which()] : eng.speed) || 0;
 const three = (s) => s ? `剣先 ${s.v.toFixed(1)} ・ 物打ち ${(s.mono || 0).toFixed(1)} ・ 手元 ${(s.hand || 0).toFixed(1)}` : '';
 // 速さの色: 遅い=白 → 速い=赤(MITORIの赤 #d6231b)
@@ -1512,7 +1524,7 @@ function drawBars(last, avg, best, D) {
 // ---- 読み上げ(遠くからでも分かるように。奥さまの案 2026-11-22)。振り下ろしの1本ごとに「12.3」と言う。押すと止める ----
 let voiceOn = true, spoken = new Set(), pbBest = 0, pbBase = 0, pbUntil = 0, sessionPB = false, setSaid = false;
 // 自己ベストの基準: この端末の記録のうち、同じ道具・今の測り方(m あり)の最高
-function loadPB() { const tool = $('tool').selectedOptions[0].textContent, k = which(), a = readLog().filter((r) => r.m && r.tool === tool); pbBase = a.length; pbBest = a.reduce((m, r) => Math.max(m, (k === 'w' ? omegaOf(r) : r[k]) || 0), 0); }
+function loadPB() { const tool = $('tool').selectedOptions[0].textContent, k = which(), a = readLog().filter((r) => r.m && r.tool === tool); pbBase = a.length; pbBest = a.reduce((m, r) => Math.max(m, (k === 'kmh' ? r.tip * 3.6 : k === 'w' ? omegaOf(r) : r[k]) || 0), 0); }
 try { voiceOn = localStorage.getItem('mitori.speedo.voice') !== '0'; } catch (e) { /* そのまま */ }
 const vb = $('btnVoice'); const showVoice = () => { vb.classList.toggle('off', !voiceOn); vb.setAttribute('aria-pressed', String(voiceOn)); }; showVoice();
 vb.onclick = () => { voiceOn = !voiceOn; try { localStorage.setItem('mitori.speedo.voice', voiceOn ? '1' : '0'); } catch (e) { /* そのまま */ } showVoice(); toast(voiceOn ? '声: オン' : '声: オフ'); if (!voiceOn) speechSynthesis.cancel(); else say('読み上げます'); };

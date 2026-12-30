@@ -13,7 +13,7 @@ export const SESS_KEY = 'mitori.kensoku.sess';
 // 速さを「打つ瞬間(前60度)」で測るようにした時刻(8b764aa)。これより前で、測り方の印 m がない記録は「最速」で測った古い記録
 export const HIT60_SINCE = Date.parse('2026-11-23T15:07:05+09:00');
 
-// 角速度(度/秒)。画面に出す速さは、2026-12-31 からこれ(yuta「個人的には角速度がいい」)。竹刀の長さやしなりの仮定が入らない。
+// 角速度(度/秒)。設定で「角速度」を選んだときに見せる。TSUBAME との比較にも使う。竹刀の長さやしなりの仮定が入らない。
 // 前の記録には w が無いので、同じ棒の上の2か所(剣先と、全長の1/4だけ手元寄りの物打ち)の速さの差 ÷ その間の長さ から出す。残す形(m/秒)は変えない
 export const toolCm = (tool) => { const m = /(\d+(?:\.\d+)?)\s*$/.exec(tool || ''); return m ? Number(m[1]) : 101.5; }; // 木刀(形の大刀)は 101.5cm
 export const degPerSec = (tip, mono, cm) => Math.max(0, tip - mono) / (cm * 0.0025) * 180 / Math.PI;
@@ -49,9 +49,15 @@ export function mergeDays(stored, fresh) {
   return out;
 }
 
-// 日ごとのまとめの速さを、角速度で見る形にする(表示用。残すほうは m/秒 のまま)。角速度が分からない古いまとめは、本数だけにする
-export function inOmega(days) {
-  return Object.fromEntries(Object.entries(days).map(([k, s]) => [k, s.hand || s.cnt ? s : s.ws > 0 ? { ...s, sum: s.ws, best: s.wb } : { ...s, cnt: true }]));
+// 画面に出す速さは時速(km/時)。2026-12-31 yuta がカードで「刀身の速度・時速」を選択。残す形は m/秒 のまま、見せるときだけ直す
+export const KMH = 3.6;
+// 設定で「角速度」を選んだ人には 度/秒 で見せる(2026-12-31 yuta「オプション的に入れとこうかな」)。角速度が分からない古いまとめは、本数だけにする
+export const UNIT_KEY = 'mitori.speedo.unit';
+export const useOmega = () => { try { return localStorage.getItem(UNIT_KEY) === 'w'; } catch (e) { return false; } };
+export const unitName = () => (useOmega() ? '度/秒' : 'km/時');
+export function inUnit(days) {
+  const o = useOmega();
+  return Object.fromEntries(Object.entries(days).map(([k, s]) => [k, s.hand || s.cnt ? s : !o ? { ...s, sum: s.sum * KMH, best: s.best * KMH } : s.ws > 0 ? { ...s, sum: s.ws, best: s.wb } : { ...s, cnt: true }]));
 }
 
 // 道具ごとの日の並び(古い測り方は除く)。新しい順
