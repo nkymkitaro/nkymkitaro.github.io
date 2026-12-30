@@ -319,7 +319,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261230a';
+const PAGE_VER = '20261230b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -884,7 +884,11 @@ const afterTimes = (fc, t0) => { afterT = fc && fc.T && t0 != null ? fc.T.map((t
 function afterCancel() { afterVideo(null); afterRun++; afterPct = -1; afterRes = null; afterBox = null; afterT = null; }
 async function afterSpeed(blob, show) { // show: 進みと結果を画面に出し直す
   if (!AFTER || !blob || afterPct >= 0 || afterRes) return; const id = ++afterRun, live = () => id === afterRun && !running; afterPct = 0; afterAt = performance.now(); afterLeft = 0; afterBox = null; const end = Date.now(); if (afterW) afterW.close(); const W = afterW = AFTER_B ? afterSword() : null; show();
-  let r = null; try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live(), onStill: (c) => { if (live()) afterStill(c); }, onProgress: (x) => { if (live()) afterTick(x); } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  let r = null, left = false; const away = () => { if (document.hidden) left = true; }; document.addEventListener('visibilitychange', away);
+  // 計算中に別のアプリへ移ると、録画のコマが読めずに速さが欠ける。戻ってから、はじめから計算し直す(2026-12-30)
+  do { while (document.hidden && live()) await new Promise((z) => setTimeout(z, 300)); left = false; if (!live()) break;
+  try { startWorker(); r = await measureAfter({ blob, times: afterT, pose: afterPose, sword: W && W.ask, debug: DEV, effM: eng.effM, monoM: Math.max(0.1, (eng.lengthCm * 0.75 - 13) / 100), cancelled: () => !live() || left, onStill: (c) => { if (live()) afterStill(c); }, onProgress: (x) => { if (live()) afterTick(x); } }); } catch (e) { wErr = '速さの測り直し: ' + (e && e.message || e); }
+  } while (left && live()); document.removeEventListener('visibilitychange', away);
   if (W) { W.close(); if (afterW === W) afterW = null; }
   if (!live()) return; afterPct = -1; afterRes = r || { swings: [] }; if (!isFile) afterVideo(blob); saveAfter(end); if (DEV) window.__after = afterRes; show();
 }
@@ -931,6 +935,17 @@ async function keepAwake(on) {
   try { if (on && 'wakeLock' in navigator && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if (!on && wake) { await wake.release(); wake = null; } } catch (e) { wake = null; }
 }
 document.addEventListener('visibilitychange', () => { if (running && !isFile) keepAwake(true); });
+// 素振りの途中で別のアプリを開いた・画面を消した(yuta 2026-12-30「止まっちゃうかも。回避できないなら、対策を」)。
+// 裏ではスマホがカメラを止めるので、続けては測れない。離れた時に、ここまでの本数を記録して結果にする(そのままページごと消されても、記録は残る)。
+// まだ結果になる本数がないときは止めず、戻ったときにカメラを開き直して続ける(camWatch)
+let leftN = 0;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { if (leftN && !running) toast(`ここまでの${leftN}本を残しました。もう一度押すと、続きを測れます`, 5000); leftN = 0; return; }
+  if (!running || isFile || prepPhase < 2) return;
+  const D = early ? [] : downs(), n = countFrom(wristLog, D.map((x) => x.hitT != null ? x.hitT : x.t), sureT).n;
+  if (Math.max(D.length, n) < 5) return;
+  stopAll(); leftN = logged.size || recT ? fixN : 0;
+});
 
 // ---- 録画(2026-11-24 中山さん「録画できてる方がよさそう」): 素振りの間(準備のあと〜とめるまで)カメラの映像を端末の中に録り、とめたあとに「録画を保存」で書き出す。外には送らない ----
 let rec = null, recChunks = [], recBytes = 0, recUrl = '', recT0 = 0, recDur = 0, recMime = '';
