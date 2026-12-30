@@ -39,14 +39,14 @@ const started = (f, ms) => f.waitForFunction(() => document.body.classList.conta
 const words = async (f) => (await f.locator('#prep').innerText()).trim().split('\n')[0];
 
 // 始める → 準備OK → 振る → とめる → 本数が合う・記録に残る
-async function whole(o, f, go, stop, { n = 6, wait = 40000 } = {}) {
+async function whole(o, f, go, stop, { n = 6, wait = 40000, slack = 0 } = {}) {
   const t0 = Date.now(); await go();
   await started(f, wait).catch(async () => { throw new Error(`${wait / 1000}秒たっても始まらない。画面の言葉「${await words(f)}」`); });
   const ready = (Date.now() - t0) / 1000;
   await sleep(1000 * await o.page.evaluate((k) => __cam.swing(k), n));
   await stop();
   const got = await result(f, 6000);
-  must(got.n === n, `${n}本振って ${got.n}本`); must(got.log === n, `記録に残ったのは ${got.log}本`); must(!o.errors.length, `画面のエラー: ${o.errors[0]}`);
+  must(Math.abs(got.n - n) <= slack, `${n}本振って ${got.n}本`); must(got.log === got.n, `記録に残ったのは ${got.log}本`); must(!o.errors.length, `画面のエラー: ${o.errors[0]}`);
   return `準備 ${ready.toFixed(1)}秒、${n}本中${got.n}本`;
 }
 async function result(f, ms) { // 画面の本数と、素振ログに残った今日の本数
@@ -62,12 +62,12 @@ const direct = (o, more) => whole(o, o.page, () => o.page.click('#btnCam'), () =
 
 
 // 撮影画面の中の素振ログ(みんなが使う入口): モードを回すと測り始める
-async function inside(o) {
+async function inside(o, more) {
   const p = o.page, frame = async () => { for (let i = 0; i < 100; i++) { const f = p.frames().find((x) => /speedometer\.html/.test(x.url())); if (f) return f; await sleep(100); } throw new Error('測る画面が開かない'); };
   await p.waitForSelector('.mw-wheel'); await sleep(1500); let f = null;
   const turn = async () => { await p.getByText('素振ログ', { exact: true }).first().click({ force: true }); f = await frame(); await f.waitForLoadState(); };
   await turn();
-  return whole(o, f, async () => {}, () => p.click('.mw-main'));
+  return whole(o, f, async () => {}, () => p.click('.mw-main'), more);
 }
 // AIのファイルが届かない: 「構える」のまま黙らず、理由が画面に出ること
 async function says(o, want, ms) {
@@ -109,6 +109,7 @@ const LIGHT = [
   ['ケンソク！を直接開く', async () => { const o = await open(KENSOKU); return [o, () => direct(o)]; }],
 ];
 const HEAVY = [
+  ['撮影画面の中で、4本だけ振っても結果が出る', async () => { const o = await open(MITORI); return [o, () => inside(o, { n: 4, slack: 1 })]; }],
   ['AIのファイルが遅い(1秒3MB)', async () => { const o = await open(KENSOKU, { net: { rate: 3e6 } }); return [o, () => direct(o)]; }],
   ['AIのファイルが途中で止まり、つなぎ直すと届く', async () => { const o = await open(KENSOKU, { net: { stall: 1 } }); return [o, () => direct(o)]; }],
   ['AIのファイルがずっと届かない', async () => { const o = await open(KENSOKU, { net: { stall: Infinity } }); return [o, () => says(o, /通信|時間がかかって|読み込めません/, 50000)]; }],
