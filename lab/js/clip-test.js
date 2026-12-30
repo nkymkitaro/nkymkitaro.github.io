@@ -4,7 +4,7 @@
   const store = window.localStorage, get = Storage.prototype.getItem, set = Storage.prototype.setItem, del = Storage.prototype.removeItem;
   const nap = (ms) => new Promise((z) => setTimeout(z, ms)), copy = async (s) => { try { await realClip.writeText(s); return true; } catch (e) { return false; } };
   const realClip = navigator.clipboard;
-  let file = null;
+  let file = null, beat = 0;
 
   // 前の回が途中で終わっていたら(ページ落ち)、どこまで動いたかを出す
   try {
@@ -63,7 +63,7 @@
       stop() { if (this.state === 'inactive') return; this.state = 'inactive'; setTimeout(() => { this.ondataavailable && this.ondataavailable({ data: file }); this.onstop && this.onstop(); }, 0); }
     };
     const begin = () => { if (live || !player) return; live = true; a1 = performance.now(); player.currentTime = 0; };
-    const beat = setInterval(() => { try { set.call(store, MARK, JSON.stringify({ sec: Math.round((performance.now() - t0) / 1000), step })); } catch (e) { /* 残せない */ } }, 1000);
+    beat = setInterval(() => { try { set.call(store, MARK, JSON.stringify({ sec: Math.round((performance.now() - t0) / 1000), step })); } catch (e) { /* 残せない */ } }, 1000);
     window.__clipKeep = { md, cv }; // 途中で片づけられないように持っておく
     document.open(); document.write(src.replace('data-lab-send', '')); document.close(); // 利用の回数も送らない
     const until = async (f, sec) => { const a = performance.now(); while (!f()) { if (performance.now() - a > sec * 1000) return false; await nap(100); } return true; };
@@ -82,11 +82,11 @@
     step = '速さの計算'; $('btnCam').click(); const a2 = performance.now(); await nap(700);
     const fin = await until(() => !/計算中|計算しています|あと約/.test($('help').innerText), 240), calc = (performance.now() - a2) / 1000;
     $('btnDiagCopy').click(); await until(() => note, 3); clearInterval(beat); clearInterval(telling);
-    done([`動画で確認 ${file.name}(${size.sec.toFixed(0)}秒・${size.w}x${size.h})を${plays}回`, `準備OKまで ${wait.toFixed(1)}秒 / 計測 ${ran.toFixed(0)}秒 / 速さの計算 ${calc.toFixed(1)}秒${fin ? '' : 'で終わらず'}`, `結果 ${$('help').innerText.replace(/\s+/g, ' ').slice(0, 160)}`, note].join('\n'));
+    done([`動画で確認 ${file.name}(${size.sec.toFixed(0)}秒・${size.w}x${size.h})を${plays}回`, `準備OKまで ${wait.toFixed(1)}秒 / 計測 ${ran.toFixed(0)}秒 / 速さの計算 ${calc.toFixed(1)}秒${fin ? '' : 'で終わらず'}`, `結果 ${$('help').innerText.replace(/\s+/g, ' ').replace(/素振ログに.*?残しました。/, '(確認用なので、素振ログには残していません)').replace(/本数を変える.*$/, '')}`, note].join('\n'));
   }
   function done(text) { // 結果の上に重ねて出す
     if ($('clipBar')) $('clipBar').remove();
-    try { del.call(store, MARK); } catch (e) { /* そのまま */ }
+    clearInterval(beat); try { del.call(store, MARK); } catch (e) { /* そのまま */ }
     const d = document.createElement('div'); d.id = 'clipDone'; d.setAttribute('role', 'dialog'); d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:#fff;color:#14213d;font:16px/1.6 system-ui,sans-serif;box-shadow:0 -4px 20px rgba(0,0,0,.4)';
     const p = document.createElement('p'); p.style.cssText = 'margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto'; p.textContent = text.split('\n').slice(0, 3).join('\n');
     const b = document.createElement('button'); b.type = 'button'; b.textContent = '結果をコピー'; b.style.cssText = 'display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#14213d;color:#fff;font:700 17px system-ui,sans-serif';

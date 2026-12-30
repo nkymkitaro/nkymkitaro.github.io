@@ -121,19 +121,32 @@ function swordVotes(F, kps, T, sword, w, h) { // 1コマの答え: [向き(度),
   };
 }
 const gapOf = (F) => { const g = F.slice(1).map((f, i) => f.t - F[i].t).sort((x, y) => x - y); return g[Math.floor(g.length * 0.2)]; }; // 録画のコマの間隔(抜けたコマの分は長く出るので、短いほうから見る)
+// iPhone は、一度も再生していない <video> の絵を渡さない(キャンバスに何も描かれない)。描く前に一瞬だけ流して止める(2026-12-31 実機: 本数18本に対し、速さが0本。PCで同じ条件をまねると0本になった)
+export async function wakeVideo(v) {
+  try { await Promise.race([v.play(), sleep(1500)]); if (v.requestVideoFrameCallback) await Promise.race([new Promise((z) => v.requestVideoFrameCallback(z)), sleep(400)]); } catch (e) { /* 流せない端末: そのまま読む */ } v.pause();
+}
+const noPic = (S) => !S.length || S.every((f) => f[3] === 0) || S.every((f) => { for (let i = 0; i < f.length; i += 404) if (f[i] !== S[0][i]) return false; return true; }); // 何も描かれていない・どこを読んでも同じ絵
+export const memo = {}; // いちばん新しい回の、計算の中身(「数字をコピー」に出す。速さが出ない端末で、どこで止まったかを見るため)
 export async function measure({ blob, times = null, pose, sword = null, debug = false, effM, monoM, onProgress = () => {}, onStill = null, cancelled = () => false }) {
   const v = document.createElement('video'), url = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none'; document.body.appendChild(v);
   const wait = (ev, ms) => new Promise((res) => { const f = () => { clearTimeout(k); v.removeEventListener(ev, f); res(true); }, k = setTimeout(() => { v.removeEventListener(ev, f); res(false); }, ms); v.addEventListener(ev, f); });
   const seek = async (t) => { const p = wait('seeked', 3000); v.currentTime = t; return p; };
+  for (const k in memo) delete memo[k]; memo.step = '読み込み';
   try {
     if (!v.requestVideoFrameCallback) return null;
     const ld = wait('loadeddata', 8000); v.src = url; if (!(await ld)) return null;
     if (!Number.isFinite(v.duration)) { const p = wait('durationchange', 4000); v.currentTime = 1e7; await p; await sleep(50); await seek(0); }
     const dur = v.duration; if (!Number.isFinite(dur) || dur < 2) return null;
+    await wakeVideo(v); memo.step = '背景';
     const sc = LONG / Math.max(v.videoWidth, v.videoHeight), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const cx = cv.getContext('2d', { willReadFrequently: true }), grab = (src = v) => { cx.drawImage(src, 0, 0, w, h); return cx.getImageData(0, 0, w, h).data; };
-    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); if (S.length === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * (i + 1) / 22); } if (S.length < 9) return null;
+    const S = []; for (let i = 0; i < 21; i++) { if (cancelled()) return null; if (await seek(dur * (i + 0.5) / 21)) S.push(grab()); if (S.length === 1 && onStill) { onStill(cv); onStill = null; } onProgress(0.1 * (i + 1) / 22); } memo.bg = `頭出し${S.length}枚`;
+    const film0 = await openFrames(blob); // コマを直接取り出せる録画なら、再生せずに読む(コマが抜けない)。途中でだめになったら、その先は再生して拾う
+    if (film0 && (S.length < 9 || noPic(S))) { // 頭出しでは絵が読めない端末: 録画のコマから、同じ間隔で21枚選ぶ
+      S.length = 0; let n = 0; await film0.read(0, dur, async (f, t) => { if (cancelled()) return false; if (t >= dur * (n + 0.5) / 21) { S.push(grab(f)); n++; } return n < 21; }).catch(() => {}); if (cancelled()) return null; memo.bg = `録画のコマ${S.length}枚`;
+    }
+    if (S.length < 9 || noPic(S)) return null;
     const bg = makeBg(S, w, h); S.length = 0; onProgress(0.1);
     // 長い録画は、全体から同じ間隔で選んだ所だけ見る
     const tm = (times || []).filter((t) => t > 0 && t < dur), lo = tm.length ? Math.max(0, tm[0] - 0.8) : 0, hi = tm.length ? Math.min(dur, tm[tm.length - 1] + 1.5) : dur;
@@ -141,7 +154,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const inside = (q) => tm.filter((t) => q.some((a) => t + 0.3 >= a && t + 0.3 < a + CHUNK)).length; let nUse = Math.min(nAll, Math.floor(MAXSEC / CHUNK)); if (tm.length) for (let n = 1; n <= nUse; n++) if (inside(at(n)) >= WANT) { nUse = n; break; }
     const starts = at(nUse);
     const Ps = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0, rate = FAST, tried = false;
-    const chunks = []; let film = await openFrames(blob); // コマを直接取り出せる録画なら、再生せずに読む(コマが抜けない)。途中でだめになったら、その先は再生して拾う
+    const chunks = []; let film = film0; memo.step = 'コマ'; memo.read = memo.pose = 0;
     const speedsOf = (c, E) => swingSpeeds({ ...c, E, front: med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, mpp: 0.5 / med(Ps.map((p) => p[0])), effM, monoM }).filter((s) => s.t >= c.from && s.t < c.to); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
     for (let c = 0; c < starts.length; c++) {
       if (cancelled()) return null; const a = Math.max(0, starts[c] - 0.3), b = Math.min(dur, starts[c] + CHUNK + 0.3); if (!film) await seek(a);
@@ -159,7 +172,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
       });
       for (let i = 0; i < 100 && busy; i++) await sleep(50);
       if (lost) { rate = 1; c--; continue; }
-      K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { part(1); continue; }
+      memo.read += F.length; memo.pose += K.length; memo.film = !!film; K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { part(1); continue; }
       const kpAt = (t) => { let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const [t0, p] = K[i - 1], [t1, q] = K[i], f = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0))); return p.map((z, j) => [z[0] + (q[j][0] - z[0]) * f, z[1] + (q[j][1] - z[1]) * f]); };
       for (const [, k] of K) Ps.push([Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), k[9][0] + k[10][0] - k[5][0] - k[6][0]]);
       const torso = med(Ps.map((p) => p[0])); if (torso < 12) continue;
@@ -188,6 +201,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     // 背景だけで足りる本数が測れたら、そちらを使う。モデルを足すと、回る速さが緑の印より15〜39%高く出た(背景だけは -10〜+7%。家の録画3本、2026-12-27)。暗くて背景だけでは足りないときは、モデルを足した答えを使う
     let useB = false, res = all('E0'); if (asked && res.length < ENOUGH) { const q = all('E'); if (q.length > res.length) { res = q; useB = true; } }
     const m0 = res.length ? med(res.map((s) => s.tip)) : 0, ok = res.filter((s) => s.tip <= m0 * 1.4); // ふつうの振りの1.4倍を超えるものは、向きの読み違いとみて使わない(撮っている間の測り方と同じ上限)
+    memo.step = '最後まで'; memo.n = ok.length;
     return { film: !!film, rate, swings: ok, dropped: res.length - ok.length, frames, sec: chunks.length * CHUNK, all: nUse === nAll, crop, asked: useB ? asked : 0, lag: Math.round(lag), ...(debug ? { dbg: chunks.map((c) => [c.T, track(useB ? c.E : c.E0, c.T)]) } : {}) };
   } finally { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(url); }
 }
