@@ -319,7 +319,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261229c';
+const PAGE_VER = '20261230a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1601,6 +1601,8 @@ if (EMBED) {
     get count() { const n = early ? 0 : downs().length, f = n || !running ? 0 : countFrom(wristLog, [], sureT).n; return n || (f >= 5 ? f : 0); }, // 竹刀が見えない回も、手首で数えていれば結果を出す
     get ar() { return v.videoWidth ? v.videoWidth / v.videoHeight : 0; }, // 映像の縦横比(撮影画面が、横向きの置き方に使う)
     get running() { return running; },
+    get began() { return running && prepPhase >= 2; }, // 準備が終わって、数え始めているか
+    get result() { return !running && !!$('help').querySelector('.cs, .sum'); }, // とめたあと、見せる結果があるか
     get unsaved() { return !!recUrl && !saved; },
     dispose() { // メモリを空ける: カメラ・AI の計算役・録画を手放す。このあと、このページは使わない(外される)
       afterCancel(); camAsk++;

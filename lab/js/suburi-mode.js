@@ -171,11 +171,12 @@ export function createSuburiMode({ app, root, note, onChange, goToMode }) {
   });
 
   return {
-    // 真ん中のボタン: 測っていなければ始める。測っていれば終えて結果を出す(まだ0本なら、撮影の映像に戻る)
+    // 真ん中のボタン: 測っていなければ始める。測っていれば終えて結果を出す。とめたあとに数え直しても0本なら、撮影の映像に戻る
+    // (前は、振っている間の数が0なら結果を見せずに閉じていた。4本以下だと、記録には残るのに結果が出なかった。2026-12-30。had: 測る画面だけ前の版が端末に残っているとき用)
     press() {
       if (busy) return;
       const a = api();
-      if (running()) { if (a.count > 0) { a.stop(); onChange(); } else set(false); } else if (open) again(); else set(true);
+      if (running()) { const began = a.began, had = a.count > 0; a.stop(); if (a.result ?? had) onChange(); else { if (began) note('5本ほど続けて振ると、本数が出ます'); set(false); } } else if (open) again(); else set(true);
     },
     set,
     get want() { return want; },

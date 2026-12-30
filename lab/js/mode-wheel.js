@@ -3,7 +3,7 @@
 // 働きは新しく作らず、今の本番のボタンを押して使う(VAR=#btnRewind、録画=#labRec、ディレイ=⚙の秒数ボタン、止める=#btnDelayExit)。
 // 新しい計測の出来事は足さない。映像は端末の中だけ。
 
-import { createSuburiMode } from './suburi-mode.js';
+import { createSuburiMode } from './suburi-mode.js?v=20261230a';
 
 const $ = (s, r = document) => r.querySelector(s);
 const NAVY = '#0c1636';
