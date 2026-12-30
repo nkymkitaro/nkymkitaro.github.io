@@ -275,7 +275,7 @@
     <select id="tool" hidden><option value="101.5">木刀(形の大刀)</option><option value="120" selected>竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option></select>
     <select id="recSel" hidden><option value="on">する</option><option value="off">しない</option></select>
     <div class="devbox devonly">
-    <label>出す速さ <select id="which"><option value="tip">剣先</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
+    <label>出す速さ <select id="which"><option value="tip">刀身の速度</option><option value="mono">物打ち</option><option value="hand">手元(両手)</option></select></label>
     <label>竹刀の色 <select id="col"><option value="wood">木・竹</option><option value="white">白</option><option value="black">黒</option></select></label>
     <label>カメラ <select id="facing"><option value="user">インカメ(自撮り)</option><option value="environment">外カメ</option></select></label>
     <label>骨格 <select id="pose"><option value="on">使う(1秒10回)</option><option value="off">使わない</option></select></label>
@@ -299,7 +299,7 @@
     <video id="v" playsinline muted></video>
     <canvas id="ov"></canvas>
     <div id="fx" aria-hidden="true"></div>
-    <div class="big" id="big"><span class="tag" id="bigTag">剣先</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
+    <div class="big" id="big"><span class="tag" id="bigTag">刀身の速度</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
     <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button><button type="button" class="prep-rep" id="prepRep" data-report hidden>始まらないときは、状況を送る</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
     <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button">シェア</button></div>
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
@@ -326,7 +326,7 @@ import { wireBack, dayOf } from './js/kensoku-log.js?v=20261218a';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231b';
+const PAGE_VER = '20261231c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -982,7 +982,7 @@ function summaryHTML() {
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => x.toFixed(1)) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
   const speedNote = afterView() + (afterPct >= 0 ? '<p>計算が終わると、録画をゆっくり流します</p>' : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均(打突)</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高(最大)</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
+  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・m/秒</span></div><div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1299,10 +1299,11 @@ const downs = () => { const ds = eng.downSign(); return eng.swings.filter((s) =>
 // (前は決まる前の1本も足していて、あとで数えないと決まったり、振り下ろしの向きの判断が入れ替わったりすると、1→0、7→6 のように減って見えた。決まるまでは0.2〜0.6秒)
 let shownN = 0;
 const countNow = () => { if (!eng.swings.length) shownN = 0; const n = downs().length; if (n > shownN) shownN = n; return shownN; };
+// 画面では「剣先」と書かない(2026-12-31 yuta)。竹刀をまっすぐな棒とみた計算で、しなりは入らず、水平から60度を通る所の値のため
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
 // 振り下ろし中の最大(打突の瞬間より少し前に来る)。打突の瞬間より小さくならないようにする
 const pkOf = (s) => { if (!s) return 0; const m = { tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
-const WHICH = { tip: '剣先', mono: '物打ち', hand: '手元' };
+const WHICH = { tip: '刀身の速度', mono: '物打ち', hand: '手元' };
 const which = () => $('which').value;
 const val = (s) => (which() === 'tip' ? s.v : s[which()]) || 0;
 // 平均(2026-11-24 中山さん「30本以上振ろう」): 1本ごとのぶれは平均で薄まる(30コマで1本±4%、30本なら±1%弱)。外れに強いよう、上下1割を除く
@@ -1470,7 +1471,7 @@ function drawTempo(g, W, H, R, cx, wide) {
 }
 // 「今の1本・平均・最高」を横に3つ。y は見出しの高さ、R は大きさの基準
 function statsRow(g, cx, y, R, last, avg, best, n) {
-  const items = [['今の打突', last ? fmtSw(val(last)) : '--'], ['今の最大', last ? fmtSw(pkOf(last)) : '--'], [n ? `最高(${n}本)` : '最高', best ? fmtSw(best) : '--']];
+  const items = [['今の振り', last ? fmtSw(val(last)) : '--'], ['今の最大', last ? fmtSw(pkOf(last)) : '--'], [n ? `最高(${n}本)` : '最高', best ? fmtSw(best) : '--']];
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   items.forEach(([k, v2], i) => {
     const x = cx + (i - 1) * R * 0.78;
@@ -1479,7 +1480,7 @@ function statsRow(g, cx, y, R, last, avg, best, n) {
   });
 }
 function statsCol(g, x, H, R, last, avg, best, n) { // 縦に3つ
-  const items = [['今の打突', last ? fmtSw(val(last)) : '--'], ['今の最大', last ? fmtSw(pkOf(last)) : '--'], [n ? `最高(${n}本)` : '最高', best ? fmtSw(best) : '--']];
+  const items = [['今の振り', last ? fmtSw(val(last)) : '--'], ['今の最大', last ? fmtSw(pkOf(last)) : '--'], [n ? `最高(${n}本)` : '最高', best ? fmtSw(best) : '--']];
   g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const step = Math.min(H / 3.3, R * 0.62), y0 = H / 2 - step;
   items.forEach(([k, v2], i) => {
     const y = y0 + (i - 0.5) * step + step * 0.25;
@@ -1605,7 +1606,7 @@ function fileDone() { // 「動画で試す」の終わり: 撮ったときと�
   if (!isFile || !wristLog.length) return; const D = downs(), fc = finalCount(wristLog, D.map((s) => s.hitT != null ? s.hitT : s.t)); if (DEV) window.__recount = { P: wristLog, seen: D.map((s) => s.hitT != null ? s.hitT : s.t), fc }; afterTimes(fc, 0); wristLog = [];
   if (!fc.T && !D.length) return;
   stopAll(); $('help').style.display = 'flex'; $('help').innerHTML = `<div class="sum"><div class="sumh">動画の結果</div><div class="sumg"><div><i>数えた本数</i><b>${fc.n}</b></div></div><p>${fc.T ? `手首の上下で数え直しました(竹刀の数え ${D.length}本)` : '竹刀の数えです'}</p><div id="afterFile"></div></div>`;
-  if (fileNow) afterSpeed(fileNow, () => { const e = $('afterFile'); if (!e) return; const af = afterStat(); e.innerHTML = afterPct >= 0 ? afterWait() : af ? `<div class="sumg"><div><i>平均(打突)</i><b>${fmtAvg(af.avg, af.n)}</b></div><div class="r"><i>最高</i><b>${fmtSw(af.top)}</b></div></div><p>速さは、録画の中の <b>${af.n}本</b>で測りました</p>` : `<p>速さを測れた振りは ${afterRes.swings.length}本でした</p>`; });
+  if (fileNow) afterSpeed(fileNow, () => { const e = $('afterFile'); if (!e) return; const af = afterStat(); e.innerHTML = afterPct >= 0 ? afterWait() : af ? `<div class="sumg"><div><i>平均</i><b>${fmtAvg(af.avg, af.n)}</b></div><div class="r"><i>最高</i><b>${fmtSw(af.top)}</b></div></div><p>速さは、録画の中の <b>${af.n}本</b>で測りました</p>` : `<p>速さを測れた振りは ${afterRes.swings.length}本でした</p>`; });
 }
 function finishSess() { // とめたとき: 確かな振りが足りない回は、速さを残さない(本数だけ)。数えを記録
   if (early) eng.swings = []; // 条件がそろう前にとめた回: 前と同じで、何も残さない
@@ -1646,7 +1647,7 @@ const DEMO = new URLSearchParams(location.search).get('demo');
 if (DEMO) { running = true; prepPhase = 2; applyBody(); display = parseFloat(DEMO) || 12.3; $('help').style.display = 'none'; resize(); const fake = [11.2, 12.8, 10.9, 13.4, 14.6, 12.1, 13.1].map((x, i) => ({ v: x, mono: x * 0.7, hand: 3.1, sign: 1, t: i })); eng.swings = fake; eng.isDown = () => true; setInterval(() => { display = parseFloat(DEMO) || 12.3; draw(); }, 200); }
 $('btnExport').onclick = () => {
   const a = readLog(); if (!a.length) { $('logInfo').textContent = 'まだ記録がありません'; return; }
-  const csv = '日時,道具,剣先(m/秒),物打ち(m/秒),手元(m/秒)\n' + a.map((r) => [new Date(r.at).toLocaleString(), r.tool, r.tip, r.mono, r.hand].join(',')).join('\n');
+  const csv = '日時,道具,刀身の速度(m/秒),物打ち(m/秒),手元(m/秒)\n' + a.map((r) => [new Date(r.at).toLocaleString(), r.tool, r.tip, r.mono, r.hand].join(',')).join('\n');
   const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), el = document.createElement('a');
   el.href = url; el.download = `mitori-suburi-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
