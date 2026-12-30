@@ -102,17 +102,27 @@ const LOSE = /^[をがはにも]?(?:\d+[本回])?(?:を|が)?(?:打たれ|取ら
 const WIN = /^[をがはもで]?(?:\d+[本回])?(?:を|が|も)?(?:決ま(?!ら)|決め(?!ら)|取っ|取れ(?!な)|とれ(?!な)|とっ|入っ|きま(?!ら))/;
 const NOT = /^(?:は|も|しか|を)?(?:でき|やら|打て|打た|して|し)(?:な|ず|い?ま?せん)/;
 const FREE = /(?:次は|次回|次の稽古|今度は|明日は|来週は|目標は)/;
-const FILL = /^(?:えーと|えっと|えー|あのー?|そのー?|まあ|今日は?|本日は?|まず|それから|そして|そのあと|あとは?|次に|最後に|全部で|約|だいたい|道場で|家で|一人で|稽古で?|練習|やって|やった|やりました|やり|しました|した|して|打ちました|打った|打って|打ち|振りました|振った|振って|でした|です|ました|だけ|くらい|ぐらい|ほど|程度|間|技|内訳は?|うち|を|は|が|も|と|や|で|の|に|、|。|,|\.|！|!|\s)+/;
+// 話のつなぎ。稽古の名前の前に付いても、名前には入れない
+const JOIN = '(?:その|この)(?:あと|後|次|まま|ほか|他)(?:に|は)?|それ(?:から|と|が終わって)|(?:終わって|終わった(?:あと|後)|やった(?:あと|後))(?:から)?|そして|そこから|そんで|んで|あとは?|後は|後に|次に|つぎに|続いて|続けて|引き続き|最後[にはの]?|最初[にはの]?|(?:はじ|初|始)め[にはの]?|まずは?|さらに|更に|加えて|プラス|また|途中で|途中から';
+/** 頭のつなぎ言葉を落とす。「その後素振り」→「素振り」 */
+export const unjoin = t => t.replace(new RegExp(`^(?:${JOIN}|えーと|えっと|えー|あのー?|今日は?|本日は?|後(?=素振り|基本|地稽古|稽古|練習)|[、。\\s])+`), '');
+/** 素振りでも技でもない、体づくりなどの名前。音の近い技に直さない */
+export const OTHER = /体操|ストレッチ|柔軟|ランニング|ジョギング|走り|ダッシュ|筋トレ|トレーニング|腕立て|腹筋|背筋|懸垂|スクワット|ランジ|体幹|縄跳び|足さばき|足捌き|足裁き|すり足|踏み込み|足踏み|黙想|素読み|反省会/;
+const FILL = new RegExp(`^(?:えーと|えっと|えー|あのー?|${JOIN}|` + /そのー?|まあ|今日は?|本日は?|全部で|約|だいたい|道場で|家で|一人で|稽古で?|練習|やって|やった|やりました|やり|しました|した|して|打ちました|打った|打って|打ち|振りました|振った|振って|でした|です|ました|だけ|くらい|ぐらい|ほど|程度|間|技|内訳は?|うち|を|は|が|も|と|や|で|の|に|、|。|,|\.|！|!|\s/.source + ')+');
 const tidy = s => { let p; do { p = s; s = s.replace(FILL, ''); } while (p !== s); return s.replace(/[、。,.\s]+$/, ''); };
 
 /** v: { sk:[素振りの種類], waza:[技と基本稽古の中身], own:[[k,名前,'分'|'回']], menus:[名前] } */
 export function readSay(text, v) {
   const { s, at } = normalize(String(text)), used = new Uint8Array(s.length);
-  const r = { ki: 0, ji: 0, sk: {}, kd: {}, w: {}, l: {}, own: {}, day: null, base: null, memo: [], good: [], said: [], rest: [], ask: [], heard: [] };
+  const r = { ki: 0, ji: 0, sk: {}, kd: {}, w: {}, l: {}, own: {}, day: null, base: null, memo: [], good: [], said: [], rest: [], ask: [], heard: [], at: {} };
   const eat = (a, b) => used.fill(1, a, b);
   // 「次は…」から文の終わりまでは、これからの話。数えない
   const free = new Uint8Array(s.length);
-  for (const m of s.matchAll(new RegExp(FREE.source + '[^。\\n]*', 'g'))) free.fill(1, m.index, m.index + m[0].length);
+  for (const m of s.matchAll(new RegExp(FREE.source + '[^。\\n]*', 'g'))) {
+    // 「次は素振りを15分しました」は、これからの話ではなく、稽古の続き
+    if (/^次は/.test(m[0]) && /\d(?:分|本|回)/.test(m[0]) && !/たい|よう|つもり|予定|目標|もっと|します|する|気をつけ|意識/.test(m[0])) { eat(m.index, m.index + 2); continue; }
+    free.fill(1, m.index, m.index + m[0].length);
+  }
 
   // 言葉に分ける
   const word = new Map();
@@ -150,7 +160,7 @@ export function readSay(text, v) {
     const p = tok[i - 1], words = vocab.filter(([, , w]) => fits({ w }, q.u));
     if (p && p.w && near(p.b, q.a)) {
       // 「固定面30本」: 読めた「面」のすぐ前に、くっついた言葉があれば、合わせて1つの技ではないかを見る(小手面)
-      const from = i > 1 ? tok[i - 2].b : 0, pre = (/[^をとやではがもの、。\n\s]{1,4}$/.exec(s.slice(from, p.a)) || [''])[0]; if (!pre) return [q];
+      const from = i > 1 ? tok[i - 2].b : 0, pre = (/[^をとやではがもの、。\n\s]{1,4}$/.exec(s.slice(from, p.a)) || [''])[0]; if (!pre || !unjoin(s.slice(from, p.a).replace(/^.*[、。\n]/s, '')).endsWith(pre)) return [q];
       const c = closest(pre + s.slice(p.a, p.b), words.filter(v => v[0] !== p.name)).filter(x => x.i < pre.length && x.cost <= .3), [x, y] = c;
       if (!x) return [q];
       if (!sure(x, y)) { maybe.set(q, [...c.slice(0, 2).map(z => z.w), p.w]); return [{ over: p, off: true }, q]; }
@@ -158,8 +168,9 @@ export function readSay(text, v) {
       return [{ a, b: p.b, w: x.w, name: x.name, over: p }, q];
     }
     let a = p ? (p.w ? p.a : p.b) : 0; a += Math.max(0, ...['、', '。', '\n', ','].map(c => s.slice(a, q.a).lastIndexOf(c) + 1));
-    const run = s.slice(a, q.a).replace(/(?:を|は|が|も|で|に|、|だけ|それぞれ|約)+$/, '');
-    if (!run || run.length > 24 || used[a]) return [q];
+    let run = s.slice(a, q.a).replace(/(?:を|は|が|も|で|に|、|だけ|それぞれ|約)+$/, '');
+    a += run.length - unjoin(run).length; run = unjoin(run);
+    if (!run || run.length > 24 || used[a] || (OTHER.test(run) && !/足/.test(run))) return [q];
     const c = closest(run, words.filter(([, , w]) => !(w[1] === '突き' && /月/.test(run)))), [x, y] = c;
     if (sure(x, y)) {
       const o = { a: a + x.i, b: a + run.length, w: x.w, name: x.name, over: p && p.w && p.b > a + x.i ? p : null };
@@ -200,20 +211,21 @@ export function readSay(text, v) {
   }
   hits.sort((a, b) => a.t.a - b.t.a);
   // 「左右面10本、面打ち5本」: 素振りと言っていなくて、基本稽古の技と並んでいれば、基本稽古に入れる(素振りの本数に混ぜない)
-  if (!/素振り/.test(s) && hits.some(h => h.t.w[0] === 'z' || h.t.w[1] === 'ki')) for (const h of hits) if (h.t.w[0] === 'sk' && /^(?:左右面|正面)$/.test(h.t.w[1])) h.t.w = ['z', h.t.w[1]];
+  if (!/素振り/.test(s.replace(/素振り[をはがも]?\d+分/g, '')) && hits.some(h => h.t.w[0] === 'z' || h.t.w[1] === 'ki')) for (const h of hits) if (h.t.w[0] === 'sk' && /^(?:左右面|正面)$/.test(h.t.w[1])) h.t.w = ['z', h.t.w[1]];
 
   // 入れ先を決める
   let sec = '', kiSaid = false, kiSum = 0; const total = [];
   const put = (o, k, n) => { o[k] = (o[k] || 0) + n; };
   const secs = tok.filter(t => t.w && t.w[0] === 't');
   const jobs = [];
+  const seen = (key, h) => { const p = at[Math.min(h.t.a, h.q ? h.q.a : h.t.a)][0]; r.at[key] = Math.min(r.at[key] ?? p, p); }; // 話した順に並べるための位置
   for (const h of hits) {
     const [g, k] = h.t.w, end = h.q ? Math.max(h.t.b, h.q.b) : h.t.b;
     const s0 = secs.filter(t => t.a < h.t.a).pop();
     if (g === 'z' && !(h.n || h.q || !NOT.test(s.slice(h.t.b)))) continue;
-    if (g === 't') { put(r, k, h.n); if (k === 'ki') kiSaid = true; }
-    else if (g === 'own') { if (!h.n) continue; put(r.own, k, h.n); }
-    else if (g === 'sk') { if (!h.n) continue; total.push([k, h]); }
+    if (g === 't') { seen(k, h); put(r, k, h.n); if (k === 'ki') kiSaid = true; }
+    else if (g === 'own') { if (!h.n) continue; seen(k, h); put(r.own, k, h.n); }
+    else if (g === 'sk') { if (!h.n) continue; seen('sk:' + k, h); total.push([k, h]); }
     else {
       const tail = s.slice(end), inJi = s0 && s0.w[1] === 'ji' && /^(?:で|は|の中で|では)/.test(s.slice(s0.b));
       jobs.push({ h, k, to: LOSE.test(tail) || LOSE.test(s.slice(h.t.b)) ? 'l' : WIN.test(tail) || WIN.test(s.slice(h.t.b)) ? 'w' : '', dflt: inJi ? 'w' : 'kd', ga: s[h.t.b] === 'が' });
@@ -228,7 +240,7 @@ export function readSay(text, v) {
     if (!a.to && b.to && /^(?:と|、|や)*$/.test(mid) && a.h.n <= 10 && (a.ga === b.ga || mid === 'と')) a.to = b.to;
   }
   for (const { h, k, to, dflt } of jobs) {
-    const g = to || dflt;
+    const g = to || dflt; seen(g + ':' + k, h); if (g === 'kd' && h.u === '分' && !kiSaid) seen('ki', h);
     if (g === 'kd' && h.u === '分') { put(r.kd, k, 0); kiSum += h.n; } else put(r[g], k, h.n);
     if (to) { const from = h.q ? Math.max(h.t.b, h.q.b) : h.t.b, m = /^[をがはもで]?(?:決まりました|決まった|決まって|決めました|決めた|決めて|取りました|取った|取って|取れました|取れた|とった|とれた|入りました|入った|きまった|きまりました|打たれました|打たれた|取られました|取られた|取られて|打たれて|決められた|もらった|入れられた|やられた)/.exec(s.slice(from)); if (m) eat(from, from + m[0].length); }
   }
@@ -246,12 +258,13 @@ export function readSay(text, v) {
   let i = 0;
   while (i < s.length) {
     if (used[i] || /[。\n]/.test(s[i])) { i++; continue; }
-    let j = i; while (j < s.length && !used[j] && !/[。\n]/.test(s[j]) && (j === i || !!free[j] === !!free[i])) j++;
+    let j = i; while (j < s.length && !used[j] && !/[。\n]/.test(s[j]) && !(j > i && s[j] === '、' && /\d[分本回]$/.test(s.slice(i, j))) && (j === i || !!free[j] === !!free[i])) j++;
     const lead = s.slice(i, j).length - tidy(s.slice(i, j)).length, body = tidy(s.slice(i, j));
     if (body) {
       const a = i + s.slice(i, j).indexOf(body), t = text.slice(at[a][0], at[a + body.length - 1][1]).trim();
       const to = /言われ|指摘|注意され|教わ|アドバイス/.test(body) ? 'said' : FREE.test(body) || /気をつけ|意識|課題|直したい|甘かった|遅かった|足りな|もっと|が大事/.test(body) ? 'memo' : /よかった|良かった|できた|うまく|抜けられ|気持ちよ|調子/.test(body) ? 'good' : 'rest';
       if (lead >= 0 && (to !== 'rest' || body.length > 1)) {
+        r.at['?' + t] = at[a][0];
         const q = to === 'rest' && [...maybe.keys()].find(q => q.a >= i && q.a < j && !used[q.a]);
         if (q) { r.ask.push({ t, n: q.n, u: q.u, c: maybe.get(q) }); i = Math.max(j, i + 1); continue; }
         r[to].push((to === 'memo' ? t.replace(/^次(?:回)?は、?/, '') : t).slice(0, 200));

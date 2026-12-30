@@ -37,7 +37,7 @@ h1{margin:0;font-size:1.15rem;font-weight:900}
 .mic.on{background:var(--red);animation:mic 1.4s infinite}@keyframes mic{0%{box-shadow:0 0 0 0 rgba(214,35,27,.45)}100%{box-shadow:0 0 0 22px rgba(214,35,27,0)}}
 .ms{margin:14px 0 0;font-weight:900;font-size:1.15rem}.eg{margin:4px 0 14px;color:var(--soft)}
 #sy{resize:none;outline:none;display:block;min-height:52px;font-size:1rem}
-.say.has{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px 12px;align-items:center;text-align:left}.say.has .mic{width:60px;height:60px;font-size:1.8rem}.say.has .ms{grid-column:1/-1;order:3;margin:0;font-size:.88rem;color:var(--soft)}.say.has .eg,.say.has+.pv{display:none}.pv{font-size:.82rem;color:var(--soft);margin:10px 0 0;text-align:center}
+.say.has{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px 12px;align-items:center;text-align:left}.say.has .mic{width:60px;height:60px;font-size:1.8rem}.say.has .ms{grid-column:1/-1;order:3;margin:0;font-size:.88rem;color:var(--soft)}.say.has .eg,.say.has~.pv{display:none}.pv{font-size:.82rem;color:var(--soft);margin:10px 0 0;text-align:center}
 .which{margin:14px 0 0;padding:12px;border:2px solid var(--ink);border-radius:12px}.which p{margin:0 0 8px;font-weight:900}.which .pk{margin:0}.which .pk .qn{background:none;font-weight:500;text-decoration:underline;color:var(--soft)}
 #sg .row b{font-size:1.25rem;font-weight:900}#sg .row em{font-size:2rem}#sg .q{font-size:1rem;font-weight:500}.got{margin:18px 0 0;font-size:.9rem;font-weight:900;color:var(--soft)}
 .sum{display:flex;gap:26px;margin:22px 0 14px;font-weight:800;align-items:baseline;flex-wrap:wrap}
@@ -148,7 +148,7 @@ footer p{margin:0}
 
 <script type="module">
 import * as K from './js/kensoku-log.js?v=20261218a';
-import {readSay} from './js/keiko-say.js?v=20261230c';
+import {readSay,unjoin,OTHER} from './js/keiko-say.js?v=20261230d';
 const LIST='mitori.keiko.log', OWN='mitori.keiko.own', KG='mitori.keiko.kg', MENU='mitori.keiko.menus', NAMES='mitori.keiko.names', GOAL='mitori.keiko.goal', NOASK='mitori.keiko.noask'; // NOASK: 「今回はしない」と答えた中身(同じ中身では、もう聞かない)
  // MENU: いつものメニュー [{id,n:名前,e:中身}] / NAMES: 自分で足した名前 {sk:[],kd:[],w:[]}
 // 候補。[いつも見せるもの, 種類ごとにたたんでおくもの]
@@ -179,7 +179,7 @@ const ITEMS=[['ki','基本稽古','分'],['ji','地稽古','分'],['su','素振�
 const METS={ki:6.5,ji:7.5};
 const total=o=>Object.values(o||{}).reduce((a,v)=>a+(+v||0),0);
 const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null||Array.isArray(v)!==Array.isArray(d)?d:v}catch(e){return d}};
-let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', spoken='', said0='', asks=[], picks=new Map(), heard={}, miss='', rec=null, micMsg='', plan={where:'道場で',time:60,aim:'技',bare:0}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
+let S={list:[],kg:0,own:[],menus:[],goal:'',names:{sk:[],kd:[],w:[]}}, P=null, more=false, unfold=new Set(), aid='', spoken='', said0='', asks=[], picks=new Map(), heard={}, miss='', pos={}, rec=null, micMsg='', plan={where:'道場で',time:60,aim:'技',bare:0}, note='', hit='', unit='分', days={}, hand=[]; // own: 自分で足した稽古 {k,n:名前,u:分か回,off:外した}
 const mine=h=>h&&/^k-/.test(h.id); // hand のうち、この画面で入れた素振り(id は k-記録のid)
 function pull(){
   days=K.mergeDays(read(K.DAYS_KEY,{}),K.summarize(read(K.LOG_KEY,[]))); hand=read(K.HAND_KEY,[]);
@@ -285,7 +285,7 @@ function list(){const l=newest(main),a=D.draft?0:meas(D.d),n=S.own.filter(o=>!o.
   ${D.draft?'':`<button class="row ${hit==='fb'?'hit':''}" data-p="fb"><span><b>ふりかえり</b><small>${FB.some(x=>D[x[0]].trim())?FB.filter(x=>D[x[0]].trim()).map(x=>esc(D[x[0]])).join('<br>'):'よかったこと、次に気をつけること'}</small></span><em class="no">›</em></button>`}
   ${n<OWN_MAX?`<button class="row add" data-p="add"><span><b>＋ 自分の稽古を追加</b></span></button>`:''}${f&&D.id?`<button class="row add" data-p="save"><span><b>＋ いつものメニューに登録</b></span></button>`:''}`}
 function sheet(){
-  if(!D||!D.draft)S.own=kept();
+  if(!D||!D.draft)S.own=[...kept(),...(D?S.own.filter(o=>o.tmp&&D[o.k]):[])]; // 話して足した稽古(tmp)は、記録するまで仮
   if(rec&&P!=='say'){const r=rec;rec=null;r.abort()}
   const o=!!(D||P); $('sh').hidden=$('ov').hidden=!o; document.body.classList.toggle('lock',o); if(!o)return;
   const dr=!!D&&!!D.draft; $('bk').hidden=!D||P==='ask'||!P&&!dr; $('dl').hidden=!!P||dr; $('x').hidden=!!(P&&D)||dr;
@@ -298,6 +298,7 @@ function sheet(){
 const words=()=>({sk:[...BASE.sk[0],...S.names.sk],waza:[...new Set([...BASE.kd[0],...REST,...S.names.kd,...S.names.w])],own:S.own.filter(o=>!o.off&&!o.tmp).map(o=>[o.k,o.n,o.u]),menus:S.menus.map(m=>m.n)});
 function hear(){
   const q=readSay(spoken,words()),plus=(k,n)=>set(k,get(k)+n);
+  S.own=kept(); pos=q.at;
   D=blank(q.day===null?said0:back(q.day)); heard=Object.fromEntries(q.heard.map(([a,b])=>[b,a])); miss='';
   if(q.base){const m=q.base.menu?S.menus.find(m=>m.n===q.base.menu).e:q.base.usual&&S.menus.length===1?S.menus[0].e:newest(main);if(m)fill(m);else miss='前の記録がまだないので、稽古の内容を話してください。'}
   for(const k of ['ki','ji'])if(q[k])set(k,q[k]);
@@ -306,31 +307,39 @@ function hear(){
   for(const [k,v] of Object.entries(q.own))set(k,v);
   // 迷うものだけ聞く。c: 候補 [種類, 名前]
   const rest=[],all=[...q.ask];
-  for(const t of q.rest){const m=t.match(/^([^\d０-９をとでにがはも、。\s]{2,12})(?:を|が|は)?([\d０-９]+)(分|回)/);
-    if(m&&!/休|毎日|車/.test(m[1])&&S.own.filter(o=>!o.off).length<OWN_MAX)all.push({t,n:num(m[2]),u:m[3],c:[['new',m[1],m[3]]]});
+  for(const t0 of q.rest){const t=unjoin(t0),m=t.match(/^([^\d０-９をとでにがはも、。\s]{2,12})(?:を|が|は)?([\d０-９]+)(分|回)/),at=q.at['?'+t0]??1e4;
+    // 決まった入れ先のない稽古(準備体操 10分、素振り 15分)。稽古だと分かる名前はそのまま入れ、分からない名前だけ聞く
+    if(m&&!/休|毎日|車/.test(m[1])){const has=S.own.find(o=>!o.off&&o.n===m[1]&&o.u===m[3]),room=S.own.filter(o=>!o.off).length<OWN_MAX;
+      if(has||room&&PLAIN(m[1])){const o=has||{k:'o'+uid(),n:m[1],u:m[3],tmp:true};if(!has)S.own.push(o);set(o.k,(D[o.k]||0)+num(m[2]));pos[o.k]=Math.min(pos[o.k]??at,at)}
+      else if(room)all.push({t,p:at,n:num(m[2]),u:m[3],c:[['new',m[1],m[3]]]});else rest.push(t)}
     else if(!m&&/稽古|練習/.test(t)&&span(t)&&!D.ki&&!D.ji)all.push({t,n:span(t),u:'分',c:[['t','ki'],['t','ji']]});
     else rest.push(t)}
   asks=all.filter(x=>{const w=picks.get(x.t);if(!w)return true;
-    if(w==='no')rest.push(x.t);else if(w[0]==='z')plus('kd:'+w[1],x.n);else if(w[0]==='sk')plus('sk:'+w[1],x.n);else plus(w[1],x.n);return false});
+    if(w==='no'){rest.push(x.t);return false}const k=w[0]==='z'?'kd:'+w[1]:w[0]==='sk'?'sk:'+w[1]:w[1];plus(k,x.n);if(!(k in pos)){pos[k]=x.p??q.at['?'+x.t]??1e4}return false});
   for(const [k] of FB)D[k]=(k==='say'?rest:q[k]).join('。').slice(0,200);
   got()}
+// 名前だけで稽古だと分かるもの
+const PLAIN=t=>OTHER.test(t)||/素振り|稽古|練習/.test(t);
 // 残った言葉の中の時間(「1時間半稽古しました」→ 90)
 const span=t=>readSay('基本'+t.replace(/^\D*?(?=[\d０-９一二三四五六七八九十半])/,''),{sk:[],waza:[],own:[],menus:[]}).ki;
 const called=w=>w[0]==='t'?ITEMS.find(i=>i[0]===w[1])[1]:w[0]==='own'?S.own.find(o=>o.k===w[1]).n:w[0]==='sk'?(w[1]?w[1]+'の素振り':'素振り'):w[1];
 // 読み取った内容。1つずつ大きく出し、押すと直せる
 function got(){const a=meas(D.d),r=(p,n,sub,v,u)=>`<button class="row" data-p="${p}"><span><b>${esc(n)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${v?`<em>${v}<i>${u}</i></em>`:'<em class="no">›</em>'}</button>`;
-  const h=n=>heard[n]?`「${heard[n]}」と聞こえました`:'', each=(g,p,t)=>Object.keys(D[g]).map(n=>r(p,n,[t,h(n)].filter(Boolean).join('　'),D[g][n],'本')).join('');
-  const x=(D.ki?r('ki','基本稽古',h('基本稽古'),D.ki,'分'):'')+each('kd','kd','')+(D.ji?r('ji','地稽古',h('地稽古'),D.ji,'分'):'')+each('w','w','決まった技')+each('l','l','打たれた技')
-    +Object.keys(D.sk).filter(n=>D.sk[n]).map(n=>r('su',n==='早素振り'?n:called(['sk',n]),h(n||'素振り'),D.sk[n],'本')).join('')+own().filter(o=>D[o[0]]).map(([k,n,u])=>r(k,n,h(n),D[k],u)).join('')
+  const h=n=>heard[n]?`「${heard[n]}」と聞こえました`:'', rows=[], add=(k,...x)=>rows.push([pos[k]??1e4,r(...x)]);
+  const each=(g,p,t)=>Object.keys(D[g]).forEach(n=>add(g+':'+n,p,n,[t,h(n)].filter(Boolean).join('　'),D[g][n],'本'));
+  if(D.ki)add('ki','ki','基本稽古',h('基本稽古'),D.ki,'分'); each('kd','kd',''); if(D.ji)add('ji','ji','地稽古',h('地稽古'),D.ji,'分'); each('w','w','決まった技'); each('l','l','打たれた技');
+  Object.keys(D.sk).filter(n=>D.sk[n]).forEach(n=>add('sk:'+n,'su',n==='早素振り'?n:called(['sk',n]),h(n||'素振り'),D.sk[n],'本')); own().filter(o=>D[o[0]]).forEach(([k,n,u])=>add(k,k,n,n==='素振り'?'':h(n),D[k],u));
+  const x=rows.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('') // 話した順
     +FB.filter(z=>D[z[0]]).map(z=>`<button class="row" data-p="fb"><span><small>${z[1]}</small><b class="q">${esc(D[z[0]])}</b></span><em class="no">›</em></button>`).join('');
   $('sg').innerHTML=(miss?`<p class="fl">${miss}</p>`:'')+asks.map((q,i)=>`<div class="which"><p>「${esc(q.t)}」は、どれですか？</p><div class="pk">${q.c.map((w,j)=>`<button data-pick="${i}" data-c="${j}">${esc(called(w))} ${q.n}${q.u}</button>`).join('')}<button class="qn" data-pick="${i}">どれでもない</button></div></div>`).join('')
     +(x?`<p class="got">${D.d===back(0)?'今日':D.d===back(1)?'昨日':md(D.d)}の稽古　押すと直せます</p>${x}`:'')+(a&&spoken?`<p class="k sm">このほかに、素振ログで数えた素振り${a}本が入っています。</p>`:'');
   mic()}
 // ---- マイク。1回押すと聞き始め、話し終わると自動で止まる ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const TRY='下の欄を押して、キーボードのマイクで話してください';
+const TRY='下の欄を押して、キーボードのマイクで話してください', MORE='文字の欄を押すと、続けて話せます';
 function mic(){if(!$('mic'))return;const on=!!rec;$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-pressed',on);$('sb').classList.toggle('has',!!spoken);
-  $('ms').textContent=on?'聞いています':micMsg||(!SR?TRY:spoken?'マイクを押すと、続けて話せます':'マイクを押して、話してください')}
+  const y=$('sy');y.style.height='auto';y.style.height=y.scrollHeight+3+'px'; // 話した長さに合わせて広げる
+  $('ms').textContent=on?'聞いています':spoken&&(!SR||micMsg===TRY)?MORE:micMsg||(!SR?TRY:spoken?'マイクを押すと、続けて話せます':'マイクを押して、話してください')}
 // いくつかの聞き取りの候補から、稽古の言葉としていちばん多く読めるものを選ぶ
 const bestOf=a=>{const f=t=>{const q=readSay(t,words());return q.rest.join('').length+q.ask.reduce((n,x)=>n+x.t.length,0)*.8+q.heard.length*.5};return a.map(t=>[f(t),t]).reduce((x,y)=>y[0]<x[0]?y:x)[1]};
 function listen(){
@@ -483,7 +492,7 @@ $('ok').onclick=()=>{
   if(P==='save'||P==='ask')return saveMenu();
   if(P==='kg'){if(push())close();return}
   if(P)return go(up());
-  keep();FB.forEach(([k])=>{D[k]=D[k].trim()});const e=D,was=!!e.id;
+  S.own.forEach(o=>{if(D[o.k])delete o.tmp});keep();FB.forEach(([k])=>{D[k]=D[k].trim()});const e=D,was=!!e.id;
   if(was)S.list=S.list.map(x=>x.id===e.id?e:x);else{e.id=uid();e.at=new Date().toISOString();S.list.push(e)}
   if(!push()){if(!was)delete e.id;if(spk)P='say';return}
   sel=e.d;view=e.d.slice(0,7);if(was){close();toast('直しました')}else if(!spk&&worth(e)){D={...JSON.parse(JSON.stringify(e)),ask:true};draw();go('ask')}else{close();recorded(e)}};

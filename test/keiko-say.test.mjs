@@ -1,7 +1,7 @@
 // 話したひとことを稽古の記録に変える(lab/js/keiko-say.js)の確認
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readSay } from '../lab/js/keiko-say.js';
+import { readSay, unjoin } from '../lab/js/keiko-say.js';
 
 const V = {
   sk: ['正面', '上下', '左右面', '早素振り', '片手'],
@@ -9,8 +9,13 @@ const V = {
   own: [['o1', '足さばき', '分'], ['o2', '打ち込み台', '回']], menus: ['火曜の道場'],
 };
 // 空のものを落として比べる
-const slim = r => Object.fromEntries(Object.entries(r).filter(([k, x]) => k !== 'heard' && x && (typeof x !== 'object' || (Array.isArray(x) ? x.length : Object.keys(x).length))));
+const slim = r => Object.fromEntries(Object.entries(r).filter(([k, x]) => k !== 'heard' && k !== 'at' && x && (typeof x !== 'object' || (Array.isArray(x) ? x.length : Object.keys(x).length))));
 const cases = {
+  '準備体操を10分。その後素振りを15分。それから基本稽古を15分しました': { ki: 15, rest: ['準備体操を10分', '素振りを15分'] },
+  'その後素振りを300本': { sk: { '': 300 } },
+  '素振りを15分、面打ち10本、小手面を5本': { kd: { 面: 10, 小手面: 5 }, rest: ['素振りを15分'] },
+  '最初に切り返し10本、続いて面打ち20本、最後に地稽古を30分': { ji: 30, kd: { 切り返し: 10, 面: 20 } },
+  '基本30分しました。次は地稽古を20分しました': { ki: 30, ji: 20 },
   '基本30分、地稽古20分、面を50本': { ki: 30, ji: 20, kd: { 面: 50 } },
   '基本30分地稽古20分面を50本': { ki: 30, ji: 20, kd: { 面: 50 } },
   '基本 30分 地稽古 20分 面を 50本': { ki: 30, ji: 20, kd: { 面: 50 } },
@@ -82,3 +87,12 @@ const cases = {
   '': {},
 };
 for (const [t, want] of Object.entries(cases)) test(t || '(空)', () => assert.deepEqual(slim(readSay(t, V)), want));
+
+test('話した順が分かる', () => {
+  const at = t => Object.entries(readSay(t, V).at).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  assert.deepEqual(at('地稽古20分、面を50本、基本30分'), ['ji', 'kd:面', 'ki']);
+  assert.deepEqual(at('打ち込み台50回、素振り100本、小手10本'), ['own:o2', 'sk:', 'kd:小手'].map(k => k.replace('own:', '')));
+});
+test('つなぎ言葉は、稽古の名前に入れない', () => {
+  for (const j of ['その後', 'その後に', 'そのあと', 'それから', '次に', '最後に', '最初に', 'まず', '続いて', 'さらに', 'あとは', '後は', '後', 'そして', '終わってから', 'えっと、それから']) assert.equal(unjoin(j + '素振り'), '素振り', j);
+});
