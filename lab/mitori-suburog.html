@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="ja" data-lab data-mw-log>
 <head>
-  <!-- 試作: 撮影画面に「素振ログ」を足した版。中身は index.html の写し(2026-12-29 に写し直し)で、違いは この data-lab・base・題名・ホーム画面に置いたときに開く先(manifest) だけ。素振ログは本番にも入ったので、ここは先に置いた人のために残す。計測は送らない(data-lab) -->
+  <!-- 試し: 撮影画面に「素振ログ」を足した版。素振ログはここだけで使う。2026-12-30 に一度本番(index.html)へ入れたが、同じ日に yuta「メインページでの公開は取り消して、lab以下の深いところに入れてください。テストが必要です」で外した。本番の画面からはリンクしない。
+       中身は index.html の写し(2026-12-30 に写し直し)で、違いは この data-lab data-mw-log・base・題名・使い方の「素振ログ」の行・ホーム画面に置いたときに開く先(manifest) だけ。計測は送らない(data-lab) -->
   <base href="../">
   <meta name="robots" content="noindex">
   <meta charset="UTF-8">
@@ -79,7 +80,7 @@
   <link rel="stylesheet" href="lab/lab.css">
   <link rel="stylesheet" href="css/theme-kendo.css">
   <link rel="stylesheet" href="css/lefty.css">
-  <link rel="stylesheet" href="lab/mode-wheel.css">
+  <link rel="stylesheet" href="lab/mode-wheel.css?v=20261230c"> <!-- ?v=: 端末に残った古いもの(4時間)が、新しい画面に混ざらないように。直したら上げる(下の mode-wheel.js も) -->
 
 </head>
 <body class="mode-setup">
@@ -530,6 +531,6 @@
 
   <script type="module" src="js/app.js"></script>
   <script type="module" src="lab/js/main.js"></script>
-  <script type="module" src="lab/js/mode-wheel.js"></script>
+  <script type="module" src="lab/js/mode-wheel.js?v=20261230c"></script>
 </body>
 </html>

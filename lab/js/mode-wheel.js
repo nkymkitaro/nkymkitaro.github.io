@@ -12,7 +12,7 @@ const MODES = [
   { k: 'var', lb: 'VAR' },
   { k: 'rec', lb: '録画' },
 ];
-// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。<html data-mw-log> のページ(本番の index.html と、試しの lab/mitori-suburog.html)で出す。本番に入れたのは 2026-12-29 yuta「すブログは先に実装するか〜」
+// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。<html data-mw-log> のページ(試しの lab/mitori-suburog.html)だけで出す。本番の index.html には出さない(2026-12-30 yuta「メインページでの公開は取り消して」)
 // 2026-12-23 yuta「カメラ撮影とすぶろぐ(ケンソク含む)をいい感じにガッチャンコしたい」: 別のページへ移らず、同じ画面・同じ真ん中のボタンで測る。記録は上の段のボタンから
 const LOG = document.documentElement.hasAttribute('data-mw-log');
 if (LOG) MODES.push({ k: 'log', lb: '素振ログ' });
