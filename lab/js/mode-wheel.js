@@ -3,7 +3,7 @@
 // 働きは新しく作らず、今の本番のボタンを押して使う(VAR=#btnRewind、録画=#labRec、ディレイ=⚙の秒数ボタン、止める=#btnDelayExit)。
 // 新しい計測の出来事は足さない。映像は端末の中だけ。
 
-import { createSuburiMode } from './suburi-mode.js?v=20261230a';
+import { createSuburiMode } from './suburi-mode.js?v=20261230c';
 
 const $ = (s, r = document) => r.querySelector(s);
 const NAVY = '#0c1636';
@@ -12,7 +12,7 @@ const MODES = [
   { k: 'var', lb: 'VAR' },
   { k: 'rec', lb: '録画' },
 ];
-// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。<html data-mw-log> のページ(本番の index.html と、試しの lab/mitori-suburog.html)で出す。本番に入れたのは 2026-12-29 yuta「すブログは先に実装するか〜」
+// 素振ログ: 撮影画面の中で素振りを測る(lab/js/suburi-mode.js)。<html data-mw-log> のページ(試しの lab/mitori-suburog.html)だけで出す。本番の index.html には出さない(2026-12-30 yuta「メインページでの公開は取り消して」)
 // 2026-12-23 yuta「カメラ撮影とすぶろぐ(ケンソク含む)をいい感じにガッチャンコしたい」: 別のページへ移らず、同じ画面・同じ真ん中のボタンで測る。記録は上の段のボタンから
 const LOG = document.documentElement.hasAttribute('data-mw-log');
 if (LOG) MODES.push({ k: 'log', lb: '素振ログ' });
@@ -147,7 +147,7 @@ function init() {
   if (sub) q('#mwLog').addEventListener('click', () => sub.openRecord());
   // 記録のボタンは、記録が1つでもある端末だけに出す(素振ログを使わない人の上の段は、前のまま)
   const hasLog = () => ['mitori.kensoku.sess', 'mitori.speedo.log', 'mitori.kensoku.hand'].some((k) => { const v = readL(k); return !!v && v !== '[]'; });
-  function showLogBtn() { if (sub) q('#mwLog').hidden = !hasLog(); }
+  function showLogBtn() { if (sub) q('#mwLog').hidden = !hasLog() || (cur >= 0 && MODES[cur].k === 'log'); } // 素振ログのときは、真ん中のボタンの左にある
   showLogBtn();
   function showNote(t) { note.textContent = t; note.classList.add('show'); clearTimeout(showNote.t); showNote.t = setTimeout(() => note.classList.remove('show'), 1800); }
 
@@ -235,11 +235,11 @@ function init() {
   function updateSlots() {
     const k = MODES[cur] ? MODES[cur].k : '';
     slotVr.hidden = true;
-    // 左: 録画の止める か 一覧
-    { const el = slotRc; el.hidden = false; const r = seatRec(); const sig = r ? 'stop' : 'list';
+    // 左: 録画の止める か 一覧。素振ログのときは、素振りの記録(振らなくても開ける。2026-12-30 yuta「記録画面を開くオプションがあってもいいかも」)。数えている間は出さない
+    { const el = slotRc; const r = seatRec(); const g = !r && k === 'log'; el.hidden = g && sub.counting; const sig = r ? 'stop' : g ? 'log' : 'list'; el.classList.toggle('log', g);
       const sh = el.querySelector('.shape'); const bx = el.querySelector('.bx'); const lb = el.querySelector('.lb');
-      if (slotSig.l !== sig) { slotSig.l = sig; sh.innerHTML = r ? stopIcon('#d6231b') : `<span class="mw-list">${ICON_LIST}</span>`; bx.setAttribute('aria-label', r ? '録画を止める' : '録画の一覧'); el.classList.toggle('stop', r); }
-      lb.innerHTML = r ? `<span class="mw-blink">●</span> ${fmt(Date.now() - st.recT)}` : '一覧'; }
+      if (slotSig.l !== sig) { slotSig.l = sig; sh.innerHTML = r ? stopIcon('#d6231b') : `<span class="mw-list">${g ? ICON_LOG : ICON_LIST}</span>`; bx.setAttribute('aria-label', r ? '録画を止める' : g ? '素振ログの記録' : '録画の一覧'); el.classList.toggle('stop', r); }
+      lb.innerHTML = r ? `<span class="mw-blink">●</span> ${fmt(Date.now() - st.recT)}` : g ? '記録' : '一覧'; }
     // 右: ディレイの止める(なければ隠して、自撮りをその席に)
     { const el = slotDl; const d = seatDel(); el.hidden = !d;
       if (d) { const sh = el.querySelector('.shape'); const lb = el.querySelector('.lb');
@@ -248,7 +248,7 @@ function init() {
         lb.textContent = ''; } else slotSig.r = ''; }
     if (k === 'rec' && st.rec) { const t = shape.querySelector('.mw-t'); if (t) t.textContent = fmt(Date.now() - st.recT); }
   }
-  function renderAll() { renderShape(); renderSecs(); updateSlots(); drawWheel(); fixBand(); }
+  function renderAll() { showLogBtn(); renderShape(); renderSecs(); updateSlots(); drawWheel(); fixBand(); }
 
   // ---- 名前のホイール ----
   const items = [];
@@ -289,7 +289,7 @@ function init() {
       try { navigator.vibrate && navigator.vibrate(10); } catch (err) { /* 振動が使えない端末は、見た目だけ */ }
     }
     renderShape(); main.classList.remove('swap'); void main.offsetWidth; main.classList.add('swap');
-    renderSecs(); updateSlots();
+    renderSecs(); updateSlots(); showLogBtn();
     // 素振ログで止まったら、押さなくてもそのまま測り始める(yuta 2026-12-23「もうワンアクション必要なのは微妙」)。通り過ぎただけでは始めない。離れたら、すぐ撮影に戻す
     if (sub) {
       clearTimeout(onMode.t); autoLog = MODES[cur].k === 'log';
@@ -374,7 +374,7 @@ function init() {
     }
   });
   [slotRc, slotVr, slotDl].forEach((sl) => sl.querySelector('.bx').addEventListener('click', markOp));
-  slotRc.querySelector('.bx').addEventListener('click', () => { if (seatRec()) { const b = labRec(); if (b) b.click(); } else q('#mwList').click(); });
+  slotRc.querySelector('.bx').addEventListener('click', () => { if (seatRec()) { const b = labRec(); if (b) b.click(); } else if (MODES[cur].k === 'log') { autoLog = false; clearTimeout(onMode.t); sub.showRecord(); } else q('#mwList').click(); });
   const startDelay = () => { const t = delayBtns().find((b) => secOf(b) === delaySec()); if (t) t.click(); };
   slotVr.querySelector('.bx').addEventListener('click', () => { const b = $('#btnRewind'); if (b) b.click(); });
   slotDl.querySelector('.bx').addEventListener('click', () => { if (st.delay) { const x = $('#btnDelayExit'); if (x) x.click(); } });
