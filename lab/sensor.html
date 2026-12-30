@@ -43,7 +43,7 @@
 <p id="msg" role="status"></p>
 <button id="bLog" hidden>状況をコピー</button>
 <button id="bMain" class="main">接続する</button>
-<div class="row" id="ctl" hidden><button id="bPlay">再生</button><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="動画の位置"><button id="bSlow">ゆっくり</button><button id="bSaveV">速さ入りの動画を保存</button></div>
+<div class="row" id="ctl" hidden><button id="bPlay">再生</button><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="動画の位置"><button id="bSlow">ゆっくり</button><button id="bSaveV">速さ入りの動画を保存</button><button id="bAgain">保存せずに撮り直す</button></div>
 <canvas id="cv"></canvas>
 <div class="big"><div><i id="nowT">今の1本(剣先)</i><b id="now">--</b><span>m/秒</span></div><div><i>平均</i><b id="avg">--</b><span>m/秒</span></div><div><i>本数</i><b id="cnt">0</b><span>本</span></div></div>
 <div class="wrap"><table id="tw" hidden><thead><tr><th>本</th><th>剣先 m/秒</th><th>下ろす時間 秒</th><th>度/秒</th><th>時刻</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -61,7 +61,7 @@ const DPS = 0.07, G = 0.000488, RAD = Math.PI / 180;      // LSM6DS3TR-C: ±2000
 const ON = 3, MIN_PEAK = 8, MIN_ANG = 50 * RAD;            // 区切り(ラジアン/秒)、1本とみなす最高の回る速さ・回った角度
 let dev = null, bias = [0, 0, 0], axis = null, still = null, turn = null, rec = false, flip = false;
 let raw = [], segs = [], seg = null, S = [0, 0, 0, 0, 0, 0], side = null, clock = null, nextIdx = null, lost = 0, got = [], view = [], mv = 0, info = null;
-let stream = null, mr = null, vStart = 0, blob = null, spd = [], burn = null, lock = null, slow = false, adj = 0, off = 0, sel = null, cutting = false;
+let stream = null, mr = null, vStart = 0, blob = null, spd = [], burn = null, lock = null, slow = false, adj = 0, off = 0, sel = null, cutting = false, kept = false;
 try { adj = parseFloat(localStorage.getItem('mitori.sensor.adj')) || 0; } catch (e) { /* 保存できない環境 */ }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len3 = (a) => Math.hypot(a[0], a[1], a[2]);
 const say = (t) => { $('msg').textContent = t; };
@@ -181,9 +181,9 @@ async function connect() {
   try { await open_(d); say('つながりました'); $('bLog').hidden = true; } catch (e) { $('state').textContent = '未接続'; trouble('つながりませんでした。センサーのリセットを1回押し、青い点滅を見てから、もう一度押してください', e); }
 }
 // 大きいボタン: いま次にすることを1つだけ出す
-const steps = () => !dev?.gatt.connected ? ['接続する', connect] : rec ? ['止める', toggleRec] : !$('play').hidden ? ['もう一度撮る', back] : !stream ? ['カメラを開く', openCam] : !axis ? ['向きを合わせる', startStill] : ['撮影と計測を始める', toggleRec];
+const steps = () => !dev?.gatt.connected ? ['接続する', connect] : rec ? ['止める', toggleRec] : !$('play').hidden ? (kept ? ['もう一度撮る', back] : ['動画と記録を保存', keep]) : !stream ? ['カメラを開く', openCam] : !axis ? ['向きを合わせる', startStill] : ['撮影と計測を始める', toggleRec];
 function ui() {
-  const c = !!dev?.gatt.connected, b = $('bMain'); b.textContent = still ? '向きを合わせています' : steps()[0]; b.disabled = !!still || !!turn || !!burn || opening; b.classList.toggle('on', rec);
+  $('bAgain').hidden = kept; const c = !!dev?.gatt.connected, b = $('bMain'); b.textContent = still ? '向きを合わせています' : steps()[0]; b.disabled = !!still || !!turn || !!burn || opening; b.classList.toggle('on', rec);
   $('bStill').disabled = !c || rec || !!still || !!turn; $('bTurn').disabled = !c || rec || !!still; $('bCut').disabled = !c || rec;
 }
 $('bMain').onclick = () => steps()[1](); $('bCut').onclick = () => { cutting = true; dev.gatt.disconnect(); };
@@ -214,7 +214,7 @@ const save = (b, name) => { const a = document.createElement('a'); a.href = URL.
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
 async function toggleRec() {
   if (!rec) {
-    sel = null; raw = []; segs = []; spd = []; seg = null; side = null; S.fill(0); flip = false; lost = 0; blob = null;
+    sel = null; raw = []; segs = []; spd = []; seg = null; side = null; S.fill(0); flip = false; lost = 0; blob = null; kept = false;
     try { startRec(); } catch (e) { trouble('録画を始められませんでした。もう一度押してください', e); if (MIMES.length > 1) MIMES.shift(); return; }
     rec = true; if (clock) clock.off = Infinity; /* 2つの時計は少しずつずれるので、撮るたびに合わせ直す */ try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* 対応しない端末 */ }
     say('撮影と計測をしています');
@@ -253,14 +253,17 @@ $('bSaveV').onclick = async () => { // 最初から再生しながら、映像�
   await new Promise((ok) => { v.onended = ok; }); v.onended = null; burn = null; await new Promise((ok) => { out.onstop = ok; out.stop(); });
   $('bSaveV').disabled = false; ui(); if (slow) v.playbackRate = 0.25; save(new Blob(parts, { type: out.mimeType }), `mitori-sensor-${stamp()}.${/mp4/.test(out.mimeType) ? 'mp4' : 'webm'}`); say('速さ入りの動画を保存しました');
 };
-$('bFlip').onclick = () => { flip = !flip; sel = null; show(); }; $('len').onchange = show;
+$('bFlip').onclick = () => { flip = !flip; sel = null; show(); }; $('len').onchange = () => { try { localStorage.setItem('mitori.sensor.len', $('len').value); } catch (e) { /* そのまま */ } show(); };
+try { const v = localStorage.getItem('mitori.sensor.len'); if ([...$('len').options].some((o) => o.value === v)) $('len').value = v; } catch (e) { /* そのまま */ }
 $('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(text()); say('コピーしました。チャットに貼ってください'); } catch (e) { const a = document.createElement('textarea'); a.value = text(); document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); say('コピーしました。チャットに貼ってください'); } };
 $('bLog').onclick = async () => { const v = $('cam'), t = [`TSUBAME 状況 ${new Date().toLocaleString('ja-JP')}`, navigator.userAgent, `画面 ${innerWidth}x${innerHeight} / カメラ ${v.videoWidth}x${v.videoHeight} / 包み ${pk}個 ${pkSize}バイト / 1秒 ${got.length}回 / 抜け ${lost} / 電池 ${mv}`, ...log].join('\n');
   try { await navigator.clipboard.writeText(t); say('コピーしました。チャットに貼ってください'); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); say('コピーしました。チャットに貼ってください'); } };
-$('bCsv').onclick = () => {
-  const head = `# 開始(UNIXミリ秒)=${Math.round(performance.timeOrigin + offNow())} 動画の始まり(秒)=${blob ? toT(0).toFixed(3) : 'なし'} 竹刀=${$('len').value}cm 角速度1=${DPS}度/秒 加速度1=${G}g ずれ=${bias.map((x) => (x / RAD).toFixed(3)).join('/')}度/秒 竹刀の軸=${(axis || []).map((x) => x.toFixed(3)).join('/')}\n秒,gx,gy,gz,ax,ay,az\n`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([head + raw.map((r) => r[0].toFixed(6) + ',' + r.slice(1).join(',')).join('\n')], { type: 'text/csv' })); a.download = `mitori-sensor-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-};
+const csv = () => new Blob([`# 開始(UNIXミリ秒)=${Math.round(performance.timeOrigin + offNow())} 動画の始まり(秒)=${blob ? toT(0).toFixed(3) : 'なし'} 竹刀=${$('len').value}cm 角速度1=${DPS}度/秒 加速度1=${G}g ずれ=${bias.map((x) => (x / RAD).toFixed(3)).join('/')}度/秒 竹刀の軸=${(axis || []).map((x) => x.toFixed(3)).join('/')} 本数=${down().length} 抜け=${lost}\n秒,gx,gy,gz,ax,ay,az\n`
+  + raw.map((r) => r[0].toFixed(6) + ',' + r.slice(1).join(',')).join('\n')], { type: 'text/csv' });
+$('bCsv').onclick = () => save(csv(), `tsubame-${stamp()}.csv`);
+// 撮ったままの動画と、計測の記録を、同じ名前で保存する(ケンソク！の速さとの答え合わせに使う)
+async function keep() { const n = `tsubame-${stamp()}`; save(blob, `${n}.${/mp4/.test(blob.type) ? 'mp4' : 'webm'}`); $('bMain').disabled = true; await wait(800); save(csv(), `${n}.csv`); kept = true; ui(); say('動画と記録の2つを保存しました。「複数のファイル」と出たら「許可」を押してください'); }
+$('bAgain').onclick = () => { if (!burn) back(); };
 (function draw() {
   const c = $('cv'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r)) { c.width = w * r; c.height = h * r; }
   const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.fillStyle = '#5b6579'; x.font = '12px sans-serif'; x.strokeStyle = '#eef1f6';
