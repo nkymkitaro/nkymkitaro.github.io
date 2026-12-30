@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const RUNS = +opt('--runs', 20), SEED = +opt('--seed', 1), STEPS = +opt('--steps', 12), JOBS = +opt('--jobs', 2), ONLY = opt('--only', ''), LOUD = args.includes('--verbose'), SHOTS = opt('--shots', ''), ROOT = resolve(opt('--root', new URL('../../', import.meta.url).pathname));
 const CAMERA = new URL('./camera.js', import.meta.url).pathname, sleep = (ms) => new Promise((z) => setTimeout(z, ms));
-const PAGES = [['直接', '/lab/speedometer.html'], ['撮影', '/index.html']].filter(([n]) => n.includes(ONLY));
+const PAGES = [['直接', '/lab/speedometer.html'], ['撮影', '/lab/mitori-suburog.html']].filter(([n]) => n.includes(ONLY));
 const dice = (seed) => { let a = seed * 2654435761 >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 const TALL = { width: 412, height: 860 }, WIDE = { width: 860, height: 412 };
 // 前の日の記録。何をしても消えてはいけない(記録を消すボタンだけは押さない)
