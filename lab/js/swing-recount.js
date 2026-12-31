@@ -4,6 +4,9 @@
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
 const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
+// 1本の間隔の下限(秒)。前は0.25で固定だったので、0.3秒より速い早素振りは、1本おきに消えて約半分になっていた(2026-12-31 yuta「早い人いるよ？」)。
+// その回のふつうの間隔が0.36秒より短いときだけ下げる(途中で速くなる回もあるので、間隔の NEAR 倍まで)。それよりゆっくりの素振りは、前とまったく同じ
+const floorOf = (g) => (g < 0.36 ? Math.max(0.1, g * NEAR) : 0.25);
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // 骨格の17点 [x, y, 自信] → 手首の高さ(0 = 肩、+ が上、胴の長さが1)。見えないときは null
 export function wristHeight(kp) {
@@ -29,9 +32,9 @@ export function recount(P, seen) {
   }
   if (E.length >= 4) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
-    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, near = Math.max(0.25, g * NEAR), out = [];
+    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, lo = floorOf(g), near = Math.max(lo, g * NEAR), out = [];
     // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
-    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
+    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
     E = out;
   }
   // 始めの2〜4つが続く動きで、そのあと大きく間があき、どれもふだんよりはっきり低い: 竹刀を持ち直して構える動きとみて、まとめて外す
@@ -75,7 +78,7 @@ export function countFrom(P, seen, sure) {
   if (!T || T.length < 4) { const all = finalCount(P, seen); return all.T && all.T.length >= 5 ? all : base; } // 短い回・重いスマホ: 境目のあとが少なすぎるときは、始めからの全部で数える(振ったのに結果が出ない、をなくす)
   const topAt = new Map(P), g = mid(T.slice(1).map((t, i) => t - T[i])), top = mid(T.slice(0, 7).map((t) => topAt.get(t))), head = [];
   let next = T[0];
-  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(0.25, g * NEAR)).reverse()) {
+  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(floorOf(g), g * NEAR)).reverse()) {
     if (next - t > g * HEAD_GAP || topAt.get(t) < top - HEAD_TOP) break;
     head.unshift(next = t);
   }

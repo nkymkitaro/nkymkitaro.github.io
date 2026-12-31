@@ -12,6 +12,9 @@ function track(tops, { hz = 10, end = tops[tops.length - 1][0] + 1, wide = 0.35 
 const every = (n, gap, h = 1.4) => Array.from({ length: n }, (_, i) => [1 + i * gap, h]);
 
 test('1秒に1本を30本: 30本', () => assert.equal(recount(track(every(30, 1))).length, 30));
+test('速い早素振り(0.2〜0.3秒に1本)も、1本ずつ数える(2026-12-31)', () => {
+  for (const gap of [0.3, 0.25, 0.22]) assert.equal(recount(track(every(40, gap), { hz: 30, wide: gap / 2 })).length, 40);
+});
 test('間にはさまる小さな動きは数えない', () => {
   const S = every(12, 2.3), small = [[S[4][0] + 1.1, 0.4], [S[8][0] + 1.1, 0.4]];
   assert.equal(recount(track([...S, ...small].sort((a, b) => a[0] - b[0]))).length, 12);
