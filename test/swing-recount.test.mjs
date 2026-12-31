@@ -90,3 +90,14 @@ test('最後の1本の前に小さな偽の頂点があっても、最後の1本
   const S = every(12, 1), P = track([...S.slice(0, -1), [11.6, 0.5], [12, 1.4]], { hz: 14, wide: 0.2 });
   const T = recount(P, []); assert.equal(T.length, 12); assert.ok(Math.abs(T[11] - 12) < 0.1);
 });
+
+test('始めに、振りかぶった高さからゆっくり下ろして構える動きは数えない。同じ速さで下ろした1本目は数える(2026-12-31)', () => {
+  const S = every(12, 1).map(([t, h]) => [t + 2, h]), P = track(S, { hz: 14, wide: 0.24 });
+  const kamae = (sec) => P.map(([t, y]) => [t, t < 0.6 ? -0.6 + t / 0.6 * 1.3 : t < 0.6 + sec ? 0.7 - (t - 0.6) / sec * 1.3 : y]);
+  assert.equal(recount(kamae(1)).length, 12); assert.equal(recount(kamae(0.24)).length, 13);
+});
+
+test('振りかぶって止めている間に手首が一瞬だけ低く読めても、1本のまま(2026-12-31)', () => {
+  const S = every(10, 1), P = track(S, { hz: 14, wide: 0.24 }).map(([t, y]) => [t, t > 4.9 && t < 5.6 ? (t > 5.15 && t < 5.3 ? 0.45 : 0.8) : y]);
+  assert.equal(recount(P).length, 10);
+});

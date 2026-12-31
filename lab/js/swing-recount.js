@@ -4,6 +4,7 @@
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
 const FOREARM = 0.65; // ひじから手首までの長さの上限(胴の長さが1)
+const SPLIT = 0.35, SLOW_FALL = 0.45; // 間がふつうの0.7倍より近いとき、手首がこの割合まで戻らなければ同じ1本 / 下ろす速さが、続く振りのこの割合より遅ければ、構える動き
 const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
 // 1本の間隔の下限(秒)。前は0.25で固定だったので、0.3秒より速い早素振りは、1本おきに消えて約半分になっていた(2026-12-31 yuta「早い人いるよ？」)。
 // その回のふつうの間隔が0.36秒より短いときだけ下げる(途中で速くなる回もあるので、間隔の NEAR 倍まで)。それよりゆっくりの素振りは、前とまったく同じ
@@ -27,6 +28,12 @@ export function bodyAt(kp, W, H) {
   const avg = (ids, k) => { const Q = ids.map((i) => kp[i]).filter((q) => q && q[2] > 0.2); return Q.length ? Q.reduce((m, q) => m + q[k], 0) / Q.length : NaN; }, y = avg([5, 6], 1);
   return [(avg([11, 12], 1) - y) / H, avg([5, 6], 0) / W, y / H];
 }
+// 頂点 t のあと(次の頂点まで、長くて1.2秒)で、手首がいちばん速く下りた速さ。0.12〜0.25秒の間で見る(1コマの読み違いに引きずられないように)
+function fall(P, t, next) {
+  const Q = P.filter((p) => p[1] != null && p[0] >= t - 0.08 && p[0] <= Math.min(next, t + 1.2)); let m = 0;
+  for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length && Q[j][0] - Q[i][0] <= 0.25; j++) if (Q[j][0] - Q[i][0] >= 0.12) m = Math.max(m, (Q[i][1] - Q[j][1]) / (Q[j][0] - Q[i][0]));
+  return m;
+}
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
@@ -44,6 +51,7 @@ export function recount(P, seen) {
     let first = 0;
     for (const e of E) {
       const b = out[out.length - 1];
+      if (b && e.t - first >= near && e.t - b.t < g * 0.7 && Math.min(b.top, e.top) - (e.top - e.h) < h * SPLIT) { if (e.top > b.top) out[out.length - 1] = e; continue; } // 振りかぶったまま手が頭や腕に隠れて、一瞬だけ低く読めた所
       if (!b || e.t - first >= near || (e.t - first >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) { out.push(e); first = e.t; } else if (e.top > b.top) out[out.length - 1] = e;
     }
     E = out;
@@ -57,7 +65,9 @@ export function recount(P, seen) {
   // 始めの1〜2つ: そのあと大きく間があいて、ふだんより低いものは、位置につく動きとみて外す(2026-12-27 0:23 の録画: 歩いて位置につく動き)
   for (let k = 0; k < 2 && E.length >= 8; k++) {
     const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), tp = mid(b.map((e) => e.top));
-    if (!(b[0].t - z.t > g * 3 && z.top < tp)) break;
+    const lone = b[0].t - z.t > g * 3 && (z.top < tp || z.top > tp + 0.4); // 高すぎるもの: 手首だけの小さい振りの前に、上から構えに下ろす動き(2026-12-31)
+    const f = fall(P, z.t, b[0].t) / mid(b.slice(0, 5).map((e, i) => fall(P, e.t, b[i + 1].t))); // 構える動きは、振りとちがってゆっくり下りる。間があかずに振り始めても、これで分かる(2026-12-31)
+    if (!lone && !(f < SLOW_FALL)) break;
     E.shift();
   }
   // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
