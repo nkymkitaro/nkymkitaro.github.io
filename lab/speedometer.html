@@ -150,7 +150,8 @@
   .ghost g { stroke: rgba(255,255,255,.8); stroke-width: 4; stroke-dasharray: 7 6; filter: drop-shadow(0 0 3px rgba(0,0,0,.8)); transition: stroke .3s; }
   .ghost .gs { stroke: rgba(255,120,110,.9); }
   .prepov.ok .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; animation: gl .9s ease-out; }
-  .prepov.ok .pmsg { background: var(--red); }
+  .prepov.ok .pmsg { background: var(--red); transition: none; top: 50%; transform: translate(-50%, -50%); font-size: clamp(3rem, 15vmin, 7rem); padding: .1em .5em; white-space: nowrap; animation: go .25s ease-out; } @keyframes go { from { transform: translate(-50%, -50%) scale(1.4); opacity: 0; } } /* 離れて構えていても読める大きさ */
+  .prepov.ok .ghost { display: none !important; }
   .prepov.good .pmsg { background: #fff; color: var(--n900); } /* そろった: 白地に ✓ */
   .prepov.good .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; }
   @keyframes gl { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
@@ -324,7 +325,7 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20261231f'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, bodyAt, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261231i'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20261231j'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
@@ -332,7 +333,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231i';
+const PAGE_VER = '20261231j';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -520,10 +521,11 @@ function poseMsg(d, W = null) { // W: 2つ目の計算役からの答え
     if (running && prepPhase >= 2 && d.t != null && wristLog.length < 40000) { // 計算役が2つのとき、答えの順が入れ替わることがあるので、時刻の順に入れる
       const q = [d.t, d.kp ? wristHeight(d.kp) : null, ...(d.kp ? bodyAt(d.kp, pcv.width, pcv.height) : [])]; let i = wristLog.length; while (i > 0 && wristLog[i - 1][0] > q[0]) i--; wristLog.splice(i, 0, q);
       if (early) { earlyN++; const k = d.kp; if (k && (k[9][2] > 0.2 || k[10][2] > 0.2) && (k[0][2] > 0.2 || k[5][2] > 0.2 || k[6][2] > 0.2)) earlySeen++; }
+      if (cue && i === wristLog.length - 1) cueTick(q[0], d.kp);
       if (lean && !live && i === wristLog.length - 1 && beat.push(q[0], q[1], q[0])) flash();
       if (i < wristLog.length - 1) return; // 遅れて届いた古い答え: 本数にだけ使う
     }
-    if (live && !isFile && running && prepPhase >= 2) { if (!live.on) live.start(false); live.sound.mute = !voiceOn; live.pose((W ? W.at - W.send : poseSentAt - poseSendMs) / 1000, d.kp, pcv.width, pcv.height); }
+    if (live && !isFile && running && prepPhase >= 2) { if (!live.on) live.start(false); live.sound.mute = !voiceOn; if (!cue) live.pose((W ? W.at - W.send : poseSentAt - poseSendMs) / 1000, d.kp, pcv.width, pcv.height); }
     lastPoseMsgAt = performance.now(); if (d.kp) lastKpAt = performance.now(); annoKp = d.kp ? { kp: d.kp, W: pcv.width, H: pcv.height, at: performance.now() } : annoKp;
     if (d.kp) { if (!lean) eng.addPose(d.t, d.kp, pcv.width, d.box, d.others); prevBox = d.box; prevBoxAt = performance.now(); } else if (performance.now() - prevBoxAt > 1500) prevBox = null; // 座標は縮めた画像のもの
     // 2026-12-19: 測っていた人を見失っても1.5秒は前の箱を覚えておく(すぐ忘れると、次のコマで一番大きく写った別の人・カメラの前の顔に移っていた)
@@ -569,7 +571,7 @@ function stopAll() { // とめる: カメラを閉じ、計測を止める(記�
   stopRec(); keepAwake(false); stopped = true; running = false; if (live) live.stop();
   if (v.srcObject) { if (v.srcObject !== lent) v.srcObject.getTracks().forEach((tr) => tr.stop()); v.srcObject = null; } // 撮影画面から借りた映像は止めない
   if (isFile) v.pause();
-  camTrack = null; setGo(false); coachMsg = ''; $('coach').style.display = 'none'; $('help').style.display = 'flex'; $('help').innerHTML = summaryHTML() || HELP_HTML; prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; applyBody();
+  camTrack = null; setGo(false); coachMsg = ''; $('coach').style.display = 'none'; $('help').style.display = 'flex'; $('help').innerHTML = summaryHTML() || HELP_HTML; prepPhase = 2; prepDoneAt = 0; cue = false; $('prep').style.display = 'none'; applyBody();
 }
 $('coach').onclick = () => { coachMuteUntil = performance.now() + 30000; coachMsg = ''; $('coach').style.display = 'none'; };
 const KSLOGO = $('band').innerHTML; // ロゴ「ケンソク！」(案A 一太刀: 「！」が振り下ろした剣、点が剣先)
@@ -1147,10 +1149,10 @@ $('btnSave').onclick = () => {
 const PREP = [
   { say: '顔と腕と竹刀が映るように、構えてください', msg: '構える' }, // 画面は一言だけ。やることは人の影が見せる(2026-12-10 中山さん「おけ」)。声は文のまま(画面を見ていない人向け),
   { say: '', msg: '' },
-  { say: '準備オーケーです。どうぞ', msg: '準備OK！どうぞ！' }, // そろった合図は、音(ポン)・声・画面の3つで
+  { say: 'はじめ', msg: 'はじめ！' }, // 合図は、音・声・画面の3つで
 ];
 let prepPhaseAt = 0, prepSpoken = new Set(), prepPhase = 2, prepOk = 0, prepRun = { msg: '', n: 0 }, prepSaid = { msg: '', at: 0 }, prepDoneAt = 0, prepLast = { items: [], msg: '', warn: false };
-function applyBody() { const keep = ['ready', 'popping'].filter((k) => document.body.classList.contains(k)).join(' '); document.body.className = 'ui-' + ui + (prepPhase < 2 || !running ? ' prep' : '') + (keep ? ' ' + keep : ''); if (running && !isFile) { $('band').innerHTML = prepPhase < 2 ? '準備中' : '計測中'; $('btnCam').textContent = prepPhase < 2 ? 'やめる' : 'とめる'; } resize(); }
+function applyBody() { const keep = ['ready', 'popping'].filter((k) => document.body.classList.contains(k)).join(' '); document.body.className = 'ui-' + ui + (prepPhase < 2 || !running ? ' prep' : '') + (keep ? ' ' + keep : ''); if (running && !isFile) { $('band').innerHTML = prepPhase < 2 || cue ? '準備中' : '計測中'; $('btnCam').textContent = prepPhase < 2 ? 'やめる' : 'とめる'; } resize(); }
 /* 人の影を、映像が実際に写っている範囲の真ん中に置く */
 function layoutGuide() {
   const g = $('pGhost'), box = $('prep'); if (!g || !box) return;
@@ -1170,10 +1172,24 @@ addEventListener('resize', fitVideo);
 function prepRender(items, msg, warn) {
   if (items) prepLast = { items, msg, warn };
   const P = $('prep'), L = prepLast;
-  if (prepPhase >= 2 && (!prepDoneAt || performance.now() - prepDoneAt > 1400)) { P.style.display = 'none'; P.classList.remove('ok'); document.body.classList.remove('ready'); return; }
-  P.style.display = 'block'; P.classList.toggle('ok', prepPhase >= 2 && !!prepDoneAt && prepOkShow); document.body.classList.toggle('ready', prepPhase >= 2 && prepOkShow); if (prepPhase >= 2) P.classList.remove('good');
+  if (prepPhase >= 2 && !cue && (!prepDoneAt || performance.now() - Math.max(prepDoneAt, cueAt) > 1400)) { P.style.display = 'none'; P.classList.remove('ok'); document.body.classList.remove('ready'); return; }
+  P.style.display = 'block'; P.classList.toggle('ok', prepPhase >= 2 && !cue && !!prepDoneAt && prepOkShow); document.body.classList.toggle('ready', prepPhase >= 2 && prepOkShow); if (prepPhase >= 2) P.classList.remove('good');
   layoutGuide(); $('pGhost').style.display = prepPhase === -1 ? 'none' : ''; // 画面の外へ出てもらう間は、人の影を出さない
-  const m = prepPhase >= 2 ? (prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').style.display = m ? '' : 'none';
+  const m = prepPhase >= 2 ? (cue ? PREP[0].msg : prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').style.display = m ? '' : 'none';
+}
+// 数え始める合図(2026-12-31 yuta「数え始める合図欲しいね」): 前は、顔と腕が見えたらすぐ「どうぞ」と言っていて、まだ構えていないことが多かった。構えて止まったのを見てから、太鼓・声・画面で「はじめ！」。
+// 合図より前の動きは、あとの振りと同じ高さ・拍子でつながるときだけ数える(countFrom の sureT)。合図を待たずに振り始めた人には出さず、そのまま数える
+let cue = false, cueFrom = 0, cueAt = 0; // cue: 構えて止まるのを待っている
+function cueTick(t, kp) {
+  const near = kp && Math.hypot(kp[9][0] - kp[10][0], kp[9][1] - kp[10][1]) < 0.6 * Math.abs((kp[11][1] + kp[12][1] - kp[5][1] - kp[6][1]) / 2); // 両手で竹刀を持っている(手を下ろして立っているだけのときは離れる)
+  const S = recount(wristLog.filter((p) => p[0] > t - 4)), swung = S.length >= 3 || wristLog.some((p) => p[1] > 0.6 && S.includes(p[0])); // もう振っている(続けて動いている・頭の上まで振りかぶって下ろした)
+  if (!swung && near && inKamae(wristLog, performance.now() - cueFrom > 5000)) {
+    cue = false; cueAt = performance.now(); early = false; sureT = t; eng.pending = []; eng.swings = []; eng.signStats = { 1: [], '-1': [] };
+    if (live && live.sound.buf.hajime) { live.sound.mute = !voiceOn; live.start(true); } else chime();
+    setTimeout(() => { if (running) say(PREP[2].say, true); }, 250); setTimeout(() => prepRender(), 1450);
+  } else if (!swung) return;
+  else cue = false;
+  applyBody(); prepRender();
 }
 let prepOkShow = false;
 /* 準備ができた合図: 「ポン」と鳴らす(声がオンのときだけ) */
@@ -1230,7 +1246,7 @@ function startPrep() {
     prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); slowHist = []; prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
     applyBody(); prepRender([], BG_PREP.msg, false); say(BG_PREP.say); return;
   }
-  /* 以下、いつもの準備 */
+  cue = false; cueAt = 0; /* 以下、いつもの準備 */
   prepOkShow = false;
   if (isFile) { prepPhase = 2; prepDoneAt = 0; $('prep').style.display = 'none'; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; applyBody(); return; } // 2026-12-20: 動画でも「数字をコピー」の数字を最初から数える(Safari と Chrome で同じ動画を流して比べる)
   prepPhase = 0; prepOk = 0; prepSpoken = new Set(); prepPhaseAt = performance.now(); prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() };
@@ -1259,13 +1275,13 @@ function earlyTick() { // 早く始めたあと(1秒ごと): 顔と腕が見え�
 function prepNext(skip) {
   if (skip) { early = false; sureT = null; }
   prepOk = 0; prepRun = { msg: '', n: 0 }; prepSaid = { msg: '', at: performance.now() }; prepSpoken = new Set(); prepPhaseAt = performance.now();
-  prepPhase = 2; prepOkShow = !skip; startW2(); if (!skip) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
+  prepPhase = 2; prepOkShow = !skip; cue = !skip && ROBUST && $('pose').value === 'on'; cueFrom = performance.now(); startW2(); if (!skip && !cue) { chime(); setTimeout(() => prepRender(), 1450); } // 1段階にまとめた(置く・離れる・構えるを一言で)
   if (prepPhase >= 2 && !isFile && !SEND_OFF) track('speedo_start'); // 計測が実際に始まったとき(準備中に止めたとき・動画ファイル・見本では送らない)
   if (prepPhase >= 2) { startRec(); if (!leanNow()) startSword0(); loadPB(); sessionPB = false; setSaid = false; prepDoneAt = performance.now(); eng.pending = []; eng.lowFpsN = 0; wristLog = []; for (const k in prof) prof[k] = 0; sessFps = []; sessRows = []; sessRej = {}; sessFr = 0; sessAi = 0; sessAiOk = 0; saidN = 0; sumDue = 0; pbDue = ''; eng.swings = []; eng.signStats = { 1: [], '-1': [] }; spoken = new Set(); } // 準備中の動きは数えない
-  if (!skip) setTimeout(() => say(PREP[2].say), 350);
+  if (!skip && !cue) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
-$('pSkip').onclick = () => { prepNext(true); prepDoneAt = 0; prepRender(); }; // すぐ消す(人の影がメーターに重なって残っていた)
+$('pSkip').onclick = () => { if (cue) cue = false, applyBody(); else prepNext(true); prepDoneAt = 0; prepRender(); }; // すぐ消す(人の影がメーターに重なって残っていた)
 // 全身が映っているか(2026-11-24 中山さんの実機: 顔のアップで「体」に✔が付いた)。腰と膝まで映り、胴(肩〜腰)が画面の高さの6〜30%のときだけ通す
 let bodyHist = []; // 膝が一瞬見えなくなる(竹刀を上げたとき)ので、直近3秒のうち1回でも全身が見えていればよい
 function bodyCheck() { const b = eng.bodyInfo, now = !!b && b.hips && b.knees && b.torsoFrac != null && b.torsoFrac >= 0.06 && b.torsoFrac <= 0.3; bodyHist.push(now); if (bodyHist.length > 3) bodyHist.shift(); return { body: bodyHist.some(Boolean) && !!b && b.torsoFrac != null && b.torsoFrac <= 0.3 }; }

@@ -1,7 +1,7 @@
 // swing-recount.test.mjs: 振り終わってから本数を数え直す計算(lab/js/swing-recount.js)のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countFrom, wristHeight, recount, finalCount } from '../lab/js/swing-recount.js';
+import { countFrom, wristHeight, recount, finalCount, inKamae } from '../lab/js/swing-recount.js';
 
 // 手首の高さの列を作る。at: 振りかぶりの頂点の時刻、h: 上がる大きさ
 function track(tops, { hz = 10, end = tops[tops.length - 1][0] + 1, wide = 0.35 } = {}) {
@@ -100,4 +100,10 @@ test('始めに、振りかぶった高さからゆっくり下ろして構え�
 test('振りかぶって止めている間に手首が一瞬だけ低く読めても、1本のまま(2026-12-31)', () => {
   const S = every(10, 1), P = track(S, { hz: 14, wide: 0.24 }).map(([t, y]) => [t, t > 4.9 && t < 5.6 ? (t > 5.15 && t < 5.3 ? 0.45 : 0.8) : y]);
   assert.equal(recount(P).length, 10);
+});
+
+test('構えて止まったら合図を出す。歩いている・振りかぶっている・人が見えない間は出さない(2026-12-31)', () => {
+  const P = (f) => Array.from({ length: 10 }, (_, i) => [i / 14, f(i)]);
+  assert.ok(inKamae(P((i) => -0.6 + 0.03 * (i % 2)))); assert.ok(!inKamae(P((i) => -0.8 + 0.05 * i))); assert.ok(!inKamae(P(() => 0.6))); assert.ok(!inKamae(P(() => null))); assert.ok(!inKamae([]));
+  assert.ok(!inKamae(P((i) => -0.6 + 0.2 * (i % 2)))); assert.ok(inKamae(P((i) => -0.6 + 0.2 * (i % 2)), true));
 });

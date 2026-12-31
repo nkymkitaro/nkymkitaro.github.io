@@ -34,6 +34,12 @@ function fall(P, t, next) {
   for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length && Q[j][0] - Q[i][0] <= 0.25; j++) if (Q[j][0] - Q[i][0] >= 0.12) m = Math.max(m, (Q[i][1] - Q[j][1]) / (Q[j][0] - Q[i][0]));
   return m;
 }
+// 構えて止まっているか(「はじめ！」の合図を出す時。2026-12-31 yuta「数え始める合図欲しいね」)。直近0.5秒、手首が構えの高さ(肩と腰の間)でほとんど動かない。loose: ゆれを大きめに許す
+export function inKamae(P, loose = false) {
+  const e = P.length ? P[P.length - 1][0] : 0, Q = P.filter((p) => p[0] >= e - 0.55), y = Q.map((p) => p[1]).filter((v) => v != null);
+  if (y.length < 4 || y.length < Q.length * 0.8 || Q[0][0] > e - 0.4) return false;
+  const lo = Math.min(...y), hi = Math.max(...y); return lo > -0.9 && hi < -0.2 && hi - lo < (loose ? 0.25 : 0.12);
+}
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
