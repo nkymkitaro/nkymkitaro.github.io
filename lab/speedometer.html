@@ -326,15 +326,15 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20261231f'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20261231l'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20270101a'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
-import { SwingLive } from './js/swing-live.js?v=20261231k'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
+import { SwingLive } from './js/swing-live.js?v=20270101a'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
 import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/kensoku-log.js?v=20261231d';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231l';
+const PAGE_VER = '20270101a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1178,7 +1178,7 @@ function prepRender(items, msg, warn) {
   layoutGuide(); $('pGhost').style.display = prepPhase === -1 ? 'none' : ''; // 画面の外へ出てもらう間は、人の影を出さない
   const m = prepPhase >= 2 ? (cue ? PREP[0].msg : prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').style.display = m ? '' : 'none';
 }
-// 数え始める合図(2026-12-31 yuta「数え始める合図欲しいね」): 前は、顔と腕が見えたらすぐ「どうぞ」と言っていて、まだ構えていないことが多かった。構えて止まったのを見てから、太鼓・声・画面で「はじめ！」。
+// 数え始める合図(2026-12-31 yuta「数え始める合図欲しいね」): 前は、顔と腕が見えたらすぐ「どうぞ」と言っていて、まだ構えていないことが多かった。構えて止まったのを見てから、太鼓と画面で「はじめ！」。
 // 合図より前の動きは、あとの振りと同じ高さ・拍子でつながるときだけ数える(countFrom の sureT)。合図を待たずに振り始めた人には出さず、そのまま数える
 let cue = false, cueFrom = 0, cueAt = 0; // cue: 構えて止まるのを待っている
 function cueTick(t, kp) {
@@ -1187,7 +1187,7 @@ function cueTick(t, kp) {
   if (!swung && near && inKamae(wristLog, performance.now() - cueFrom > 5000)) {
     $('toast').classList.remove('on'); cue = false; cueAt = performance.now(); early = false; sureT = t; eng.pending = []; eng.swings = []; eng.signStats = { 1: [], '-1': [] };
     if (live && live.sound.buf.hajime) { live.sound.mute = !voiceOn; live.start(true); } else chime();
-    setTimeout(() => { if (running) say(PREP[2].say, true); }, 250); setTimeout(() => prepRender(), 1450);
+    try { speechSynthesis.cancel(); } catch (e) { /* 読み上げに対応しない端末 */ } setTimeout(() => prepRender(), 1450); // 声は重ねない(2027-01-01 yuta「始めるときの音は太鼓だけでいいかも」)
   } else if (!swung) return;
   else cue = false;
   applyBody(); prepRender();

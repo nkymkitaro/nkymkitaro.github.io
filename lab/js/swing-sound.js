@@ -7,7 +7,7 @@ export const LEVELS = [['kaze', 'ビュッ', 0.6], ['don', 'ドン', 0.6], ['zud
 const LEAD = 0.1; // 音のいちばん強い所が、鳴り始めから何秒後か。ここが手の下り切りに合うように、その分だけ早く鳴らし始める
 
 export class SwingSound {
-  constructor() { this.ctx = null; this.mute = false; this.buf = {}; this.raw = {}; for (const n of ['hajime', ...LEVELS.map((x) => x[0])]) this.raw[n] = fetch(`./sounds/${n}.wav?v=2`).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).catch(() => null); }
+  constructor() { this.ctx = null; this.mute = false; this.buf = {}; this.raw = {}; for (const n of ['hajime', ...LEVELS.map((x) => x[0])]) this.raw[n] = fetch(`./sounds/${n}.wav?v=3`).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).catch(() => null); }
   // 音は、画面を押したときに一度これを呼ばないと鳴らない(スマホの決まり)。戻り値: 音の準備ができたら終わる
   unlock() {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 対応しない端末 */ } // iPhone の消音スイッチが入っていても鳴らす
