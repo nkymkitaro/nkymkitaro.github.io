@@ -324,7 +324,7 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20261231f'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, bodyAt, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261231g'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, bodyAt, finalCount, recount, countFrom } from './js/swing-recount.js?v=20261231h'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261227b'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
@@ -332,7 +332,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231g';
+const PAGE_VER = '20261231h';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -458,7 +458,16 @@ const POSE_M = new URLSearchParams(location.search).get('pm') || 'multi'; // 骨
 // 竹刀の計算役に、同時に預けておくコマの数(2026-12-19 iPhone SE2 の内訳: 1回の計算 20ms に対し、送って返るまで 56ms。1つずつだと返事を待つあいだ計算役が遊ぶ → 次のコマを先に1つ預ける)。?aiq= で変えられる
 const AI_DEPTH = +(new URLSearchParams(location.search).get('aiq') || 0) || 2;
 const POSE_GAP = +(new URLSearchParams(location.search).get('pgap') || 0) || (LEAN ? 70 : ONE ? 300 : 100);
-const gapNow = () => (ONE && LEAN && !lean && !QS.has('pgap') ? 300 : POSE_GAP); // 1つにまとめた形: 竹刀の AI と列を分け合う間だけ間隔を空ける
+const gapNow = () => (ONE && LEAN && !lean && !QS.has('pgap') ? 300 : fastNow() ? FAST_GAP : POSE_GAP); // 1つにまとめた形: 竹刀の AI と列を分け合う間だけ間隔を空ける
+// 早素振り(1本0.36秒より短い)の間だけ、骨格を1秒20回に上げる(2026-12-31)。1本0.2秒だと、1秒14回では177本中11本、20回なら3本の見逃し。ふだんは上げない(熱と電池のため)
+// 直近3秒の手首の動きを0.5秒ごとに見て決める。計算が追いつかない端末では、前の答えを待つので、回数はいまのまま
+const FAST_GAP = 50, FAST = 0.36; let fastOn = false, fastSeenAt = 0;
+function fastNow() {
+  if (!lean || QS.has('pgap')) return fastOn = false;
+  const now = performance.now(); if (now - fastSeenAt < 500) return fastOn; fastSeenAt = now;
+  const e = wristLog.length ? wristLog[wristLog.length - 1][0] : 0; let i = wristLog.length; while (i > 0 && wristLog[i - 1][0] > e - 3) i--;
+  const T = recount(wristLog.slice(i)), g = T.slice(1).map((t, k) => t - T[k]).sort((a, b) => a - b); return fastOn = g.length >= 4 && g[g.length >> 1] < FAST;
+}
 let POSE_IN = +(QS.get('pw') || 0) || (LEAN ? 160 : POSE_W); // 振っている間に骨格の AI に入れる幅(とめたあとの測り直しは POSE_W のまま)
 const POSE_RT = QS.get('rt') === 'ort' ? 'ort' : ''; let poseRt = '';
 // iPhone でも2つにする(2026-12-27)。振っている間は竹刀の AI を読み込まなくなったので、計算役の数は前(骨格1+竹刀1)と同じ2つのまま。

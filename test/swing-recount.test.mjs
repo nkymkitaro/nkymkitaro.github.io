@@ -80,3 +80,13 @@ test('早く始めた回: sure からあとは前と同じに数え、それよ�
   assert.equal(countFrom(P.slice(0, 25), [], Infinity).n, 0); // 始めてすぐとめた回
   assert.equal(countFrom(track(every(6, 1)), [], 4.5).n, 6); // 境目のあとが少ない短い回
 });
+
+test('手首の高さ: 片方が竹刀の先に飛んだら、もう片方だけを使う(2026-12-31)', () => {
+  const kp = Array.from({ length: 17 }, () => [0, 0, 0]); for (const i of [5, 6]) kp[i] = [0, 100, 0.9]; for (const i of [11, 12]) kp[i] = [0, 200, 0.9]; for (const i of [7, 8]) kp[i] = [20, 140, 0.9]; for (const i of [9, 10]) kp[i] = [40, 170, 0.9];
+  assert.equal(wristHeight(kp), -0.7); kp[9] = [100, 60, 0.9]; assert.equal(wristHeight(kp), -0.7);
+});
+
+test('最後の1本の前に小さな偽の頂点があっても、最後の1本は消えない(2026-12-31)', () => {
+  const S = every(12, 1), P = track([...S.slice(0, -1), [11.6, 0.5], [12, 1.4]], { hz: 14, wide: 0.2 });
+  const T = recount(P, []); assert.equal(T.length, 12); assert.ok(Math.abs(T[11] - 12) < 0.1);
+});

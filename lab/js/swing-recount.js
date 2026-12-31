@@ -3,6 +3,7 @@
 // 終わってから数えるので「その回のふつうの振り」が分かり、それに比べて小さすぎる動き・間が近すぎる動きを外せる。
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
+const FOREARM = 0.65; // ひじから手首までの長さの上限(胴の長さが1)
 const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
 // 1本の間隔の下限(秒)。前は0.25で固定だったので、0.3秒より速い早素振りは、1本おきに消えて約半分になっていた(2026-12-31 yuta「早い人いるよ？」)。
 // その回のふつうの間隔が0.36秒より短いときだけ下げる(途中で速くなる回もあるので、間隔の NEAR 倍まで)。それよりゆっくりの素振りは、前とまったく同じ
@@ -12,8 +13,13 @@ const mid = (a) => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 
 export function wristHeight(kp) {
   const pick = (ids, c) => ids.map((i) => kp[i]).filter((q) => q && q[2] > c), S = pick([5, 6], 0.2), H = pick([11, 12], 0.2), W = pick([9, 10], 0.15);
   if (!S.length || !H.length || !W.length) return null;
-  const avg = (a) => a.reduce((m, q) => m + q[1], 0) / a.length, s = avg(S), torso = avg(H) - s, w = W.reduce((m, q) => m + q[2], 0);
+  const avg = (a) => a.reduce((m, q) => m + q[1], 0) / a.length, s = avg(S), torso = avg(H) - s;
   if (torso <= 0) return null;
+  // ひじから手首までが胴の長さの0.65倍を超えることはない(ふつうは5割ほど)。超えたら、竹刀の上を手首と見まちがえているので、もう片方だけを使う
+  // (2026-12-31: 下ろした所で手首が竹刀の先へ飛び、1本が2つに割れたり、次の1本が消えたりした)
+  const far = (i) => kp[i - 2] && kp[i - 2][2] > 0.2 && Math.hypot(kp[i][0] - kp[i - 2][0], kp[i][1] - kp[i - 2][1]) > torso * FOREARM;
+  if (W.length === 2 && far(9) !== far(10)) W.splice(far(9) ? 0 : 1, 1);
+  const w = W.reduce((m, q) => m + q[2], 0);
   return (s - W.reduce((m, q) => m + q[1] * q[2], 0) / w) / torso;
 }
 // 骨格 → [胴の写る長さ, 肩の横の位置, 肩の高さ](絵の高さ・幅・高さに対する割合)。とめたあとに言葉と写真を作るのに使う(swing-words.js)
@@ -34,7 +40,12 @@ export function recount(P, seen) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
     const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, lo = floorOf(g), near = Math.max(lo, g * NEAR), out = [];
     // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
-    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
+    // 1本にまとめるときは、高いほうを残す(低いほうを残すと、最後の1本が「止めに来る動き」とみられて消えた)。間は、まとめた中の始めの頂点から測る(次の本物の1本まで巻きこまないように)
+    let first = 0;
+    for (const e of E) {
+      const b = out[out.length - 1];
+      if (!b || e.t - first >= near || (e.t - first >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) { out.push(e); first = e.t; } else if (e.top > b.top) out[out.length - 1] = e;
+    }
     E = out;
   }
   // 始めの2〜4つが続く動きで、そのあと大きく間があき、どれもふだんよりはっきり低い: 竹刀を持ち直して構える動きとみて、まとめて外す
