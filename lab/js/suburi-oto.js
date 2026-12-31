@@ -1,6 +1,6 @@
 // suburi-oto.js: 見本ページ lab/suburi-oto.html の動き(2026-12-25)。カメラ → 手首の高さ(pose-worker.js) → 音と画(swing-live.js)
-import { SwingLive } from './swing-live.js?v=20261227b';
-import { SwingSound, LEVELS } from './swing-sound.js?v=20261226m';
+import { SwingLive } from './swing-live.js?v=20261231k';
+import { SwingSound, LEVELS } from './swing-sound.js?v=20261231k';
 import { SwingFigure } from './swing-figure.js?v=20261226m';
 import { wristHeight, finalCount } from './swing-recount.js?v=20261227b';
 
