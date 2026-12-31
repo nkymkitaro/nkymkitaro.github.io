@@ -150,8 +150,8 @@
   .ghost g { stroke: rgba(255,255,255,.8); stroke-width: 4; stroke-dasharray: 7 6; filter: drop-shadow(0 0 3px rgba(0,0,0,.8)); transition: stroke .3s; }
   .ghost .gs { stroke: rgba(255,120,110,.9); }
   .prepov.ok .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; animation: gl .9s ease-out; }
-  .prepov.ok .pmsg { background: var(--red); transition: none; top: 50%; transform: translate(-50%, -50%); font-size: clamp(3rem, 15vmin, 7rem); padding: .1em .5em; white-space: nowrap; animation: go .25s ease-out; } @keyframes go { from { transform: translate(-50%, -50%) scale(1.4); opacity: 0; } } /* 離れて構えていても読める大きさ */
-  .prepov.ok { background: var(--red); } /* 横を向いて構えていても、目の端で分かるように、映像の所を丸ごと赤くする(音が小さいときのため。2026-12-31 yuta) */
+  .prepov.ok .pmsg { background: none; color: var(--n900); transition: none; top: 50%; transform: translate(-50%, -50%); font-size: clamp(3rem, 15vmin, 7rem); padding: .1em .5em; white-space: nowrap; } /* 離れて構えていても読める大きさ */
+  .prepov.ok { background: rgba(255,255,255,.88); animation: soft 1.45s ease-out both; } @keyframes soft { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } } /* 横を向いて構えていても、目の端で分かるように、映像の所を丸ごと白くする(音が小さいときのため)。赤一面は「画面こわ」(2026-12-31 yuta) */
   .prepov.ok .ghost { display: none !important; }
   .prepov.good .pmsg { background: #fff; color: var(--n900); } /* そろった: 白地に ✓ */
   .prepov.good .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; }
@@ -171,7 +171,7 @@
     .prepov { right: var(--rc); } .ghost { height: 56%; }
     /* 横向きの準備: 空いている右の列に、やることを大きく出す(映像の上は人の影だけ) */
     .pmsg { position: fixed; left: auto !important; right: 0; top: 50%; transform: translateY(-60%); width: var(--rc); max-width: none; padding: 0 22px; background: none !important; font-size: 1.6rem; line-height: 1.45; text-align: center; }
-    .prepov.ok .pmsg { color: #fff; font-size: 2.4rem; }
+    .prepov.ok { right: 0; } .prepov.ok .pmsg { position: absolute; left: 50% !important; right: auto; width: max-content; font-size: clamp(3rem, 22vmin, 7rem); } /* 合図: 画面の真ん中に大きく */
     .prepov.good .pmsg { color: #fff; font-size: 2rem; } /* そろった: 右の列に白で大きく */
     .savebtn { right: calc(var(--rc) + 16px) !important; }
     body.prep .help { padding-bottom: 76px; }
@@ -326,7 +326,7 @@
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
 import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20261231f'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
-import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20261231k'; // 撮影画面の中だけ: 終わってから本数を数え直す
+import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20261231l'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20261231k'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
@@ -334,7 +334,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20261231k';
+const PAGE_VER = '20261231l';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
