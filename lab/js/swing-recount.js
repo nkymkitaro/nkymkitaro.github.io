@@ -3,20 +3,42 @@
 // 終わってから数えるので「その回のふつうの振り」が分かり、それに比べて小さすぎる動き・間が近すぎる動きを外せる。
 // 確かめた動画: 約5分の素振り(6セット)173本中173本、0916 は 26本中26本(余分1)。骨格が1秒10回のとき。しきい値は前の動画で決めた
 const RISE = 0.25, SMALL = 0.4, NEAR = 0.45; // 上がり下がりの最小(胴の長さが1) / ふつうの振りに対する大きさ・間隔の下限
+const FOREARM = 0.65; // ひじから手首までの長さの上限(胴の長さが1)
+const SPLIT = 0.35, SLOW_FALL = 0.45; // 間がふつうの0.7倍より近いとき、手首がこの割合まで戻らなければ同じ1本 / 下ろす速さが、続く振りのこの割合より遅ければ、構える動き
 const BACK = 0.6; // 間が近くても、間で手首がふつうの振りの高さのこの割合まで戻っていれば別の1本
+// 1本の間隔の下限(秒)。前は0.25で固定だったので、0.3秒より速い早素振りは、1本おきに消えて約半分になっていた(2026-12-31 yuta「早い人いるよ？」)。
+// その回のふつうの間隔が0.36秒より短いときだけ下げる(途中で速くなる回もあるので、間隔の NEAR 倍まで)。それよりゆっくりの素振りは、前とまったく同じ
+const floorOf = (g) => (g < 0.36 ? Math.max(0.1, g * NEAR) : 0.25);
 const mid = (a) => { const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // 骨格の17点 [x, y, 自信] → 手首の高さ(0 = 肩、+ が上、胴の長さが1)。見えないときは null
 export function wristHeight(kp) {
   const pick = (ids, c) => ids.map((i) => kp[i]).filter((q) => q && q[2] > c), S = pick([5, 6], 0.2), H = pick([11, 12], 0.2), W = pick([9, 10], 0.15);
   if (!S.length || !H.length || !W.length) return null;
-  const avg = (a) => a.reduce((m, q) => m + q[1], 0) / a.length, s = avg(S), torso = avg(H) - s, w = W.reduce((m, q) => m + q[2], 0);
+  const avg = (a) => a.reduce((m, q) => m + q[1], 0) / a.length, s = avg(S), torso = avg(H) - s;
   if (torso <= 0) return null;
+  // ひじから手首までが胴の長さの0.65倍を超えることはない(ふつうは5割ほど)。超えたら、竹刀の上を手首と見まちがえているので、もう片方だけを使う
+  // (2026-12-31: 下ろした所で手首が竹刀の先へ飛び、1本が2つに割れたり、次の1本が消えたりした)
+  const far = (i) => kp[i - 2] && kp[i - 2][2] > 0.2 && Math.hypot(kp[i][0] - kp[i - 2][0], kp[i][1] - kp[i - 2][1]) > torso * FOREARM;
+  if (W.length === 2 && far(9) !== far(10)) W.splice(far(9) ? 0 : 1, 1);
+  const w = W.reduce((m, q) => m + q[2], 0);
   return (s - W.reduce((m, q) => m + q[1] * q[2], 0) / w) / torso;
 }
 // 骨格 → [胴の写る長さ, 肩の横の位置, 肩の高さ](絵の高さ・幅・高さに対する割合)。とめたあとに言葉と写真を作るのに使う(swing-words.js)
 export function bodyAt(kp, W, H) {
   const avg = (ids, k) => { const Q = ids.map((i) => kp[i]).filter((q) => q && q[2] > 0.2); return Q.length ? Q.reduce((m, q) => m + q[k], 0) / Q.length : NaN; }, y = avg([5, 6], 1);
   return [(avg([11, 12], 1) - y) / H, avg([5, 6], 0) / W, y / H];
+}
+// 頂点 t のあと(次の頂点まで、長くて1.2秒)で、手首がいちばん速く下りた速さ。0.12〜0.25秒の間で見る(1コマの読み違いに引きずられないように)
+function fall(P, t, next) {
+  const Q = P.filter((p) => p[1] != null && p[0] >= t - 0.08 && p[0] <= Math.min(next, t + 1.2)); let m = 0;
+  for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length && Q[j][0] - Q[i][0] <= 0.25; j++) if (Q[j][0] - Q[i][0] >= 0.12) m = Math.max(m, (Q[i][1] - Q[j][1]) / (Q[j][0] - Q[i][0]));
+  return m;
+}
+// 構えて止まっているか(「はじめ！」の合図を出す時。2026-12-31 yuta「数え始める合図欲しいね」)。直近0.5秒、手首が構えの高さ(肩と腰の間)でほとんど動かない。loose: ゆれを大きめに許す
+export function inKamae(P, loose = false) {
+  const e = P.length ? P[P.length - 1][0] : 0, Q = P.filter((p) => p[0] >= e - 0.55), y = Q.map((p) => p[1]).filter((v) => v != null);
+  if (y.length < 4 || y.length < Q.length * 0.8 || Q[0][0] > e - 0.4) return false;
+  const lo = Math.min(...y), hi = Math.max(...y); return lo > -0.9 && hi < -0.2 && hi - lo < (loose ? 0.25 : 0.12);
 }
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
@@ -29,9 +51,15 @@ export function recount(P, seen) {
   }
   if (E.length >= 4) {
     const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
-    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, near = Math.max(0.25, g * NEAR), out = [];
+    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, lo = floorOf(g), near = Math.max(lo, g * NEAR), out = [];
     // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
-    for (const e of E) { const b = out[out.length - 1]; if (!b || e.t - b.t >= near || (e.t - b.t >= 0.25 && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) out.push(e); }
+    // 1本にまとめるときは、高いほうを残す(低いほうを残すと、最後の1本が「止めに来る動き」とみられて消えた)。間は、まとめた中の始めの頂点から測る(次の本物の1本まで巻きこまないように)
+    let first = 0;
+    for (const e of E) {
+      const b = out[out.length - 1];
+      if (b && e.t - first >= near && e.t - b.t < g * 0.7 && Math.min(b.top, e.top) - (e.top - e.h) < h * SPLIT) { if (e.top > b.top) out[out.length - 1] = e; continue; } // 振りかぶったまま手が頭や腕に隠れて、一瞬だけ低く読めた所
+      if (!b || e.t - first >= near || (e.t - first >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) { out.push(e); first = e.t; } else if (e.top > b.top) out[out.length - 1] = e;
+    }
     E = out;
   }
   // 始めの2〜4つが続く動きで、そのあと大きく間があき、どれもふだんよりはっきり低い: 竹刀を持ち直して構える動きとみて、まとめて外す
@@ -43,7 +71,9 @@ export function recount(P, seen) {
   // 始めの1〜2つ: そのあと大きく間があいて、ふだんより低いものは、位置につく動きとみて外す(2026-12-27 0:23 の録画: 歩いて位置につく動き)
   for (let k = 0; k < 2 && E.length >= 8; k++) {
     const z = E[0], b = E.slice(1, 7), g = mid(b.slice(1).map((e, i) => e.t - b[i].t)), tp = mid(b.map((e) => e.top));
-    if (!(b[0].t - z.t > g * 3 && z.top < tp)) break;
+    const lone = b[0].t - z.t > g * 3 && (z.top < tp || z.top > tp + 0.4); // 高すぎるもの: 手首だけの小さい振りの前に、上から構えに下ろす動き(2026-12-31)
+    const f = fall(P, z.t, b[0].t) / mid(b.slice(0, 5).map((e, i) => fall(P, e.t, b[i + 1].t))); // 構える動きは、振りとちがってゆっくり下りる。間があかずに振り始めても、これで分かる(2026-12-31)
+    if (!lone && !(f < SLOW_FALL)) break;
     E.shift();
   }
   // 最後の1つ: 竹刀では数えていなくて、小さいか、手首が肩より上まで上がっていないものは、止めに来る動きとみて外す
@@ -75,7 +105,7 @@ export function countFrom(P, seen, sure) {
   if (!T || T.length < 4) { const all = finalCount(P, seen); return all.T && all.T.length >= 5 ? all : base; } // 短い回・重いスマホ: 境目のあとが少なすぎるときは、始めからの全部で数える(振ったのに結果が出ない、をなくす)
   const topAt = new Map(P), g = mid(T.slice(1).map((t, i) => t - T[i])), top = mid(T.slice(0, 7).map((t) => topAt.get(t))), head = [];
   let next = T[0];
-  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(0.25, g * NEAR)).reverse()) {
+  for (const t of recount(P, seen).filter((x) => x < T[0] - Math.max(floorOf(g), g * NEAR)).reverse()) {
     if (next - t > g * HEAD_GAP || topAt.get(t) < top - HEAD_TOP) break;
     head.unshift(next = t);
   }

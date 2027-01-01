@@ -1,7 +1,7 @@
 // swing-recount.test.mjs: 振り終わってから本数を数え直す計算(lab/js/swing-recount.js)のテスト
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countFrom, wristHeight, recount, finalCount } from '../lab/js/swing-recount.js';
+import { countFrom, wristHeight, recount, finalCount, inKamae } from '../lab/js/swing-recount.js';
 
 // 手首の高さの列を作る。at: 振りかぶりの頂点の時刻、h: 上がる大きさ
 function track(tops, { hz = 10, end = tops[tops.length - 1][0] + 1, wide = 0.35 } = {}) {
@@ -12,6 +12,9 @@ function track(tops, { hz = 10, end = tops[tops.length - 1][0] + 1, wide = 0.35 
 const every = (n, gap, h = 1.4) => Array.from({ length: n }, (_, i) => [1 + i * gap, h]);
 
 test('1秒に1本を30本: 30本', () => assert.equal(recount(track(every(30, 1))).length, 30));
+test('速い早素振り(0.2〜0.3秒に1本)も、1本ずつ数える(2026-12-31)', () => {
+  for (const gap of [0.3, 0.25, 0.22]) assert.equal(recount(track(every(40, gap), { hz: 30, wide: gap / 2 })).length, 40);
+});
 test('間にはさまる小さな動きは数えない', () => {
   const S = every(12, 2.3), small = [[S[4][0] + 1.1, 0.4], [S[8][0] + 1.1, 0.4]];
   assert.equal(recount(track([...S, ...small].sort((a, b) => a[0] - b[0]))).length, 12);
@@ -76,4 +79,31 @@ test('早く始めた回: sure からあとは前と同じに数え、それよ�
   assert.equal(countFrom(Q, [], 1.6).n, 12);
   assert.equal(countFrom(P.slice(0, 25), [], Infinity).n, 0); // 始めてすぐとめた回
   assert.equal(countFrom(track(every(6, 1)), [], 4.5).n, 6); // 境目のあとが少ない短い回
+});
+
+test('手首の高さ: 片方が竹刀の先に飛んだら、もう片方だけを使う(2026-12-31)', () => {
+  const kp = Array.from({ length: 17 }, () => [0, 0, 0]); for (const i of [5, 6]) kp[i] = [0, 100, 0.9]; for (const i of [11, 12]) kp[i] = [0, 200, 0.9]; for (const i of [7, 8]) kp[i] = [20, 140, 0.9]; for (const i of [9, 10]) kp[i] = [40, 170, 0.9];
+  assert.equal(wristHeight(kp), -0.7); kp[9] = [100, 60, 0.9]; assert.equal(wristHeight(kp), -0.7);
+});
+
+test('最後の1本の前に小さな偽の頂点があっても、最後の1本は消えない(2026-12-31)', () => {
+  const S = every(12, 1), P = track([...S.slice(0, -1), [11.6, 0.5], [12, 1.4]], { hz: 14, wide: 0.2 });
+  const T = recount(P, []); assert.equal(T.length, 12); assert.ok(Math.abs(T[11] - 12) < 0.1);
+});
+
+test('始めに、振りかぶった高さからゆっくり下ろして構える動きは数えない。同じ速さで下ろした1本目は数える(2026-12-31)', () => {
+  const S = every(12, 1).map(([t, h]) => [t + 2, h]), P = track(S, { hz: 14, wide: 0.24 });
+  const kamae = (sec) => P.map(([t, y]) => [t, t < 0.6 ? -0.6 + t / 0.6 * 1.3 : t < 0.6 + sec ? 0.7 - (t - 0.6) / sec * 1.3 : y]);
+  assert.equal(recount(kamae(1)).length, 12); assert.equal(recount(kamae(0.24)).length, 13);
+});
+
+test('振りかぶって止めている間に手首が一瞬だけ低く読めても、1本のまま(2026-12-31)', () => {
+  const S = every(10, 1), P = track(S, { hz: 14, wide: 0.24 }).map(([t, y]) => [t, t > 4.9 && t < 5.6 ? (t > 5.15 && t < 5.3 ? 0.45 : 0.8) : y]);
+  assert.equal(recount(P).length, 10);
+});
+
+test('構えて止まったら合図を出す。歩いている・振りかぶっている・人が見えない間は出さない(2026-12-31)', () => {
+  const P = (f) => Array.from({ length: 10 }, (_, i) => [i / 14, f(i)]);
+  assert.ok(inKamae(P((i) => -0.6 + 0.03 * (i % 2)))); assert.ok(!inKamae(P((i) => -0.8 + 0.05 * i))); assert.ok(!inKamae(P(() => 0.6))); assert.ok(!inKamae(P(() => null))); assert.ok(!inKamae([]));
+  assert.ok(!inKamae(P((i) => -0.6 + 0.2 * (i % 2)))); assert.ok(inKamae(P((i) => -0.6 + 0.2 * (i % 2)), true));
 });

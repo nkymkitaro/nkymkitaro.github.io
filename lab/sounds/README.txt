@@ -3,7 +3,7 @@
 - 風(kaze): SFX Kit by Wyzowl(CC0 1.0。npm: sfx-brain-kit 1.0.1)の whoosh-fast-hard, whoosh-medium-hard, swish-hard
 - ドン(don)・ズドン(zudon): 下の太鼓と、SFX Kit by Wyzowl の boom-hit-strong, impact-deep-hard, impact-heavy-hard
 - ドカーン(dokan): Kenney "Sci-Fi Sounds"(CC0 1.0。https://kenney.nl)の explosionCrunch_001/002/003 と、SFX Kit by Wyzowl の boom-hit-strong, impact-heavy-hard
-- 始まりの太鼓(hajime)と、ドン・ズドンの太鼓: Fluid (R3) General MIDI SoundFont の "Taiko Drum"
+- 始まりの合図(hajime。太鼓だけ。スマホのスピーカーで出にくい低い音を減らして、全体を大きくしたもの。2026-12-31)と、ドン・ズドンの太鼓: Fluid (R3) General MIDI SoundFont の "Taiko Drum"
   Copyright (c) 2000-2002, 2008 Frank Wen <getfrank@gmail.com>. Released under the MIT license.
 
 The MIT License(Fluid SoundFont)
