@@ -80,7 +80,7 @@ async function recover(page, name) {
   const why = (t) => ({ why: t }); let f = page.mainFrame();
   if (name === '直接') {
     await page.evaluate(() => { document.querySelectorAll('details[open]').forEach((d) => { d.open = false; }); });
-    const st = await page.evaluate(() => document.querySelector('#btnCam').textContent); if (!/はじめる/.test(st)) { await page.click('#btnCam', { timeout: 4000 }); await sleep(700); }
+    const st = await page.evaluate(() => document.querySelector('#btnCam').textContent); if (!/はじめる|もう一度/.test(st)) { await page.click('#btnCam', { timeout: 4000 }); await sleep(700); }
     await page.evaluate(() => { window.__n0 = JSON.parse(localStorage.getItem('mitori.kensoku.sess') || '[]').length; }); await page.click('#btnCam', { timeout: 4000 });
   } else {
     for (let i = 0; i < 8; i++) { // 重なっている画面を閉じ、最初の画面なら始め直す。いちばん上に出ている物だけを押す(閉じてある物も、画面の外に置いてあるだけなので)
