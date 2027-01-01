@@ -403,16 +403,16 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20270101c'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20270101d'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20270101a'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
 import { SwingLive } from './js/swing-live.js?v=20270101a'; // 振っている間の音と画。?robust=0 では出さない(2026-12-26)
-import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/kensoku-log.js?v=20261231d';
+import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/kensoku-log.js?v=20270101d';
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20270101c';
+const PAGE_VER = '20270101d';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1075,8 +1075,8 @@ function afterPaint(h) { // 結果を描き直す。映像は同じものを置�
   const c = $('afterV'); if (!c || !afterEl) return; c.replaceWith(afterEl); if (!held) afterEl.play().catch(() => { /* 自動で始まらない端末は、再生ボタンで */ });
 }
 // どういう速さか(2026-12-31 yuta「どういう速度であるかは、どっかに書いておきたい」)。「?」を押したときだけ出す
-let howOn = false; const HOW = { kmh: '振り下ろしの中で、いちばん速いところの、刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '振り下ろしの中で、いちばん速いところの、竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
-const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${HOW[which()]}</p>` : '');
+let howOn = false; const WHERE = { peak: '振り下ろしの中で、いちばん速いところの、', hit60: '振り下ろしの途中、竹刀が水平より60度上を通るときの、' }, HOW = { kmh: '刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
+const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${WHERE[afterStat() || (afterPct >= 0 && downs().filter(isRel).length < REL_MIN) ? 'peak' : 'hit60']}${HOW[which()]}</p>` : '');
 $('help').addEventListener('click', (e) => { const b = e.target.closest('[data-how]'); if (!b) return; howOn = !howOn; b.setAttribute('aria-expanded', howOn); const t = $('help').querySelector('.howt'); if (t) t.hidden = !howOn; });
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(fixN > 0)) || isFile) return '';
@@ -1086,7 +1086,7 @@ function summaryHTML() {
   const how = af ? `今回の速さは、録画の中の${m}本で測りました。` : okSpeed ? `今回の速さは、竹刀がはっきり見えた${m}本で測りました。` : '', calc = !okSpeed && afterPct >= 0, lab = which() === 'w' ? '平均の角速度' : '平均の速さ';
   const num = (x) => (okSpeed ? `<b>${x}</b><s>${UNIT()}</s>` : calc ? '<b class="calc">計算中</b>' : '<b>—</b>'), tall = pcv.height > pcv.width ? ' tall' : '';
   return `<div class="sum res"><div class="rv${tall}">${afterView()}</div><div class="rs"><div class="rn"><div class="cn d${String(n).length}"><i>素振り</i><b id="resN">${n}</b><s>本</s><svg viewBox="0 0 150 16" aria-hidden="true"><path d="M2 9Q40 1 84 4t64-1Q118 8 86 10T4 14q-5-2-2-5z"/></svg></div><div class="sp2${which() === 'w' ? ' w' : ''}"><div><i>${lab}${howBtn()}</i>${num(fmtAvg(a, m))}</div><div><i>最高</i>${num(fmtSw(b))}</div></div></div>`
-    + `${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${howText().replace('</p>', `${how}</p>`)}${!okSpeed && !calc ? `<p>速さは、竹刀がはっきり見えた振りが${REL_MIN}本から出ます(今回は${m}本)</p>` : ''}${fpsLine()}`
+    + `${sessionPB && okSpeed && !af ? '<div class="sumpb">自己ベスト更新</div>' : ''}${howText().replace('</p>', `${how}</p>`)}${!okSpeed && !calc ? `<p>速さは、竹刀がはっきり見えた振りが${REL_MIN}本から出ます(今回は${m}本)</p>` : ''}${fpsLine()}`
     + `${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : '<div class="rl"><a class="sumlink" href="kensoku-record.html">素振ログを見る</a></div>'}</div></div>`;
 }
 
@@ -1639,8 +1639,8 @@ function drawBars(last, avg, best, D) {
 }
 // ---- 読み上げ(遠くからでも分かるように。奥さまの案 2026-11-22)。振り下ろしの1本ごとに「12.3」と言う。押すと止める ----
 let voiceOn = true, spoken = new Set(), pbBest = 0, pbBase = 0, pbUntil = 0, sessionPB = false, setSaid = false;
-// 自己ベストの基準: この端末の記録のうち、同じ道具・今の測り方(m あり)の最高
-function loadPB() { const tool = $('tool').selectedOptions[0].textContent, k = which(), a = readLog().filter((r) => r.m && r.tool === tool); pbBase = a.length; pbBest = a.reduce((m, r) => Math.max(m, (k === 'kmh' ? r.tip * 3.6 : k === 'w' ? omegaOf(r) : r[k]) || 0), 0); }
+// 自己ベストの基準: この端末の記録のうち、同じ道具・振っている間と同じ測り方(hit60)の最高。とめたあとの速さ(peak)とは比べない
+function loadPB() { const tool = $('tool').selectedOptions[0].textContent, k = which(), a = readLog().filter((r) => r.m === 'hit60' && r.tool === tool); pbBase = a.length; pbBest = a.reduce((m, r) => Math.max(m, (k === 'kmh' ? r.tip * 3.6 : k === 'w' ? omegaOf(r) : r[k]) || 0), 0); }
 try { voiceOn = localStorage.getItem('mitori.speedo.voice') !== '0'; } catch (e) { /* そのまま */ }
 const vb = $('btnVoice'); const showVoice = () => { vb.classList.toggle('off', !voiceOn); vb.setAttribute('aria-pressed', String(voiceOn)); }; showVoice();
 vb.onclick = () => { voiceOn = !voiceOn; try { localStorage.setItem('mitori.speedo.voice', voiceOn ? '1' : '0'); } catch (e) { /* そのまま */ } showVoice(); toast(voiceOn ? '声: オン' : '声: オフ'); if (!voiceOn) speechSynthesis.cancel(); else say('読み上げます'); };

@@ -3,7 +3,7 @@
 // - 登録・ログイン: Google、または確認メールのリンク(パスワードなし)
 // - 預けるもの: 日ごとのまとめ(日付・道具・本数・速さの合計と最高)と、手で入れた本数。1本ごとの記録・映像は送らない
 // - 置き場所: users/{uid}/days/{日付}_{端末の印}。端末ごとに分けて置き、見るときに足す(2台で同じ日に振っても、上書きしない)
-import { LOG_KEY, DAYS_KEY, HAND_KEY, HAND_TOOL, summarize, mergeDays } from './kensoku-log.js';
+import { LOG_KEY, DAYS_KEY, HAND_KEY, HAND_TOOL, summarize, mergeDays } from './kensoku-log.js?v=20270101d';
 import { FIREBASE_CONFIG } from './account-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
@@ -33,7 +33,7 @@ export function localDays() {
   const days = mergeDays(readJson(DAYS_KEY, {}), summarize(readJson(LOG_KEY, [])));
   const out = {};
   const at = (d) => out[d] || (out[d] = { d, rows: [], hand: [] });
-  for (const s of Object.values(days)) if (!s.hand) at(s.d).rows.push({ tool: s.tool, old: !!s.old, cnt: !!s.cnt, n: s.n, sum: s.sum, best: s.best });
+  for (const s of Object.values(days)) if (!s.hand) at(s.d).rows.push({ tool: s.tool, old: !!s.old, cnt: !!s.cnt, ...(s.how ? { how: s.how } : {}), n: s.n, sum: s.sum, best: s.best });
   for (const h of readJson(HAND_KEY, [])) if (h && h.d && Number.isFinite(h.n)) at(h.d).hand.push({ id: String(h.id), n: h.n, fix: !!h.fix });
   return out;
 }
@@ -43,10 +43,10 @@ export function joinDays(docs) {
   const out = {}; const seen = new Set();
   for (const doc of docs) {
     for (const r of doc.rows) {
-      const same = `${doc.d}|${r.tool}|${r.old}|${r.cnt}|${r.n}|${r.sum}`; // バックアップで写した同じ記録は、2回足さない
+      const same = `${doc.d}|${r.tool}|${r.old}|${r.cnt}|${r.n}|${r.sum}|${r.how || ''}`; // バックアップで写した同じ記録は、2回足さない
       if (seen.has(same)) continue; seen.add(same);
-      const k = `${doc.d}|${r.tool}${r.old ? '|old' : ''}${r.cnt ? '|cnt' : ''}`;
-      const s = out[k] || (out[k] = { d: doc.d, tool: r.tool, old: r.old, ...(r.cnt ? { cnt: true } : {}), n: 0, sum: 0, best: 0 });
+      const k = `${doc.d}|${r.tool}${r.old ? '|old' : ''}${r.cnt ? '|cnt' : ''}${r.how ? `|${r.how}` : ''}`;
+      const s = out[k] || (out[k] = { d: doc.d, tool: r.tool, old: r.old, ...(r.cnt ? { cnt: true } : {}), ...(r.how ? { how: r.how } : {}), n: 0, sum: 0, best: 0 });
       s.n += r.n; s.sum = +(s.sum + r.sum).toFixed(2); s.best = Math.max(s.best, r.best);
     }
     for (const h of doc.hand) {
@@ -132,5 +132,5 @@ export async function openAccount(onUser) {
     },
   };
 }
-const rowKey = (r) => [r.tool, r.old, r.cnt, r.n, r.sum, r.best];
+const rowKey = (r) => [r.tool, r.old, r.cnt, r.n, r.sum, r.best, r.how || ''];
 const handKey = (h) => [h.id, h.n, h.fix];
