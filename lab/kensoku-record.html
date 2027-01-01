@@ -100,7 +100,7 @@
 </div>
 
 <script type="module">
-import * as K from './js/kensoku-log.js?v=20261231d';
+import * as K from './js/kensoku-log.js?v=20270101d';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search), DEMO = Q.has('demo');
@@ -126,7 +126,7 @@ function render(toEnd) {
   $('d').textContent = d === today ? `今日 ${md(d)}` : md(d);
   $('n').textContent = n;
   // ひと言は1つだけ: 自己ベスト → 目標まで → この2週間
-  const spd = K.tools(all).map((tool) => { const L = K.daysFor(all, tool), s = L.find((x) => x.d === d); return s && { tool, s, prev: L.find((x) => x.d < d && x.n >= K.AVG_MIN_N), best: K.bestBefore(all, tool, d) }; }).filter(Boolean).sort((a, b) => b.s.n - a.s.n);
+  const spd = K.tools(all).map((tool) => { const L = K.sameHow(all, tool, d), s = L.find((x) => x.d === d); return s && { tool, s, prev: L.find((x) => x.d < d && x.n >= K.AVG_MIN_N), best: K.bestBefore(all, tool, d) }; }).filter(Boolean).sort((a, b) => b.s.n - a.s.n);
   const pb = spd.filter((x) => x.best > 0 && x.s.best > x.best)[0], two = [...Array(14)].map((_, i) => K.countOn(all, plus(today, -i))), on = two.filter(Boolean).length;
   const say = $('say'); say.classList.toggle('pb', !!pb);
   say.textContent = pb ? `自己ベスト ${Math.round(pb.s.best)} ${K.unitName()}` : goal.count && n >= goal.count ? '目標達成です' : d !== today ? '' : goal.count ? `目標まで、あと${goal.count - n}本` : on > 1 ? `2週間で${on}日、${two.reduce((a, b) => a + b, 0)}本` : '';

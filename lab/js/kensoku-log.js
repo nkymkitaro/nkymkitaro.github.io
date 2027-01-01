@@ -23,9 +23,13 @@ const pad = (n) => String(n).padStart(2, '0');
 // 端末の時計の日付(0時で区切る)
 export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 export const isOld = (r) => !r.m && Date.parse(r.at) < HIT60_SINCE;
-const keyOf = (day, tool, old) => `${day}|${tool}${old ? '|old' : ''}`;
+// 測り方の印 m: 'hit60'(水平から60度上を通る瞬間。〜2027-01-01)と 'peak'(振り下ろしの最高。それより後)。同じ振りでも peak のほうが高く出るので、速さはこの2つを比べない
+// まとめの鍵は、hit60 を前のまま残し、peak だけに印を足す。端末に残っている前のまとめと重ならないので、本数は変わらない
+export const PEAK = 'peak';
+const howOf = (s) => s.how || '';
+const keyOf = (day, tool, old, how) => `${day}|${tool}${old ? '|old' : ''}${how ? `|${how}` : ''}`;
 
-// 1本ごとの記録 → 日ごとのまとめ { 'YYYY-MM-DD|道具[|old]': { d, tool, old, n, sum, best } }。確かでない振り(ok:0)は 'YYYY-MM-DD|道具|cnt'(本数だけ)
+// 1本ごとの記録 → 日ごとのまとめ { 'YYYY-MM-DD|道具[|old][|peak]': { d, tool, old, how, n, sum, best } }。確かでない振り(ok:0)は 'YYYY-MM-DD|道具|cnt'(本数だけ)
 export function summarize(log) {
   const out = {};
   for (const r of log) {
@@ -34,8 +38,8 @@ export function summarize(log) {
     if (r.ok === 0) { // 確かでない振り(2026-12-16): 本数だけに数え、速さ(平均・最高・自己ベスト)には入れない
       const kc = `${d}|${tool}|cnt`; const c = out[kc] || (out[kc] = { d, tool, old: false, cnt: true, n: 0, sum: 0, best: 0 }); c.n += 1; continue;
     }
-    const k = keyOf(d, tool, old);
-    const s = out[k] || (out[k] = { d, tool, old, n: 0, sum: 0, best: 0 });
+    const how = r.m === PEAK ? PEAK : '', k = keyOf(d, tool, old, how);
+    const s = out[k] || (out[k] = { d, tool, old, ...(how ? { how } : {}), n: 0, sum: 0, best: 0 });
     s.n += 1; s.sum += v; s.best = Math.max(s.best, v); const w = omegaOf(r); s.ws = (s.ws || 0) + w; s.wb = Math.max(s.wb || 0, w);
   }
   for (const s of Object.values(out)) { s.sum = +s.sum.toFixed(2); s.best = +s.best.toFixed(2); if (s.ws) { s.ws = Math.round(s.ws); s.wb = Math.round(s.wb); } }
@@ -45,6 +49,11 @@ export function summarize(log) {
 // 残してあるまとめと、今の記録から作ったまとめを合わせる。1本ごとの記録は古いものから消えるので、本数の多いほうを残す
 export function mergeDays(stored, fresh) {
   const out = { ...(stored || {}) };
+  // 公開の前から開いたままの画面は、peak の振りも前の鍵にまとめて残す。その分を2回数えないように、合計がぴったり同じなら前の鍵から除く
+  for (const s of Object.values(fresh)) {
+    if (howOf(s) !== PEAK) continue; const k = keyOf(s.d, s.tool, s.old), f = fresh[k];
+    if (out[k] && out[k].n === (f ? f.n : 0) + s.n) { if (f) out[k] = f; else delete out[k]; }
+  }
   for (const [k, s] of Object.entries(fresh)) if (!out[k] || s.n >= out[k].n) out[k] = s;
   return out;
 }
@@ -60,9 +69,16 @@ export function inUnit(days) {
   return Object.fromEntries(Object.entries(days).map(([k, s]) => [k, s.hand || s.cnt ? s : !o ? { ...s, sum: s.sum * KMH, best: s.best * KMH } : s.ws > 0 ? { ...s, sum: s.ws, best: s.wb } : { ...s, cnt: true }]));
 }
 
-// 道具ごとの日の並び(古い測り方は除く)。新しい順
-export function daysFor(days, tool) {
-  return Object.values(days).filter((s) => !s.old && !s.hand && !s.cnt && s.tool === tool).sort((a, b) => (a.d < b.d ? 1 : -1));
+// 道具ごとの日の並び(古い測り方は除く)。新しい順。how('' か 'peak')を渡すと、その測り方の日だけ
+// 渡さないと、日ごとに1つ(両方ある日は新しい測り方)。速さを日どうしで比べるときは、sameHow か how で測り方をそろえる
+export function daysFor(days, tool, how) {
+  const all = Object.values(days).filter((s) => !s.old && !s.hand && !s.cnt && s.tool === tool && (how == null || howOf(s) === how));
+  return all.filter((s) => how != null || howOf(s) === PEAK || !all.some((x) => x.d === s.d && howOf(x) === PEAK)).sort((a, b) => (a.d < b.d ? 1 : -1));
+}
+// いちばん新しい日(d があれば、その日まで)と同じ測り方の日だけ
+export function sameHow(days, tool, d) {
+  const s = daysFor(days, tool).find((x) => !d || x.d <= d);
+  return s ? daysFor(days, tool, howOf(s)) : [];
 }
 // 記録にある道具(古い測り方を除く)。多く振った順
 export function tools(days) {
@@ -94,14 +110,14 @@ export function streak(days, today) {
   return n;
 }
 
-// その日より前の最高(同じ道具・今の測り方)
+// その日より前の最高(同じ道具・その日と同じ測り方)
 export function bestBefore(days, tool, d) {
-  return daysFor(days, tool).filter((s) => s.d < d).reduce((m, s) => Math.max(m, s.best), 0);
+  return sameHow(days, tool, d).filter((s) => s.d < d).reduce((m, s) => Math.max(m, s.best), 0);
 }
 
 // 日ごと: 今日から n 日ぶん(古い順)。振らなかった日は null
 export function lastDays(days, tool, today, n = 14) {
-  const by = Object.fromEntries(daysFor(days, tool).map((s) => [s.d, s]));
+  const by = Object.fromEntries(sameHow(days, tool, today).map((s) => [s.d, s]));
   const t = new Date(`${today}T12:00:00`); const out = [];
   for (let i = n - 1; i >= 0; i--) {
     const x = new Date(t); x.setDate(t.getDate() - i); const d = dayOf(x); const s = by[d];
@@ -112,7 +128,7 @@ export function lastDays(days, tool, today, n = 14) {
 // 週ごと(月曜はじまり): 今週から n 週ぶん(古い順)
 export function lastWeeks(days, tool, today, n = 12) {
   const t = new Date(`${today}T12:00:00`); const mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
-  const list = daysFor(days, tool); const out = [];
+  const list = sameHow(days, tool, today); const out = [];
   for (let i = n - 1; i >= 0; i--) {
     const a = new Date(mon); a.setDate(mon.getDate() - i * 7); const b = new Date(a); b.setDate(a.getDate() + 6);
     const da = dayOf(a); const db = dayOf(b);
@@ -154,7 +170,7 @@ export function mergeBackup(cur, b) {
 const avgOf = (arr) => { const n = arr.reduce((m, s) => m + s.n, 0); return n ? arr.reduce((m, s) => m + s.sum, 0) / n : null; };
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 export function insight(days, tool, today, goal = {}) {
-  const list = tool ? daysFor(days, tool) : []; // 新しい順
+  const list = tool ? sameHow(days, tool, today) : []; // 新しい順
   const t = list.find((s) => s.d === today) || null;
   const past = list.filter((s) => s.d < today);
   const avg7 = avgOf(past.slice(0, 7).filter((s) => s.n >= AVG_MIN_N));

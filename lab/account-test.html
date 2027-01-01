@@ -60,7 +60,7 @@
 <main style="padding-top:0"><p id="msg" role="status"></p></main>
 <script type="module">
 import { openAccount, localDays } from './js/account.js';
-import { countOn, daysFor, tools, AVG_MIN_N } from './js/kensoku-log.js';
+import { countOn, sameHow, tools, AVG_MIN_N } from './js/kensoku-log.js?v=20270101d';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -85,8 +85,8 @@ const VIEWS = {
   again: () => '<h1>メールアドレスを確認します</h1><p>確認メールを受け取ったアドレスを入力してください。</p><form id="f"><input id="mail" type="email" required autocomplete="email" inputmode="email" aria-label="メールアドレス"><button class="btn main">続ける</button></form>',
   log: () => {
     const all = Object.values(data.days); const dates = [...new Set(all.map((s) => s.d))].filter((d) => countOn(data.days, d) > 0).sort();
-    const tool = tools(data.days)[0]; const list = tool ? daysFor(data.days, tool).filter((s) => s.n >= AVG_MIN_N).reverse() : [];
-    const total = dates.reduce((n, d) => n + countOn(data.days, d), 0); const best = tool ? Math.max(...daysFor(data.days, tool).map((s) => s.best)) : 0;
+    const tool = tools(data.days)[0]; const list = tool ? sameHow(data.days, tool).filter((s) => s.n >= AVG_MIN_N).reverse() : [];
+    const total = dates.reduce((n, d) => n + countOn(data.days, d), 0); const best = tool ? Math.max(...sameHow(data.days, tool).map((s) => s.best)) : 0;
     return `${data.other ? '<p class="ok">このスマホの記録は、別のアカウントのものです。混ざらないように、分けてあります。</p>' : first ? '<p class="ok">記録を引き継ぎました。</p>' : ''}<h1>${dates.length ? 'これまでの記録' : '記録は、これからです'}</h1>${dates.length ? `<div class="nums"><div>合計<b>${total}</b>本</div><div>稽古した日<b>${dates.length}</b>日</div><div class="r">自己ベスト<b>${best ? best.toFixed(1) : '—'}</b>m/秒</div></div>${chart(list, tool)}` : '<p>素振ログで測ると、ここに記録が出ます。</p>'}<button class="btn main" data-do="reload">最新にする</button><button class="btn" data-go="account">アカウント</button>`;
   },
   account: () => `<h1>アカウント</h1><ul class="keep"><li><span>${user.providerData.some((p) => p.providerId === 'google.com') ? 'Google' : 'メール'}</span><span>${esc(user.email || '')}</span></li></ul><button class="btn" data-do="out">ログアウト</button><button class="btn red" data-do="remove">${performance.now() < arm ? 'もう一度押すと、預けた記録もすべて消えます' : 'アカウントを削除'}</button><p class="s">このスマホの素振ログの記録は、削除しても残ります。</p><button class="link" data-go="log">戻る</button>`,
