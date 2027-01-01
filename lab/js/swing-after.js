@@ -1,6 +1,6 @@
 // とめたあとに、録画から竹刀の向きを測り直して、1本ごとの速さを出す(2026-12-26)
 // 振っている間の竹刀のAIは、ぶれて薄くなったコマで見失う。録画はカメラが動かないので、動かない背景を引けば、薄い竹刀も「手から伸びる細い線」として残る。
-// その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしで水平から60度の高さを通る時の回る速さから出す(撮っている間の測り方と同じ所)。
+// その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしの中でいちばん速く回っている所から出す(swingSpeeds)。
 // 確かめた動画: 家の録画 17:15(1秒約28コマ)。緑テープの剣先から付けた正解112コマで、向きが12度以内だったのは112(竹刀のAI v5 は82)
 import { openFrames } from './mp4-frames.js?v=20261231b';
 export const N = 120, DEG = 360 / N; // 向きの刻み(3度)
@@ -99,21 +99,31 @@ function cubic(P) { // [x, y] の列に3次の曲線を当て、x=0 の傾きを
   for (let c = 0; c < 4; c++) { let p = c; for (let r = c + 1; r < 4; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; if (Math.abs(M[p][c]) < 1e-18) return null; [M[c], M[p]] = [M[p], M[c]]; for (let r = 0; r < 4; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let q = c; q < 5; q++) M[r][q] -= k * M[c][q]; } }
   return M[1][4] / M[1][1];
 }
+// 1本の速さは、振り下ろし(竹刀の高さ75度〜20度)の中でいちばん速い所(2027-01-01)。前は「60度を通る瞬間」だけを見ていて、小さく振りかぶる人の振りが外れた
+// 竹刀に付けたセンサー(TSUBAME)と動画3本で比べると、曲線を当てる幅がいつも前後0.125秒では、速い振りほど低く出た。逆に狭いままだと、遅い振りが高く出る。
+// それで、前後に TURN 度ずつ回る時間を幅にする(速い振りほど狭い)
+const MID = 45, UP = 62, WIDE = 0.125, TURN = 60;
 // ひと続きのコマから、振り下ろしごとの速さ。front: 向いている側(画面の右が 1)、hands: 両手のまん中、mpp: 1画素が何メートルか
 export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
-  const A = centre(track(E, T), E), out = [], el = A.map((a) => { const r = a * Math.PI / 180; return Math.atan2(-Math.sin(r), Math.cos(r) * front) * 180 / Math.PI; }), HIT = 60;
+  const A = centre(track(E, T), E), out = [], el = A.map((a) => { const r = a * Math.PI / 180; return Math.atan2(-Math.sin(r), Math.cos(r) * front) * 180 / Math.PI; });
+  const gaps = T.slice(1).map((t, i) => t - T[i]).sort((x, y) => x - y), LEAST = Math.max(0.06, 2.6 * (gaps[gaps.length >> 1] || 0)); // 曲線を当てるのに足りるコマが入る、いちばん狭い幅
+  const near = (t, win) => { const J = []; for (let q = 0; q < A.length; q++) if (Math.abs(T[q] - t) <= win) J.push(q); return J; }, slope = (Q, u) => cubic(Q.map((q) => [T[q] - u, A[q] * Math.PI / 180]));
   for (let i = 1; i < A.length; i++) {
-    if (!(el[i - 1] > HIT && el[i] <= HIT && el[i - 1] < 150)) continue;
-    if (Math.max(...el.slice(Math.max(0, i - 9), i)) < 85) continue; // 振りかぶっていない
-    const t = T[i - 1] + (T[i] - T[i - 1]) * (el[i - 1] - HIT) / (el[i - 1] - el[i]), J = []; for (let q = 0; q < A.length; q++) if (Math.abs(T[q] - t) <= 0.125) J.push(q);
-    if (J.length < 5 || T[J[0]] > t - 0.05 || T[J[J.length - 1]] < t + 0.05) continue; // コマが足りない・録画の端
+    if (!(el[i - 1] > MID && el[i] <= MID && el[i - 1] < 150)) continue;
+    let top = -180; for (let q = i - 1; q >= 0 && T[q] >= T[i] - 0.4; q--) top = Math.max(top, el[q]); if (top < UP) continue; // 振りかぶっていない
+    const Q0 = near(T[i], WIDE), w0 = Q0.length < 5 ? 0 : Math.abs(slope(Q0, T[i]) || 0), win = Math.min(WIDE, Math.max(LEAST, TURN * Math.PI / 180 / Math.max(w0, 0.1)));
+    let t = null, w = 0, J = null; // 振り下ろしの間で、いちばん速く回っている所を探す
+    for (let u = T[i] - 0.1; u <= T[i] + 0.07; u += 0.008) {
+      const Q = near(u, win); if (Q.length < 5 || T[Q[0]] > u - 0.05 || T[Q[Q.length - 1]] < u + 0.05) continue; // コマが足りない・録画の端
+      const k = Q.reduce((a, b) => (Math.abs(T[b] - u) < Math.abs(T[a] - u) ? b : a)); if (el[k] > 75 || el[k] < 20) continue;
+      const x = slope(Q, u); if (x == null || Math.sign(-Math.sin(A[k] * Math.PI / 180) * x) !== front) continue; // 前へ下りる動きだけ
+      if (Math.abs(x) > Math.abs(w)) { t = u; w = x; J = Q; }
+    }
+    if (t == null || (out.length && t - out[out.length - 1].t < 0.25)) continue;
     if (J.reduce((s, q) => s + E[q][((Math.round(A[q] / DEG) % N) + N) % N], 0) / J.length < 0.08) continue; // 竹刀がほとんど写っていない
-    const w = cubic(J.map((q) => [T[q] - t, A[q] * Math.PI / 180])); if (w == null) continue;
-    const a = A[i - 1] + (A[i] - A[i - 1]) * (t - T[i - 1]) / (T[i] - T[i - 1]), r = a * Math.PI / 180;
-    const vh = [0, 1].map((k) => { const q = J.map((n) => [T[n] - t, hands[n][k]]), mx = q.reduce((s, p) => s + p[0], 0) / q.length, my = q.reduce((s, p) => s + p[1], 0) / q.length; return q.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / q.reduce((s, p) => s + (p[0] - mx) ** 2, 0) * mpp; });
+    let n = 1; while (n < T.length - 1 && T[n] < t) n++; const r = (A[n - 1] + (A[n] - A[n - 1]) * (t - T[n - 1]) / (T[n] - T[n - 1])) * Math.PI / 180;
+    const vh = [0, 1].map((k) => { const q = J.map((m) => [T[m] - t, hands[m][k]]), mx = q.reduce((s, p) => s + p[0], 0) / q.length, my = q.reduce((s, p) => s + p[1], 0) / q.length; return q.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / q.reduce((s, p) => s + (p[0] - mx) ** 2, 0) * mpp; });
     const at = (L) => Math.min(30, Math.hypot(vh[0] - w * L * Math.sin(r), vh[1] + w * L * Math.cos(r)));
-    if (Math.sign(-Math.sin(r) * w) !== front) continue; // 前へ下りる動きだけ
-    if (out.length && t - out[out.length - 1].t < 0.25) continue;
     out.push({ t, w: Math.abs(w) * 180 / Math.PI, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
   }
   return out;

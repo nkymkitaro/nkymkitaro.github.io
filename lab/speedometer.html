@@ -403,7 +403,7 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20261231f'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20270101c'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20270101a'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
@@ -412,7 +412,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20270101b';
+const PAGE_VER = '20270101c';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1030,7 +1030,7 @@ function saveAfter(end) { // end: 録画の終わりの時刻(ms)
   if (isFile || !sessId || afterSaved || !afterRes || afterRes.swings.length < REL_MIN) return;
   const a = readLog(), tool = $('tool').selectedOptions[0].textContent, S = afterRes.swings;
   for (const r of a) if (r.ss === sessId && r.ok) r.ok = 0; // 振っている間に測った速さがあれば、二重にならないよう本数だけにする
-  for (const s of S) a.push({ at: new Date(end - Math.max(0, recDur - s.t) * 1000).toISOString(), tool, w: Math.round(s.w), tip: +s.tip.toFixed(2), pk: +s.tip.toFixed(2), mono: +s.mono.toFixed(2), hand: +s.hand.toFixed(2), m: 'hit60', det: afterRes.asked ? 'after-b9' : 'after', ok: 1, ss: sessId });
+  for (const s of S) a.push({ at: new Date(end - Math.max(0, recDur - s.t) * 1000).toISOString(), tool, w: Math.round(s.w), tip: +s.tip.toFixed(2), pk: +s.tip.toFixed(2), mono: +s.mono.toFixed(2), hand: +s.hand.toFixed(2), m: 'peak', det: afterRes.asked ? 'after-b9' : 'after', ok: 1, ss: sessId });
   writeLog(a); afterSaved = S.length; writeFix(); saveSess(selfDone); showLogInfo();
 }
 let afterBox = null, afterT = null; // afterT: 手首で数えた振りの時刻(録画の始まりから何秒)
@@ -1075,7 +1075,7 @@ function afterPaint(h) { // 結果を描き直す。映像は同じものを置�
   const c = $('afterV'); if (!c || !afterEl) return; c.replaceWith(afterEl); if (!held) afterEl.play().catch(() => { /* 自動で始まらない端末は、再生ボタンで */ });
 }
 // どういう速さか(2026-12-31 yuta「どういう速度であるかは、どっかに書いておきたい」)。「?」を押したときだけ出す
-let howOn = false; const HOW = { kmh: '振り下ろしの途中、竹刀が水平より60度上を通るときの、刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '振り下ろしの途中、竹刀が水平より60度上を通るときの、竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
+let howOn = false; const HOW = { kmh: '振り下ろしの中で、いちばん速いところの、刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '振り下ろしの中で、いちばん速いところの、竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
 const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${HOW[which()]}</p>` : '');
 $('help').addEventListener('click', (e) => { const b = e.target.closest('[data-how]'); if (!b) return; howOn = !howOn; b.setAttribute('aria-expanded', howOn); const t = $('help').querySelector('.howt'); if (t) t.hidden = !howOn; });
 function summaryHTML() {
@@ -1427,7 +1427,7 @@ const downs = () => { const ds = eng.downSign(); return eng.swings.filter((s) =>
 // (前は決まる前の1本も足していて、あとで数えないと決まったり、振り下ろしの向きの判断が入れ替わったりすると、1→0、7→6 のように減って見えた。決まるまでは0.2〜0.6秒)
 let shownN = 0;
 const countNow = () => { if (!eng.swings.length) shownN = 0; const n = downs().length; if (n > shownN) shownN = n; return shownN; };
-// 画面では「剣先」と書かない(2026-12-31 yuta)。竹刀をまっすぐな棒とみた計算で、しなりは入らず、水平から60度を通る所の値のため
+// 画面では「剣先」と書かない(2026-12-31 yuta)。竹刀をまっすぐな棒とみた計算で、しなりは入らないため
 // 出す速さ(剣先・物打ち・手元)。1本の記録 s は、剣先 v・物打ち mono・手元 hand を持つ
 // 振り下ろし中の最大(打突の瞬間より少し前に来る)。打突の瞬間より小さくならないようにする
 const pkOf = (s) => { if (!s) return 0; const m = { kmh: (s.pv ?? s.pre ?? s.v) * 3.6, w: s.w || spin(s.pv ?? s.v, s.pm ?? s.mono), tip: s.pv ?? s.pre ?? s.v, mono: s.pm ?? s.mono, hand: s.ph ?? s.hand }[which()]; return Math.max(Math.min(m || 0, val(s) * 1.4), val(s)); }; // 打突の1.4倍までに抑える(骨格の遅れで23m/秒のような外れが出ることがあった)
