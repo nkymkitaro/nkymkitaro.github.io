@@ -56,7 +56,7 @@ body:not(.review):not(.rec) #steps{margin-bottom:4px}body:not(.review):not(.rec)
 <dl><div class="top"><dt id="topT">最高</dt><dd><b id="top">–</b> km/時</dd></div><div><dt>本数</dt><dd><b id="cnt">0</b> 本</dd></div><div><dt>平均</dt><dd><b id="avg">–</b> km/時</dd></div><div><dt>ばらつき</dt><dd><b id="sd">–</b></dd></div></dl>
 <div id="bars" class="bars"></div><div class="ax"><span>1本目</span><span>点線は平均</span><span id="lastT"></span></div>
 <details><summary>1本ごとの記録</summary><div class="scroll"><table id="tw"><thead><tr><th>本目</th><th>最高 km/時</th><th>度/秒</th><th>振り下ろし 秒</th></tr></thead><tbody id="tb"></tbody></table></div></details>
-<div class="more"><button id="bSaveV">速さ付きの動画を保存</button><button id="bAgain">保存せずに撮り直す</button></div></section></div></div></div>
+<div class="more"><button id="bSaveV">速さ付きの動画を保存</button><button id="bAgain">保存せずに撮影し直す</button></div></section></div></div></div>
 <div class="in set"><div class="row"><label>竹刀の長さ <select id="len"><option value="120">120cm（一般）</option><option value="117">117cm（高校）</option><option value="114">114cm（中学）</option><option value="101.5">木刀（101.5cm）</option></select></label></div>
 <details><summary>詳細設定</summary>
   <div class="row"><button id="bStill" disabled>竹刀の向きを合わせ直す</button><button id="bTurn" disabled>センサーの動作確認</button><button id="bCut" disabled>接続を切る</button></div>
@@ -195,7 +195,7 @@ async function connect() {
   } catch (e) { trouble('センサーのリセットを押して、青く点滅したら、もう一度お試しください', e); return; }
   if (d !== dev) { d.addEventListener('gattserverdisconnected', closed); axis = null; bias = [0, 0, 0]; } dev = d;
   $('state').textContent = '接続中…'; say('接続まで、10秒ほどかかることがあります'); $('bMain').disabled = true;
-  try { await open_(d); say('接続できました'); $('bLog').hidden = true; } catch (e) { $('state').textContent = '未接続'; trouble('接続できませんでした。リセットを押して、青く点滅したら、もう一度お試しください', e); }
+  try { await open_(d); say('接続できました'); $('bLog').hidden = true; } catch (e) { $('state').textContent = '未接続'; trouble('接続できませんでした。リセットを押して、もう一度お試しください', e); }
 }
 // 大きいボタン: いま次にすることを1つだけ出す
 // 見返している間は、接続が切れていても保存を先に出す
@@ -238,7 +238,7 @@ async function toggleRec() {
     try { startRec(); } catch (e) { trouble('録画を始められませんでした。もう一度押してください', e); if (MIMES.length > 1) MIMES.shift(); return; }
     rec = true; if (clock) clock.off = Infinity; /* 2つの時計は少しずつずれるので、撮るたびに合わせ直す */ try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* 対応しない端末 */ }
     say('');
-  } else { off = clock.off; rec = false; seg = null; L(`止めた ${down().length}本 抜け${lost}`); if (mr && mr.state !== 'inactive') mr.stop(); if (lock) { lock.release(); lock = null; } say(down().length ? '棒を押すと、その1本をスローで再生します' : '今回は0本でした'); }
+  } else { off = clock.off; rec = false; seg = null; L(`止めた ${down().length}本 抜け${lost}`); if (mr && mr.state !== 'inactive') mr.stop(); if (lock) { lock.release(); lock = null; } say(!down().length ? (lost ? 'センサーの記録が一部抜けて、0本でした。もう一度お試しください' : '今回は0本でした。竹刀の向きを合わせ直して、もう一度お試しください') : lost ? 'センサーの記録が一部抜けています。本数が少なく出ることがあります' : '棒を押すと、その1本をスローで再生します'); }
   $('dot').hidden = !rec; if (!rec) $('title').textContent = new Date().toLocaleString('ja-JP', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }); show(); ui();
 }
 // 動画の秒 ⇔ センサーの秒
