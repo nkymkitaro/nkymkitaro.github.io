@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Murecho:wght@500;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Reggae+One&text=%E3%82%B1%E3%83%B3%E3%82%BD%E3%82%AF&display=block" rel="stylesheet"><!-- ロゴの4文字だけ読む -->
+<link href="https://fonts.googleapis.com/css2?family=Yuji+Boku&text=%E5%A7%8B%E3%82%81&display=block" rel="stylesheet"><!-- 合図の「始め」の2文字だけ読む -->
 <style>
   :root { --n950: #070d22; --n900: #0c1636; --n800: #14224d; --n700: #1d3170; --line: rgba(255,255,255,.2); --shade: #2c4aa0; --red: #d6231b; --text: #fff; --soft: rgba(255,255,255,.62); --skew: -14deg; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -146,29 +147,21 @@
   .prepov { position: absolute; inset: 0; z-index: 3; display: none; pointer-events: none; }
   /* 準備(2026-11-24 中山さん「センサーの効率でなく、ユーザーの体験を」): チェック表を見せず、「ここに立つ」人の影と、やることを一言だけ */
   .pmsg { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; font-size: 1.3rem; font-weight: 900; line-height: 1.4; padding: 10px 22px; border-radius: 999px; background: rgba(7,13,34,.72); transition: background .3s; }
-  .ghost { position: absolute; left: 50%; top: 50%; height: 46%; transform: translate(-50%, -46%); overflow: visible; }
-  .ghost g { stroke: rgba(255,255,255,.8); stroke-width: 4; stroke-dasharray: 7 6; filter: drop-shadow(0 0 3px rgba(0,0,0,.8)); transition: stroke .3s; }
-  .ghost .gs { stroke: rgba(255,120,110,.9); }
-  .prepov.ok .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; animation: gl .9s ease-out; }
   .prepov.ok .pmsg { background: none; color: var(--n900); transition: none; top: 50%; transform: translate(-50%, -50%); font-size: clamp(3rem, 15vmin, 7rem); padding: .1em .5em; white-space: nowrap; } /* 離れて構えていても読める大きさ */
   .prepov.ok { background: rgba(255,255,255,.88); animation: soft 1.45s ease-out both; } @keyframes soft { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } } /* 横を向いて構えていても、目の端で分かるように、映像の所を丸ごと白くする(音が小さいときのため)。赤一面は「画面こわ」(2026-12-31 yuta) */
-  .prepov.ok .ghost { display: none !important; }
   .prepov.good .pmsg { background: #fff; color: var(--n900); } /* そろった: 白地に ✓ */
-  .prepov.good .ghost g { stroke: #fff; stroke-dasharray: none; stroke-width: 5; }
-  @keyframes gl { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
-  .ghost g { transform-origin: 60px 100px; }
   .pskip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); pointer-events: auto; min-height: 48px; padding: 0 26px; background: rgba(7,13,34,.72); border: 2px solid rgba(255,255,255,.85); border-radius: 999px; color: #fff; font-weight: 900; font-size: 1rem; cursor: pointer; white-space: nowrap; } /* 押せるものはボタンの形に(2026-12-10 レビュー: 下線の文字は押しにくい) */
   .prepov.ok .pskip { display: none; }
   .prep-rep { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 1; pointer-events: auto; min-height: 44px; padding: 0 12px; border: 0; background: none; color: #fff; font: inherit; font-weight: 700; font-size: .9rem; text-decoration: underline; text-underline-offset: 4px; text-shadow: 0 0 4px #000, 0 0 10px #000; white-space: nowrap; } .prep-rep[hidden], .prepov.ok .prep-rep { display: none; }
   .camno { width: min(100%, 340px); text-align: left; line-height: 1.7; } .camno h2 { margin: 0 0 8px; font-size: 1.3rem; font-weight: 900; } .camno p { margin: 0 0 10px; } .help:has(.camno) { background: rgba(7,13,34,.9); } .repnote { margin: 0; font-size: .8rem; color: var(--soft); }
   .pload { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(62%, 280px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.35); overflow: hidden; } /* 読み込みの棒 */
   .pload i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
-  .prepov.load { right: 0 !important; background: rgba(7,13,34,.82); } .prepov.load .pload { display: block; } .prepov.load .ghost, .prepov.load .pskip { display: none !important; }
+  .prepov.load { right: 0 !important; background: rgba(7,13,34,.82); } .prepov.load .pload { display: block; } .prepov.load .pskip { display: none !important; }
   .pmsg { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* 区切り(、。)で折り返す */
   body.popping .view, body.ready .view { opacity: .12; transition: opacity .2s; } /* 数字が弾ける間・合図の間は、メーターを引っ込めて主役を一つに */
   .view { transition: opacity .4s; }
   @media (orientation: landscape) {
-    .prepov { right: var(--rc); } .ghost { height: 56%; }
+    .prepov { right: var(--rc); }
     /* 横向きの準備: 空いている右の列に、やることを大きく出す(映像の上は人の影だけ) */
     .pmsg { position: fixed; left: auto !important; right: 0; top: 50%; transform: translateY(-60%); width: var(--rc); max-width: none; padding: 0 22px; background: none !important; font-size: 1.6rem; line-height: 1.45; text-align: center; }
     .prepov.ok { right: 0; } .prepov.ok .pmsg { position: absolute; left: 50% !important; right: auto; width: max-content; font-size: clamp(3rem, 22vmin, 7rem); } /* 合図: 画面の真ん中に大きく */
@@ -263,6 +256,91 @@
   .cs .cswq { margin-top: 14px; font-size: 1.1rem; font-weight: 900; } .cswa { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 18px; }
   .cswa button { min-height: 48px; border: 2px solid rgba(255,255,255,.7); border-radius: 10px; background: transparent; color: #fff; font: inherit; font-weight: 900; } .cswa button[aria-pressed="true"] { background: #fff; color: var(--n900); }
   .cs .cswp { padding: 6px 0 10px; }
+  /* ==== 墨の形(2027-01-01 yuta が見本から「墨」を選んだ)。html[data-step]: prep 準備 / run 計測中 / res 結果。つけるのはページを直接開いたときだけ(撮影画面の中は、合図と準備の枠だけ同じ) ====
+     考え方: 一度に出す指示は一つ、計測中のボタンは「とめる」だけ、結果は白地。横向きは、映像の右に余る所(--col)に指示とボタンを置き、映像に重ねない */
+  .cor { position: absolute; } .cor i { position: absolute; width: 38px; height: 38px; border: 0 solid #fff; border-radius: 3px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); transition: width .25s, height .25s; } .prepov.good .cor i { width: 76px; height: 76px; }
+  .cor i:nth-child(1) { left: 0; top: 0; border-width: 5px 0 0 5px; } .cor i:nth-child(2) { right: 0; top: 0; border-width: 5px 5px 0 0; } .cor i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 5px 5px; } .cor i:nth-child(4) { right: 0; bottom: 0; border-width: 0 5px 5px 0; }
+  .prepov:is(.load, .ok) :is(.cor, .ptip) { display: none; }
+  html:not(.dev) body.prep #ov { display: none; } /* 準備の間、骨格の点と線は見せない(?dev=1 では出す) */
+  .prepov.ok { position: fixed; z-index: 20; } .prepov.ok .pmsg { display: none !important; }
+  .hj { position: absolute; inset: 0; display: none; place-items: center; } .prepov.ok .hj { display: grid; }
+  .hj i { display: block; font-style: normal; height: .94em; } .hj b { font: 400 min(84vw, 39vh)/1 "Yuji Boku", serif; font-size: min(84vw, 39dvh); color: #15131a; -webkit-text-stroke: .02em #15131a; animation: sumi .28s ease-out both; } @keyframes sumi { from { transform: scale(1.25); opacity: 0; } }
+  @media (orientation: landscape) { .hj b { font-size: 47vh; font-size: 47dvh; } }
+  @media (prefers-reduced-motion: reduce) { .hj b { animation: none; } }
+  @media (orientation: landscape) { html.embed .prepov { right: 0; } html.embed .prepov:not(.load):not(.ok) .pmsg { position: absolute; left: 62px !important; right: auto; top: 14px; transform: none; width: max-content; max-width: 52%; padding: 8px 22px; background: rgba(15,26,60,.8) !important; color: #fff; font-size: 1.5rem; } } /* 撮影画面の中は、映像が右まで続く。白い壁でも読めるように下地を敷く */
+  html[data-step] { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --navy: #0f1a3c; --gray: #565d73; }
+  html[data-step] body { display: block; position: relative; background: var(--navy); }
+  html[data-step] main { display: block; position: absolute; inset: 0; }
+  html[data-step] body .stage.stage { position: absolute; inset: 0; background: var(--navy); }
+  html[data-step] :is(.view, #stat, .wip, .sp, #btnVoice) { display: none !important; }
+  html[data-step] .dock { display: contents; }
+  html[data-step] .top { position: absolute; z-index: 12; }
+  html[data-step] .stage video#v { object-position: 50% 0; } html[data-step] .stage video#v.wide { object-position: 50% 30%; } /* wide: 縦向きのスマホで、横長の映像 */
+  /* 準備 */
+  html[data-step="prep"] .top { display: none; }
+  html[data-step="prep"] :is(#btnCam, #btnFlip) { position: absolute; z-index: 12; top: calc(12px + var(--st)); width: 48px; min-width: 0; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(15,26,60,.78); box-shadow: none; }
+  html[data-step="prep"] #btnCam { left: calc(14px + var(--sl)); font-size: 0; } html[data-step="prep"] #btnFlip { right: calc(14px + var(--sr)); } html[data-step="prep"] #btnFlip svg { width: 26px; height: 26px; }
+  html[data-step="prep"] #btnCam::before, html[data-step="prep"] #btnCam::after { content: ''; position: absolute; left: 13px; top: 22.7px; width: 22px; height: 2.6px; border-radius: 2px; background: #fff; transform: rotate(45deg); } html[data-step="prep"] #btnCam::after { transform: rotate(-45deg); }
+  html[data-step="prep"] .prepov { right: 0; }
+  html[data-step="prep"] .prepov:not(.load):not(.ok) .pmsg { background: none; color: #fff; padding: 0; border-radius: 0; font-size: min(11.8vw, 56px); line-height: 1.15; } html[data-step="prep"] .prepov:not(.load):not(.ok) .pmsg.long { font-size: min(6.6vw, 34px); line-height: 1.35; }
+  html[data-step="prep"] .ptip { position: absolute; margin: 0; font-size: .95rem; font-weight: 700; } .ptip[hidden] { display: none; }
+  html[data-step="prep"] .pskip { left: 16px; right: 16px; bottom: calc(24px + var(--sb)); transform: none; min-height: 60px; border-radius: 16px; border: 2px solid #fff; background: rgba(255,255,255,.16); font-size: 1.1rem; }
+  html[data-step="prep"] .prep-rep { bottom: auto; top: calc(66px + var(--st)); }
+  html[data-step="prep"] .prepov.load { background: rgba(15,26,60,.86); } html[data-step="prep"] .prepov.load .pmsg { position: absolute; left: 50% !important; right: auto; top: calc(50% - 20px); transform: translate(-50%, -100%); width: max-content; max-width: 86%; padding: 0; background: none !important; font-size: 1.3rem; }
+  /* 計測中 */
+  html[data-step="run"] .top :is(#btnBack, details), html[data-step="run"] #btnFlip { display: none; }
+  html[data-step="run"] .top { left: calc(14px + var(--sl)); top: calc(14px + var(--st)); padding: 0; } html[data-step="run"] .band { clip-path: none; border-radius: 8px; background: rgba(15,26,60,.78); font-size: 1.15rem; padding: 9px 15px; } html[data-step="run"] .band::before { width: 13px; height: 13px; background: var(--red); box-shadow: 0 0 0 2px #fff; }
+  html[data-step="run"] #btnCam { position: absolute; z-index: 12; left: 16px; right: 16px; bottom: calc(24px + var(--sb)); max-width: none; min-height: 84px; border-radius: 20px; background: #fff; color: var(--navy); box-shadow: 0 2px 14px rgba(0,0,0,.25); font-size: 1.75rem; gap: 16px; } html[data-step="run"] #btnCam::before { content: ''; width: 28px; height: 28px; border-radius: 5px; background: var(--red); }
+  @media (orientation: portrait) {
+    html[data-step="prep"] .prepov:not(.load):not(.ok)::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(310px + var(--sb)); background: linear-gradient(rgba(15,26,60,0), rgba(15,26,60,.92) 45%); }
+    html[data-step="prep"] .prepov:not(.load):not(.ok) .pmsg { top: auto; bottom: calc(104px + var(--sb)); } html[data-step="prep"] .prepov:not(.load):has(.ptip:not([hidden])) .pmsg { bottom: calc(130px + var(--sb)); }
+    html[data-step="prep"] .ptip { left: 0; right: 0; bottom: calc(98px + var(--sb)); text-align: center; }
+  }
+  @media (orientation: landscape) {
+    html[data-step] { --col: max(150px, min(320px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 177.78vh))); --col: max(150px, min(320px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 177.78dvh))); }
+    html[data-step]:not([data-step="res"]) body .stage.stage { left: var(--sl); right: calc(var(--col) + var(--sr)); }
+    html[data-step] .stage video#v, html[data-step] .stage video#v.wide { object-position: 0 50%; }
+    html[data-step="prep"] #btnCam { left: auto; right: calc(var(--col) - 56px + var(--sr)); background: none; } html[data-step="prep"] #btnFlip { right: calc(8px + var(--sr)); background: none; }
+    html[data-step="prep"] .prepov:not(.load):not(.ok) .pmsg { position: fixed; top: 66px; bottom: calc(88px + var(--sb)); right: var(--sr); width: var(--col); transform: none; display: grid; place-content: center; writing-mode: vertical-rl; font-size: min(40px, calc((100vh - 158px) / 7.2)); font-size: min(40px, calc((100dvh - 158px - env(safe-area-inset-bottom, 0px)) / 7.2)); text-align: start; } html[data-step="prep"] .prepov:not(.load):not(.ok) .pmsg.long { font-size: 15px; font-size: min(21px, calc((100dvh - 158px - env(safe-area-inset-bottom, 0px)) / 10.5)); }
+    html[data-step="prep"] .ptip { left: 46px; bottom: 34px; padding: 7px 14px; border-radius: 8px; background: rgba(15,26,60,.8); }
+    html[data-step="prep"] .pskip { position: fixed; left: auto; right: calc(8px + var(--sr)); width: calc(var(--col) - 16px); bottom: calc(14px + var(--sb)); padding: 0 4px; font-size: 1rem; }
+    html[data-step="prep"] .prep-rep { top: 14px; }
+    html[data-step="run"] .top { left: auto; right: var(--sr); width: var(--col); justify-content: center; } html[data-step="run"] .band { background: none; padding: 9px 0; }
+    html[data-step="run"] #btnCam { left: auto; right: calc(8px + var(--sr)); width: calc(var(--col) - 16px); bottom: calc(14px + var(--sb)); min-height: min(206px, 56vh); flex-direction: column; gap: 18px; font-size: 1.65rem; } html[data-step="run"] #btnCam::before { width: 44px; height: 44px; border-radius: 8px; }
+  }
+  /* 結果(白地) */
+  html[data-step="res"], html[data-step="res"] body, html[data-step="res"] body .stage.stage { background: #fff; color: var(--navy); } html[data-step="res"] .stage video#v { visibility: hidden; }
+  html[data-step="res"] .top { top: var(--st); left: var(--sl); right: var(--sr); height: 60px; padding: 0 12px; justify-content: space-between; } html[data-step="res"] .ib { border: 0; background: #e9ecf4; color: var(--navy); } html[data-step="res"] .kslogo text { fill: var(--navy); }
+  html[data-step="res"] .top:has(details[open]) { z-index: 40 !important; }
+  html[data-step="res"] .help.help.help { position: absolute; top: calc(60px + var(--st)); left: var(--sl); right: var(--sr) !important; bottom: calc(98px + var(--sb)) !important; display: block !important; padding: 0; background: #fff; overflow: auto; text-align: left; line-height: 1.5; }
+  html[data-step="res"] #btnFlip { display: none; }
+  html[data-step="res"] #btnCam { position: absolute; z-index: 12; left: calc(20px + var(--sl)); right: calc(20px + var(--sr)); bottom: calc(22px + var(--sb)); max-width: none; min-height: 64px; border-radius: 16px; background: var(--navy); color: #fff; box-shadow: none; font-size: 1.25rem; }
+  html[data-step="res"]:has(#saveBar[style*="flex"]) #btnCam { right: calc(180px + var(--sr)); } html[data-step="res"]:has(#btnShare[style*="none"]) #btnCam { right: calc(100px + var(--sr)); }
+  html[data-step="res"]:not(:has(#saveBar[style*="flex"])) #btnCam { right: calc(20px + var(--sr)); }
+  html[data-step="res"] .savebar { left: auto; right: calc(20px + var(--sr)); bottom: calc(22px + var(--sb)); z-index: 12; } html[data-step="res"] .savebar .savebtn { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 72px; height: 64px; flex: none; padding: 0; border: 0; border-radius: 16px; background: #e9ecf4 !important; color: var(--navy) !important; font-size: .82rem; line-height: 1.2; } html[data-step="res"] .savebar .savebtn[style*="none"] { display: none !important; }
+  .savebtn svg { width: 24px; height: 24px; } html.embed .savebtn svg { display: none; }
+  .sum.res { width: 100%; } .help .sum.res.res b { border: 0; color: inherit; }
+  .res { min-height: 100%; display: flex; flex-direction: column; }
+  .res .rv { position: relative; flex: none; background: var(--navy); overflow: hidden; } .res .rv:empty { display: none; }
+  .res .rv .afc { width: 100%; margin: 0; height: 100%; } .res .rv .afv.afv { display: block; width: 100%; max-width: none; height: auto; max-height: none; min-width: 0; margin: 0; border-radius: 0; } .res .rv .afc .afw { padding: 0 12%; }
+  .res .rv:not(.tall) .afv.afv { max-height: 32vh; object-fit: cover; } .res .rv.tall { flex: 1 1 0; min-height: min(250px, 34vh); } .res .rv.tall .afv.afv { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 50% 35%; }
+  .res .rs { flex: none; width: min(100%, 560px); margin: 0 auto; padding: 16px 20px 0; }
+  .res .rn { display: flex; justify-content: space-between; gap: 12px; max-width: 420px; } .res .rn i { display: flex; align-items: center; font-style: normal; font-weight: 700; font-size: .95rem; color: var(--gray); white-space: nowrap; } .res .rn b { font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; } .res .rn s { text-decoration: none; font-weight: 700; font-size: .95rem; margin-left: 5px; }
+  .res .cn { white-space: nowrap; } .res .cn b { font-size: 6.5rem; line-height: .98; letter-spacing: -.04em; } .res .cn.d3 b { font-size: 4.8rem; line-height: 1.32; } .res .cn.d4 b { font-size: 3.6rem; line-height: 1.76; } .res .cn s { font-size: 1.6rem; font-weight: 900; } .res .cn svg { display: block; width: 150px; height: 16px; fill: var(--red); }
+  .res .sp2 { display: grid; gap: 8px; align-content: start; min-width: 126px; white-space: nowrap; } .res .sp2 b { font-size: 3.1rem; } .res .sp2 b.calc { font-size: 1.25rem; line-height: 3.1rem; } .res .sp2.w b:not(.calc) { font-size: 2.3rem; line-height: 3.1rem; }
+  .res .how { color: var(--navy); } .res p { margin: 10px 0 0; color: var(--gray); font-size: .92rem; word-break: auto-phrase; } .res .howt { color: var(--navy); } .res .sumpb { color: #fff; }
+  .res .rl, .res .sumlog { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; margin-top: 6px; } .res .sumlink, .res #btnFixOpen { min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--navy); font-size: .95rem; font-weight: 900; text-decoration: underline; text-underline-offset: 5px; }
+  .res .sumfix { margin: 0; width: 100%; } .res .sumfix button { border-color: var(--navy); color: var(--navy); } .res .sumfix .ok { background: var(--navy); color: #fff; flex: 1; white-space: nowrap; padding: 0 8px; } .res .sumfix .v { min-width: 3.4em; }
+  @media (orientation: landscape) {
+    html[data-step="res"] { --rw: clamp(300px, 36vw, 420px); }
+    html[data-step="res"] .help.help.help { top: 0; bottom: 0 !important; } .res { flex-direction: row; min-height: 0; height: 100%; padding: 0; }
+    .res .rv, .res .rv.tall { flex: 1 1 0; min-width: 0; min-height: 0; margin-bottom: calc(84px + var(--sb)); } .res .rv:not(.tall) .afv.afv, .res .rv.tall .afv.afv { position: absolute; inset: 0; height: 100%; max-height: none; object-fit: contain; object-position: 50% 50%; } .res .rv:empty { display: block; background: none; }
+    .res .rs { flex: none; width: var(--rw); margin: 0 0 calc(84px + var(--sb)); padding: 14px 16px 0 20px; overflow-y: auto; overscroll-behavior: contain; } .res .rn { gap: 8px; } .res .cn b { font-size: 5.5rem; } .res .cn.d3 b { font-size: 4rem; line-height: 1.34; } .res .cn.d4 b { font-size: 3rem; line-height: 1.8; } .res .cn svg { width: 130px; }
+    html[data-step="res"] .top { top: auto; bottom: var(--sb); right: calc(var(--rw) + var(--sr)); height: 84px; } html[data-step="res"] .top .band { visibility: hidden; }
+    html[data-step="res"] #btnCam, html[data-step="res"]:has(#saveBar[style*="flex"]) #btnCam, html[data-step="res"]:has(#btnShare[style*="none"]) #btnCam, html[data-step="res"]:not(:has(#saveBar[style*="flex"])) #btnCam { left: auto; right: calc(16px + var(--sr)); width: calc(var(--rw) - 36px); bottom: calc(10px + var(--sb)); }
+    html[data-step="res"] .savebar { left: calc(70px + var(--sl)); right: calc(var(--rw) + 70px + var(--sr)); bottom: calc(10px + var(--sb)); } html[data-step="res"] .savebar .savebtn { flex: 1; width: auto; flex-direction: row; gap: 8px; font-size: 1.05rem; white-space: nowrap; }
+  }
+  @media (orientation: landscape) and (max-width: 640px) { html[data-step="res"] .savebtn svg { display: none; } }
 </style>
 </head>
 <body class="ui-a">
@@ -279,7 +357,7 @@
     <h2 class="unith" id="unitH">速さの表示</h2>
     <div class="seg two" id="unitSeg" role="group" aria-labelledby="unitH"><button type="button" data-u="kmh">時速</button><button type="button" data-u="w">角速度</button></div>
     <button type="button" class="hlp" id="helpBtn" aria-expanded="false" aria-controls="helpBox">うまく動かないときは</button>
-    <div id="helpBox" hidden><button class="btn" type="button" data-report>状況を送る</button><p class="repnote">押した所と画面の言葉、機種だけを文字で送ります。</p></div>
+    <div id="helpBox" hidden><button class="btn" type="button" data-report>状況を送る</button><p class="repnote">押した所と画面の言葉、機種だけを文字で送ります。</p><button class="btn" type="button" id="btnDiagCopy">数字をコピー</button></div>
     <select id="tool" hidden><option value="101.5">木刀(形の大刀)</option><option value="120" selected>竹刀 一般 120</option><option value="117">竹刀 高校 117</option><option value="114">竹刀 中学 114</option></select>
     <select id="recSel" hidden><option value="on">する</option><option value="off">しない</option></select>
     <div class="devbox devonly">
@@ -293,7 +371,7 @@
     <label>再生 <select id="rate"><option value="1">そのまま</option><option value="0.5">1/2</option><option value="0.25">1/4</option></select></label>
     <label>重ねる <select id="dbg"><option value="off">なし</option><option value="on">道具の見つけ方</option></select></label>
     <div class="row"><button id="diagSave" type="button" class="file">診断を保存(数字だけ・映像なし)</button></div>
-    <div class="row"><button id="btnDiagCopy" type="button" class="file">数字をコピー(今回の計測)</button></div>
+    <div class="row"><button id="btnDiagCopy2" type="button" class="file">数字をコピー(今回の計測)</button></div>
     <div class="row"><label class="file">動画で試す<input id="file" type="file" accept="video/*"></label></div>
     <div class="row"><button class="btn" id="btnReset" type="button">表示をリセット</button><button class="btn" id="btnExport" type="button">書き出す(CSV)</button><button class="btn" id="btnClearLog" type="button">記録を消す</button></div>
     <span id="logInfo"></span>
@@ -308,8 +386,8 @@
     <canvas id="ov"></canvas>
     <div id="fx" aria-hidden="true"></div>
     <div class="big" id="big"><span class="tag" id="bigTag">刀身の速度</span><span class="n" id="bigN">--</span><span class="s" id="bigS"></span></div>
-    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><div class="pload"><i id="pBar"></i></div><svg class="ghost" id="pGhost" viewBox="0 0 120 110" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="26" r="13"/><path d="M52 40v56M52 54l22 22 14-4"/><path class="gs" d="M84 74 116 8"/></g></svg><button class="pskip" id="pSkip" type="button">すぐはじめる</button><button type="button" class="prep-rep" id="prepRep" data-report hidden>始まらないときは、状況を送る</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
-    <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button">シェア</button></div>
+    <div class="prepov" id="prep"><div class="pmsg" id="pMain"></div><p class="ptip" id="pTip" hidden>音量を上げると、太鼓がよく聞こえます</p><div class="hj" aria-hidden="true"><b><i>始</i><i>め</i></b></div><div class="pload"><i id="pBar"></i></div><div class="cor" id="pCor" aria-hidden="true"><i></i><i></i><i></i><i></i></div><button class="pskip" id="pSkip" type="button">すぐはじめる</button><button type="button" class="prep-rep" id="prepRep" data-report hidden>始まらないときは、状況を送る</button></div><div class="pop" id="pop"><i id="popTag"></i><b id="popN"></b><span id="popPk"></span></div>
+    <div class="savebar" id="saveBar"><button class="savebtn" id="btnSave" type="button"></button><button class="savebtn share" id="btnShare" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8 12 3.5 16.5 8M5 12v8h14v-8"/></svg>シェア</button></div>
     <div class="help" id="help"><ol class="steps"><li><b>真横</b>にスマホを置く</li><li><b>剣先</b>まで映るよう離れる</li><li>「はじめる」で振る</li></ol></div>
   </div>
   <div class="view"><canvas id="gauge"></canvas></div>
@@ -334,7 +412,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20270101a';
+const PAGE_VER = '20270101b';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -583,7 +661,7 @@ let camOpening = false, camAsk = 0; // camOpening: いま開いている途中(�
 const closeCam = (st) => { if (st && st !== lent) st.getTracks().forEach((tr) => tr.stop()); };
 function cameraHelp(e) { // カメラを開けないとき: 何をすればよいかを真ん中に出す(前は上に小さく英語の理由が出るだけだった)
   if (running) return; const no = e.name === 'NotAllowedError' || e.name === 'SecurityError' || !navigator.mediaDevices, busy = e.name === 'NotReadableError' || e.name === 'AbortError';
-  $('help').innerHTML = `<div class="camno"><h2>カメラを開けませんでした</h2><p>${no ? 'このページにカメラの使用を許可して、もう一度「はじめる」を押してください。' : busy ? 'カメラを使っているほかのアプリを閉じて、もう一度「はじめる」を押してください。' : 'カメラが使えるか確かめて、もう一度「はじめる」を押してください。'}</p>${no ? '<p>LINEなどの中で開いているときは、SafariやChromeで開いてください。</p>' : ''}<button type="button" class="sumcopy" data-report>状況を送る</button></div>`; $('help').style.display = 'flex';
+  $('help').innerHTML = `<div class="camno"><h2>カメラを開けませんでした</h2><p>${no ? 'このページにカメラの使用を許可して、もう一度「はじめる」を押してください。' : busy ? 'カメラを使っているほかのアプリを閉じて、もう一度「はじめる」を押してください。' : 'カメラが使えるか確かめて、もう一度「はじめる」を押してください。'}</p>${no ? '<p>LINEなどの中で開いているときは、SafariやChromeで開いてください。</p>' : ''}<button type="button" class="sumcopy" data-report>状況を送る</button></div>`; $('help').style.display = 'flex'; showStep();
 }
 async function openCamera() {
   const ask = ++camAsk; camOpening = true;
@@ -993,7 +1071,7 @@ function afterVideo(blob) { // null: 片づける
 }
 const afterView = () => (afterPct >= 0 ? `<div class="afc"><canvas class="afv" id="afterC" width="${pcv.width || 480}" height="${pcv.height || 270}"></canvas>${afterWait()}</div>` : afterEl ? '<div id="afterV"></div>' : '');
 function afterPaint(h) { // 結果を描き直す。映像は同じものを置き直し、頭に戻さない(手で止めていたら、止めたまま)
-  const held = !!afterEl && afterEl.isConnected && afterEl.paused; $('help').innerHTML = h;
+  const held = !!afterEl && afterEl.isConnected && afterEl.paused; $('help').innerHTML = h; showStep();
   const c = $('afterV'); if (!c || !afterEl) return; c.replaceWith(afterEl); if (!held) afterEl.play().catch(() => { /* 自動で始まらない端末は、再生ボタンで */ });
 }
 // どういう速さか(2026-12-31 yuta「どういう速度であるかは、どっかに書いておきたい」)。「?」を押したときだけ出す
@@ -1005,8 +1083,11 @@ function summaryHTML() {
   const n = recT ? fixN : D.length, Rl = D.filter(isRel), m0 = Rl.length, af = afterStat(), okSpeed = !!af || m0 >= REL_MIN, m = af ? af.n : afterRes ? Math.max(m0, afterRes.swings.length) : m0;
   const a = af ? af.avg : okSpeed ? trimMean(Rl.map(val)) : 0, b = af ? af.top : okSpeed ? Rl.reduce((x, y) => Math.max(x, pkOf(y)), 0) : 0;
   if (EMBED) return calmSummary(D, okSpeed ? [a, af ? af.top : Math.max(...Rl.map(val))].map((x) => (fine() ? x.toFixed(1) : String(Math.round(x)))) : null, m); // 最高は、素振ログの画面と同じ数え方(打つ瞬間の速さ)にそろえる
-  const speedNote = afterView() + (afterPct >= 0 ? '<p>計算が終わると、録画をゆっくり流します</p>' : af ? `<p>速さは、録画の中の <b>${m}本</b>で測りました</p>` : okSpeed ? `<p>速さは、竹刀がはっきり見えた <b>${m}本</b>(${n}本中)で測りました</p>` : `<p>竹刀がはっきり見えた振りが ${m}本でした。${REL_MIN}本以上で速さを残します(今回は本数だけ残します)</p>`);
-  return `<div class="sum"><div class="sumh">今回の結果<span>${WHICH[which()]}・${UNIT()} ${howBtn()}</span></div>${howText()}<div class="sumg"><div><i>数えた本数</i><b>${n}</b></div><div><i>平均</i>${okSpeed ? `<b>${fmtAvg(a, m)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div><div class="r"><i>最高</i>${okSpeed ? `<b>${fmtSw(b)}</b>` : afterPct >= 0 ? '<b class="calc">計算中</b>' : '<b>—</b>'}</div></div>${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${speedNote}${fpsLine()}${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : ''}<a class="sumlink" href="kensoku-record.html">素振ログを見る ›</a>${sessRows.length ? '<br><button type="button" class="sumcopy" id="btnDiagCopy">数字をコピー</button>' : ''}</div>`;
+  const how = af ? `今回の速さは、録画の中の${m}本で測りました。` : okSpeed ? `今回の速さは、竹刀がはっきり見えた${m}本で測りました。` : '', calc = !okSpeed && afterPct >= 0, lab = which() === 'w' ? '平均の角速度' : '平均の速さ';
+  const num = (x) => (okSpeed ? `<b>${x}</b><s>${UNIT()}</s>` : calc ? '<b class="calc">計算中</b>' : '<b>—</b>'), tall = pcv.height > pcv.width ? ' tall' : '';
+  return `<div class="sum res"><div class="rv${tall}">${afterView()}</div><div class="rs"><div class="rn"><div class="cn d${String(n).length}"><i>素振り</i><b id="resN">${n}</b><s>本</s><svg viewBox="0 0 150 16" aria-hidden="true"><path d="M2 9Q40 1 84 4t64-1Q118 8 86 10T4 14q-5-2-2-5z"/></svg></div><div class="sp2${which() === 'w' ? ' w' : ''}"><div><i>${lab}${howBtn()}</i>${num(fmtAvg(a, m))}</div><div><i>最高</i>${num(fmtSw(b))}</div></div></div>`
+    + `${sessionPB && okSpeed ? '<div class="sumpb">自己ベスト更新</div>' : ''}${howText().replace('</p>', `${how}</p>`)}${!okSpeed && !calc ? `<p>速さは、竹刀がはっきり見えた振りが${REL_MIN}本から出ます(今回は${m}本)</p>` : ''}${fpsLine()}`
+    + `${logged.size || recT ? `<div class="sumlog" id="sumLog">${selfBoxHTML()}</div>` : '<div class="rl"><a class="sumlink" href="kensoku-record.html">素振ログを見る</a></div>'}</div></div>`;
 }
 
 // ---- 画面を消さない(2026-11-24): 素振りの間は画面にさわらないので、消灯すると見えない・測れない。測っている間だけ点けたままにする ----
@@ -1126,6 +1207,7 @@ function showSave2(blob) {
   recFile = new File([blob], recName(), { type: blob.type });
   const canShare = !!(navigator.canShare && (() => { try { return navigator.canShare({ files: [recFile] }); } catch (e) { return false; } })());
   $('btnShare').style.display = canShare ? '' : 'none'; $('btnSave').textContent = canShare ? `保存(${Math.floor(recDur / 60)}:${String(recDur % 60).padStart(2, '0')})` : $('btnSave').textContent;
+  if (!EMBED) { const b = $('btnSave'), t = b.textContent; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>保存'; b.setAttribute('aria-label', t); }
   if (!running) $('saveBar').style.display = 'flex';
   if (!running && !isFile) { const show = () => { const h = summaryHTML(); if (h) afterPaint(h); }, c = chg; afterSpeed(blob, show).then(() => wordsPics(blob)).then(() => { if (c && c === chg && !running) show(); }); } // とめたあと: 録画から速さを出す。写真は、速さを待たせないよう、そのあとに作る
 }
@@ -1148,26 +1230,33 @@ $('btnSave').onclick = () => {
 // ---- 準備の案内: スマホをセット → 構える → 素振り(2026-11-24 中山さん) ----
 // 条件がそろって2秒続いたら次へ進む。声は「次へ進むとき」と「同じ問題が3秒続いたとき」だけ(間違った案内で鬱陶しくならないように)。問題は同じ文を15秒あけて言う
 const PREP = [
-  { say: '顔と腕と竹刀が映るように、構えてください', msg: '構える' }, // 画面は一言だけ。やることは人の影が見せる(2026-12-10 中山さん「おけ」)。声は文のまま(画面を見ていない人向け),
+  { say: '顔と腕と竹刀が映るように、構えてください', msg: '構えてください' }, // 画面は一言だけ(2026-12-10 中山さん「おけ」)。声は文のまま(画面を見ていない人向け),
   { say: '', msg: '' },
   { say: 'はじめ', msg: 'はじめ！' }, // 合図は、音・声・画面の3つで
 ];
 let prepPhaseAt = 0, prepSpoken = new Set(), prepPhase = 2, prepOk = 0, prepRun = { msg: '', n: 0 }, prepSaid = { msg: '', at: 0 }, prepDoneAt = 0, prepLast = { items: [], msg: '', warn: false };
-function applyBody() { const keep = ['ready', 'popping'].filter((k) => document.body.classList.contains(k)).join(' '); document.body.className = 'ui-' + ui + (prepPhase < 2 || !running ? ' prep' : '') + (keep ? ' ' + keep : ''); if (running && !isFile) { $('band').innerHTML = prepPhase < 2 || cue ? '準備中' : '計測中'; $('btnCam').textContent = prepPhase < 2 ? 'やめる' : 'とめる'; } resize(); }
-/* 人の影を、映像が実際に写っている範囲の真ん中に置く */
+function applyBody() { const keep = ['ready', 'popping'].filter((k) => document.body.classList.contains(k)).join(' '); document.body.className = 'ui-' + ui + (prepPhase < 2 || !running ? ' prep' : '') + (keep ? ' ' + keep : ''); if (running && !isFile) { $('band').innerHTML = prepPhase < 2 || cue ? '準備中' : '計測中'; $('btnCam').textContent = prepPhase < 2 ? 'やめる' : 'とめる'; } showStep(); resize(); }
+/* どの画面か(html[data-step])。見た目は、上の「墨の形」で切り替える */
+function showStep() {
+  const H = document.documentElement, was = H.dataset.step, res = !running && !isFile && !!$('help').querySelector('.res'), s = EMBED || isFile || QS.has('demo') ? '' : running ? (prepPhase < 2 || cue ? 'prep' : 'run') : res ? 'res' : '';
+  if (s) H.dataset.step = s; else delete H.dataset.step; if (!running && !EMBED) $('btnCam').textContent = s === 'res' ? 'もう一度' : 'はじめる';
+  if ((was || '') !== s) fitVideo();
+}
+/* 「ここに入る」枠を、映像が実際に写っている範囲の四隅に置く(下に重なる言葉とボタンの分は、上げておく) */
 function layoutGuide() {
-  const g = $('pGhost'), box = $('prep'); if (!g || !box) return;
+  const g = $('pCor'), box = $('prep'); if (!g || !box) return;
   const W = box.clientWidth, H = box.clientHeight, vw = v.videoWidth, vh = v.videoHeight; if (!W || !H) return;
   const st = box.parentElement.getBoundingClientRect(), bx = box.getBoundingClientRect();
   let x = 0, y = 0, w = W, h = H;
-  if (vw && vh) { const sc = (v.style.objectFit === 'cover' ? Math.max : Math.min)(st.width / vw, st.height / vh), cw = vw * sc, ch = vh * sc; x = (getComputedStyle(v).objectPosition.startsWith('0%') ? 0 : (st.width - cw) / 2) - (bx.left - st.left); y = (st.height - ch) / 2 - (bx.top - st.top); w = cw; h = ch; }
+  if (vw && vh) { const sc = (v.style.objectFit === 'cover' ? Math.max : Math.min)(st.width / vw, st.height / vh), cw = vw * sc, ch = vh * sc; const [px, py] = getComputedStyle(v).objectPosition.split(' ').map((k) => parseFloat(k) / 100); x = (st.width - cw) * px - (bx.left - st.left); y = (st.height - ch) * py - (bx.top - st.top); w = cw; h = ch; }
   const l = Math.max(x, 0), r = Math.min(x + w, W), t = Math.max(y, 0), b = Math.min(y + h, H);
   g.style.visibility = vw && vh ? 'visible' : 'hidden'; // カメラの切り替え中(映像の大きさが0)は出さない
-  g.style.left = (l + r) / 2 + 'px'; g.style.top = (t + b) / 2 + 'px'; g.style.height = (b - t) * 0.46 + 'px';
-  $('pMain').style.left = (l + r) / 2 + 'px'; $('pSkip').style.left = (l + r) / 2 + 'px';
+  const tall = matchMedia('(orientation: portrait)').matches, top = Math.max(t, tall ? 70 : 0) + 16, end = Math.min(b, H - (tall ? EMBED ? 90 : 235 : 0)) - 16;
+  g.style.left = l + 16 + 'px'; g.style.top = top + 'px'; g.style.width = Math.max(0, r - l - 32) + 'px'; g.style.height = Math.max(80, end - top) + 'px';
+  const mid = EMBED ? (l + r) / 2 + 'px' : ''; $('pMain').style.left = mid; $('pSkip').style.left = mid;
 }
 /* 縦向きで縦長の映像なら画面いっぱいに(黒い帯をなくす)。横長の映像は切らずに全体を見せる */
-function fitVideo() { const vert = matchMedia('(orientation: portrait)').matches && v.videoHeight > v.videoWidth; v.style.objectFit = vert ? 'cover' : 'contain'; if (prepPhase < 2) layoutGuide(); }
+function fitVideo() { const vert = matchMedia('(orientation: portrait)').matches && v.videoHeight > v.videoWidth; v.style.objectFit = vert && (EMBED || $('stage').clientHeight / $('stage').clientWidth <= v.videoHeight / v.videoWidth) ? 'cover' : 'contain'; v.classList.toggle('wide', v.videoWidth > v.videoHeight); if (prepPhase < 2) layoutGuide(); }
 v.addEventListener('loadedmetadata', fitVideo); v.addEventListener('resize', fitVideo);
 addEventListener('resize', fitVideo);
 function prepRender(items, msg, warn) {
@@ -1175,8 +1264,8 @@ function prepRender(items, msg, warn) {
   const P = $('prep'), L = prepLast;
   if (prepPhase >= 2 && !cue && (!prepDoneAt || performance.now() - Math.max(prepDoneAt, cueAt) > 1400)) { P.style.display = 'none'; P.classList.remove('ok'); document.body.classList.remove('ready'); return; }
   P.style.display = 'block'; P.classList.toggle('ok', prepPhase >= 2 && !cue && !!prepDoneAt && prepOkShow); document.body.classList.toggle('ready', prepPhase >= 2 && prepOkShow); if (prepPhase >= 2) P.classList.remove('good');
-  layoutGuide(); $('pGhost').style.display = prepPhase === -1 ? 'none' : ''; // 画面の外へ出てもらう間は、人の影を出さない
-  const m = prepPhase >= 2 ? (cue ? PREP[0].msg : prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').style.display = m ? '' : 'none';
+  layoutGuide(); $('pCor').style.display = prepPhase === -1 ? 'none' : ''; // 画面の外へ出てもらう間は、枠を出さない
+  const m = prepPhase >= 2 ? (cue ? PREP[0].msg : prepOkShow ? PREP[2].msg : '') : L.msg; $('pMain').textContent = m; $('pMain').classList.toggle('long', m.length > 8); $('pMain').style.display = m ? '' : 'none';
 }
 // 数え始める合図(2026-12-31 yuta「数え始める合図欲しいね」): 前は、顔と腕が見えたらすぐ「どうぞ」と言っていて、まだ構えていないことが多かった。構えて止まったのを見てから、太鼓と画面で「はじめ！」。
 // 合図より前の動きは、あとの振りと同じ高さ・拍子でつながるときだけ数える(countFrom の sureT)。合図を待たずに振り始めた人には出さず、そのまま数える
@@ -1241,8 +1330,8 @@ function learnBg(use) {
 let bgLearnedAt = 0;
 let prepFrom = 0;
 function startPrep() {
-  prepFrom = performance.now(); $('prepRep').hidden = true;
-  if (!isFile && voiceOn) try { const n = +localStorage.getItem('mitori.speedo.vol') || 0; if (n < 3) { localStorage.setItem('mitori.speedo.vol', n + 1); toast('音量を上げると、合図がよく聞こえます', 3500); } } catch (e) { /* 残せない端末では出さない */ } // はじめの3回だけ。端末の音量は、ページからは分からず、変えられない
+  prepFrom = performance.now(); $('prepRep').hidden = $('pTip').hidden = true; document.fonts.load('400 40px "Yuji Boku"', '始め').catch(() => {}); // 合図の字は、出る前に読んでおく
+  if (!isFile && voiceOn) try { const n = +localStorage.getItem('mitori.speedo.vol') || 0; if (n < 3) { localStorage.setItem('mitori.speedo.vol', n + 1); if (EMBED) toast('音量を上げると、太鼓がよく聞こえます', 3500); else $('pTip').hidden = false; } } catch (e) { /* 残せない端末では出さない */ } // はじめの3回だけ。端末の音量は、ページからは分からず、変えられない
   eng.setBackground(null); bgLearnedAt = 0; // 毎回、背景は覚え直す
   if (!isFile && $('detMode').value === 'learn' && $('pose').value === 'on') {
     prepOkShow = false; prepPhase = -1; prepOk = 0; prepSpoken = new Set(); slowHist = []; prepPhaseAt = performance.now(); bgShots = []; bgEmptySince = 0; bgLastShot = 0;
@@ -1283,7 +1372,7 @@ function prepNext(skip) {
   if (!skip && !cue) setTimeout(() => say(PREP[2].say), 350);
   applyBody(); prepRender([], PREP[prepPhase].msg, false);
 }
-$('pSkip').onclick = () => { if (cue) cue = false, applyBody(); else prepNext(true); prepDoneAt = 0; prepRender(); }; // すぐ消す(人の影がメーターに重なって残っていた)
+$('pSkip').onclick = () => { if (cue) cue = false, applyBody(); else prepNext(true); prepDoneAt = 0; prepRender(); }; // すぐ消す
 // 全身が映っているか(2026-11-24 中山さんの実機: 顔のアップで「体」に✔が付いた)。腰と膝まで映り、胴(肩〜腰)が画面の高さの6〜30%のときだけ通す
 let bodyHist = []; // 膝が一瞬見えなくなる(竹刀を上げたとき)ので、直近3秒のうち1回でも全身が見えていればよい
 function bodyCheck() { const b = eng.bodyInfo, now = !!b && b.hips && b.knees && b.torsoFrac != null && b.torsoFrac >= 0.06 && b.torsoFrac <= 0.3; bodyHist.push(now); if (bodyHist.length > 3) bodyHist.shift(); return { body: bodyHist.some(Boolean) && !!b && b.torsoFrac != null && b.torsoFrac <= 0.3 }; }
@@ -1327,7 +1416,7 @@ function prepTick(st, vis) {
   prepOk = ok ? prepOk + 1 : 0;
   if (iss && prepRun.n >= 3 && !prepSpoken.has(key)) { prepSpoken.add(key); say(iss[1]); } // 同じことは1回だけ言う
   if (prepOk >= 2) { prepNext(false); return; }
-  prepRender([], ok ? '✓ OK。そのままで' : iss && (prepRun.n >= 2 || performance.now() - prepPhaseAt > 8000) ? iss[0] : PREP[0].msg, false); $('prep').classList.toggle('good', ok);
+  prepRender([], ok ? '✓ そのままで' : iss && (prepRun.n >= 2 || performance.now() - prepPhaseAt > 8000) ? iss[0] : PREP[0].msg, false); $('prep').classList.toggle('good', ok);
 }
 let faceHist = [], slowHist = []; const PREP_LUMA = 70; // 明るさの基準(0〜255の平均)。暗いと竹刀の色が出ず、ぶれる。中山さんの部屋の診断で調整する
 
@@ -1630,7 +1719,7 @@ let fixN = 0, fixId = null, sessId = null, selfDone = false;
 const todayStr = () => { const n0 = new Date(); return `${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}-${String(n0.getDate()).padStart(2, '0')}`; };
 function readJ(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
 function selfBoxHTML() {
-  if (selfDone) return `<p>素振ログに <b>${fixN}本</b> で残しました${DEV && fixN !== logged.size ? `(竹刀の数え ${logged.size}本)` : ''}。</p><button type="button" class="sumcopy" id="btnFixOpen">本数を変える</button>`;
+  if (selfDone) return `<a class="sumlink" href="kensoku-record.html">素振ログに残しました${DEV && fixN !== logged.size ? `(竹刀の数え ${logged.size}本)` : ''}</a><button type="button" id="btnFixOpen">本数を直す</button>`;
   return `<p>実際に振った本数は?${DEV ? `(竹刀の数え ${logged.size}本)` : ''}</p><div class="sumfix"><button type="button" data-fx="-1" aria-label="1本へらす">−</button><span class="v">${fixN}本</span><button type="button" data-fx="1" aria-label="1本ふやす">＋</button><button type="button" class="ok" id="btnFixOk">この本数で残す</button></div>`;
 }
 function saveSess(confirmed) { // 1回ぶんの数え(AI・本人)を残す。同じ回は置きかえる
@@ -1673,10 +1762,11 @@ document.addEventListener('click', (e) => {
   if (t.dataset.fx) { fixN = Math.max(0, Math.min(2000, fixN + Number(t.dataset.fx))); if (!EMBED) { if (el) el.innerHTML = selfBoxHTML(); return; } }
   if (!writeFix()) return;
   selfDone = true; saveSess(true); if (el) el.innerHTML = selfBoxHTML();
+  if ($('resN')) { $('resN').textContent = fixN; $('resN').parentElement.className = `cn d${String(fixN).length}`; }
   if ($('csN')) { $('csN').textContent = fixN; $('csT').textContent = todayTotal(); }
 });
 document.addEventListener('click', async (e) => {
-  if (!e.target || e.target.id !== 'btnDiagCopy') return; const txt = diagText();
+  if (!e.target || !/^btnDiagCopy2?$/.test(e.target.id)) return; const txt = diagText();
   try { await navigator.clipboard.writeText(txt); toast('コピーしました。チャットに貼ってください'); return; } catch (x) { /* 下へ */ }
   try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('コピーしました。チャットに貼ってください'); } catch (x) { toast('コピーできませんでした'); }
 });
