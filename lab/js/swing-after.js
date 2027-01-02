@@ -3,7 +3,7 @@
 // その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしの中でいちばん速く回っている所から出す(swingSpeeds)。
 // 確かめた動画: 家の録画 17:15(1秒約28コマ)。緑テープの剣先から付けた正解112コマで、向きが12度以内だったのは112(竹刀のAI v5 は82)
 import { openFrames } from './mp4-frames.js?v=20261231b';
-import { wristHeight, recount } from './swing-recount.js?v=20270101a';
+import { wristHeight, recount } from './swing-recount.js?v=20270102b';
 export const N = 120, DEG = 360 / N; // 向きの刻み(3度)
 const RS = []; for (let r = 0.6; r < 2.09; r += 0.07) RS.push(r); // 手からの距離(胴の長さが1)
 const OFFS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => k * 0.12); // 線の横のずれ。まん中の5本が候補、4つ隣が両わき

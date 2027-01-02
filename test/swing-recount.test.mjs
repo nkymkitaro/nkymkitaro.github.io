@@ -107,3 +107,29 @@ test('構えて止まったら合図を出す。歩いている・振りかぶ�
   assert.ok(inKamae(P((i) => -0.6 + 0.03 * (i % 2)))); assert.ok(!inKamae(P((i) => -0.8 + 0.05 * i))); assert.ok(!inKamae(P(() => 0.6))); assert.ok(!inKamae(P(() => null))); assert.ok(!inKamae([]));
   assert.ok(!inKamae(P((i) => -0.6 + 0.2 * (i % 2)))); assert.ok(inKamae(P((i) => -0.6 + 0.2 * (i % 2)), true));
 });
+
+test('ゆっくりと早素振りを1回に続けて撮っても、早素振りを消さない(2027-01-02 TSUBAMEと比べて42本中38〜39本だった)', () => {
+  const P = []; let t = 0;
+  const swing = (top, low, dur) => { for (let i = 0; i < 6; i++) P.push([t + dur * i / 12, low + (top - low) * i / 6]); for (let i = 0; i < 6; i++) P.push([t + dur * (6 + i) / 12, top - (top - low) * i / 6]); t += dur; };
+  for (let k = 0; k < 10; k++) swing(0.5, -0.5, 1.0);
+  for (let k = 0; k < 10; k++) swing(0.25, -0.2, 0.4); // 早素振り: 間0.4秒、上下は半分
+  for (let k = 0; k < 10; k++) swing(0.5, -0.5, 1.0);
+  P.push([t, -0.5]);
+  assert.equal(recount(P, []).length, 30);
+});
+
+// 審査で足した形(2027-01-02)。山の列 [時刻, 頂点, 幅] から手首の高さを作る。dips: 頂点の途中のへこみ [時刻, 深さ, 幅]
+const mk = (M, { hz = 30, dips = [], low = -0.5 } = {}) => { const end = Math.max(...M.map((m) => m[0])) + 1, P = []; for (let t = 0; t < end; t += 1 / hz) { let y = low; for (const [a, h, w] of M) y = Math.max(y, low + (h - low) * Math.max(0, Math.cos(Math.min(1, Math.abs(t - a) / w) * Math.PI / 2))); for (const [a, d, w] of dips) y -= d * Math.max(0, 1 - Math.abs(t - a) / w); P.push([t, y]); } return P; };
+const row = (n, g, h = 0.5, w = 0.42, t0 = 1) => Array.from({ length: n }, (_, i) => [t0 + i * g, h, w * g]);
+test('休みの間の小さな動き(汗をふく・持ち直す)が続いても数えない', () => {
+  for (const hz of [14, 30]) {
+    const a = row(10, 1), z = a[9][0] + 1.6, b = Array.from({ length: 6 }, (_, i) => [z + i * 0.7, -0.5 + 0.34, 0.3]), c = row(10, 1, 0.5, 0.42, z + 6 * 0.7 + 1.2);
+    assert.equal(recount(mk([...a, ...b, ...c], { hz }), []).length, 20, `骨格${hz}回/秒`);
+  }
+});
+test('頂点が深く割れた振りが続いても、2本に数えない', () => {
+  for (const hz of [14, 30]) {
+    const M = row(24, 1, 0.6, 0.45), dips = M.slice(8, 18).map((m) => [m[0], 0.6, 0.12]);
+    assert.equal(recount(mk(M, { hz, dips }), []).length, 24, `骨格${hz}回/秒`);
+  }
+});
