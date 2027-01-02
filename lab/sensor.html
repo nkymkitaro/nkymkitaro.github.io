@@ -242,8 +242,11 @@ async function toggleRec() {
   $('dot').hidden = !rec; if (!rec) $('title').textContent = new Date().toLocaleString('ja-JP', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }); show(); ui();
 }
 // 動画の秒 ⇔ センサーの秒
-const toT = (v) => (vStart + (v - adj) * 1000 - off) / 1000, toV = (t) => (off + t * 1000 - vStart) / 1000 + adj;
+const LAG = 0.03; // 動画はセンサーより遅れて記録される。2027-01-02 の録画で、映像の動きと角速度を突き合わせて 0.025〜0.03秒(端末で少し変わるので、残りは「速さの表示タイミング」で合わせる)
+const toT = (v) => (vStart + (v - LAG - adj) * 1000 - off) / 1000, toV = (t) => (off + t * 1000 - vStart) / 1000 + LAG + adj;
+const shown = () => { const v = $('play'); return shot != null && Math.abs(shot - v.currentTime) < 0.2 ? shot : v.currentTime; }; // いま画面に出ているコマの時刻(currentTime は次のコマの分まで先に進む)
 function speedAt(t) { let a = 0, b = spd.length - 1; if (b < 0 || t < spd[0][0] || t > spd[b][0]) return 0; while (b - a > 1) { const m = (a + b) >> 1; if (spd[m][0] <= t) a = m; else b = m; } return spd[b][0] - spd[a][0] > 0.05 ? 0 : spd[a][1]; }
+const downAt = (t) => down().some((x) => t >= x.t0 && t <= x.t1) ? speedAt(t) : 0; // 映像に重ねる数字は振り下ろしの速さだけ。止まった直後の跳ね返りや振り上げは、下の線で見る
 function lastAt(t) { let r = null; for (const x of down()) if (x.tp <= t) r = x; return r; }
 const seeked = (v, x) => new Promise((ok) => { v.addEventListener('seeked', ok, { once: true }); v.currentTime = x; });
 async function review() {
@@ -276,8 +279,8 @@ function back() { live(true); sel = null; show(); say(''); ui(); }
 $('bSaveV').onclick = async () => { // 最初から再生しながら、映像と速さを1枚に描いて録り直す(動画と同じ長さの時間がかかる)
   if (burn) return; const v = $('play'), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = v.videoWidth; c.height = v.videoHeight; stopAt = null; v.pause(); v.playbackRate = 1; await seeked(v, 0);
   const out = new MediaRecorder(c.captureStream(), { mimeType: MIMES[0], videoBitsPerSecond: 8e6 }), parts = [], u = Math.min(c.width, c.height) / 100; out.ondataavailable = (e) => parts.push(e.data);
-  burn = () => { x.drawImage(v, 0, 0); const t = toT(v.currentTime), p = lastAt(t); x.textAlign = 'right'; x.fillStyle = '#fff'; x.shadowColor = '#000'; x.shadowBlur = 2 * u;
-    x.font = `800 ${16 * u}px sans-serif`; x.fillText(f0(speedAt(t) * 3.6), c.width - 18 * u, c.height - 5 * u); x.font = `700 ${5 * u}px sans-serif`; x.fillText('km/時', c.width - 3 * u, c.height - 5 * u);
+  burn = () => { x.drawImage(v, 0, 0); const t = toT(shown()), p = lastAt(t); x.textAlign = 'right'; x.fillStyle = '#fff'; x.shadowColor = '#000'; x.shadowBlur = 2 * u;
+    x.font = `800 ${16 * u}px sans-serif`; x.fillText(f0(downAt(t) * 3.6), c.width - 18 * u, c.height - 5 * u); x.font = `700 ${5 * u}px sans-serif`; x.fillText('km/時', c.width - 3 * u, c.height - 5 * u);
     if (p) x.fillText(`${down().indexOf(p) + 1}本目 最高 ${f0(kmh(p.w))} km/時`, c.width - 3 * u, c.height - 24 * u); x.shadowBlur = 0; };
   $('bSaveV').disabled = true; ui(); burn(); out.start(1000); say(`動画を作成しています。${Math.ceil($('play').duration)}秒ほどかかります`); await v.play();
   await new Promise((ok) => { v.onended = ok; }); v.onended = null; burn = null; await new Promise((ok) => { out.onstop = ok; out.stop(); });
@@ -305,7 +308,7 @@ let X = null, path = null, pathKey = '';
   if (rec) { const q = (performance.now() - recAt) / 1000; $('dot').textContent = `撮影中 ${Math.floor(q / 60)}:${String(Math.floor(q % 60)).padStart(2, '0')}`; return; }
   const v = $('play'), re = !v.hidden && blob, c = $('cv'); c.hidden = !re && view.length < 2; if (c.hidden) return;
   const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
-  const D = re ? down() : [], src = re ? spd : view, q = D[sel], t = re ? toT(v.currentTime) : 0, [a, b] = re ? (zoom && q ? [q.tp - 0.8, q.tp + 0.6] : [spd[0]?.[0] ?? 0, spd.at(-1)?.[0] ?? 1]) : [view.at(-1)[0] - 6, view.at(-1)[0]];
+  const D = re ? down() : [], src = re ? spd : view, q = D[sel], t = re ? toT(shown()) : 0, [a, b] = re ? (zoom && q ? [q.tp - 0.8, q.tp + 0.6] : [spd[0]?.[0] ?? 0, spd.at(-1)?.[0] ?? 1]) : [view.at(-1)[0] - 6, view.at(-1)[0]];
   if (re && stopAt != null && !burn && v.currentTime >= stopAt) { v.pause(); stopAt = null; }
   const max = Math.max(40, Math.ceil(Math.max(...D.map((x) => kmh(x.w)), re ? 0 : 99) / 20) * 20), L = 30, px = (s) => L + (s - a) / (b - a || 1) * (w - L - 4), py = (k) => h - 18 - k / max * (h - 28), x = c.getContext('2d'); X = re ? { a, b, L, w } : null;
   x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h); x.font = '500 12px sans-serif'; x.fillStyle = '#50608a'; x.strokeStyle = '#dbe8f4'; x.lineWidth = 1; x.textAlign = 'right';
@@ -315,7 +318,7 @@ let X = null, path = null, pathKey = '';
   x.strokeStyle = '#16296b'; x.lineWidth = 2; x.lineJoin = 'round'; x.stroke(path); if (!re) return;
   D.forEach((d, i) => { if (d.tp < a || d.tp > b) return; x.beginPath(); x.arc(px(d.tp), py(kmh(d.w)), i === sel ? 6 : 4, 0, 7); x.fillStyle = i === sel ? '#16296b' : '#a3cbe8'; x.fill(); });
   if (t >= a && t <= b) { x.strokeStyle = '#d9232e'; x.beginPath(); x.moveTo(px(t), 4); x.lineTo(px(t), h - 18); x.stroke(); }
-  $('hud').hidden = false; $('hudN').textContent = f0(speedAt(t) * 3.6); if (burn) burn();
+  $('hud').hidden = false; $('hudN').textContent = f0(downAt(t) * 3.6); if (burn) burn();
 })();
 // 線をなぞる: 押しただけ、または横に動かしたときだけ動画を動かす。縦に動かしたときは、ふつうのスクロール
 let drag = null; const scrub = (e) => { if (!X || burn) return; const q = $('cv').getBoundingClientRect(), t = X.a + (e.clientX - q.left - X.L) / (X.w - X.L - 4) * (X.b - X.a); V.pause(); stopAt = null; V.currentTime = Math.max(0, toV(Math.max(X.a, Math.min(X.b, t)))); };
