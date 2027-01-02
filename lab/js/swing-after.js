@@ -3,6 +3,7 @@
 // その線の向きを、前後のコマで無理なくつながるように選ぶ。速さは、振り下ろしの中でいちばん速く回っている所から出す(swingSpeeds)。
 // 確かめた動画: 家の録画 17:15(1秒約28コマ)。緑テープの剣先から付けた正解112コマで、向きが12度以内だったのは112(竹刀のAI v5 は82)
 import { openFrames } from './mp4-frames.js?v=20261231b';
+import { wristHeight, recount } from './swing-recount.js?v=20270101a';
 export const N = 120, DEG = 360 / N; // 向きの刻み(3度)
 const RS = []; for (let r = 0.6; r < 2.09; r += 0.07) RS.push(r); // 手からの距離(胴の長さが1)
 const OFFS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => k * 0.12); // 線の横のずれ。まん中の5本が候補、4つ隣が両わき
@@ -103,6 +104,32 @@ function cubic(P) { // [x, y] の列に3次の曲線を当て、x=0 の傾きを
 // 竹刀に付けたセンサー(TSUBAME)と動画3本で比べると、曲線を当てる幅がいつも前後0.125秒では、速い振りほど低く出た。逆に狭いままだと、遅い振りが高く出る。
 // それで、前後に TURN 度ずつ回る時間を幅にする(速い振りほど狭い)
 const MID = 45, UP = 62, WIDE = 0.125, TURN = 60;
+// 小さい振りも測るので、構え直しや竹刀を下ろす動きに速さを出さないための関所(2027-01-02 yuta「誤検知しない対策の上なら」)。
+// 速さは、手首で数えた振り(times: 手首がいちばん高い時)1本に1つだけ。数えた時刻の少し前から LATE 秒あとまで、次の振りの前までに下ろしたものを使う。2つあれば速いほう
+// 手首の数えがない回は、前と同じく、BIG 度より上まで振りかぶった振りだけにする
+// 確かめた録画5本: 本物84本は数えた時刻の0.06〜0.37秒あとで、全部残る。振り終わってからの動き2つは外れる
+const EARLY = 0.15, LATE = 1.2, BIG = 85;
+export function onlyCounted(S, times) {
+  const C = (times || []).slice().sort((a, b) => a - b); if (!C.length) return S.filter((s) => s.top >= BIG);
+  const best = new Map();
+  for (const s of S) { let k = -1; while (k + 1 < C.length && C[k + 1] - EARLY <= s.t) k++; if (k < 0 || s.t - C[k] > LATE) continue; if (!best.has(k) || s.w > best.get(k).w) best.set(k, s); }
+  return S.filter((s) => [...best.values()].includes(s));
+}
+// 撮っている間に数えた時刻 times を、録画の時刻に直す(2027-01-02)。2つは別の時計で、録画の始まりが遅れる端末では、そのまま比べると本物の振りまで外れる
+// own: 録画から測り直した手首の頂点の時刻、seen: 録画の中で見た範囲 [始め, 終わり] の列。いちばん多くの頂点が重なるずれを探す。6割も重ならなければ null(時刻では選べない)
+export function toFilm(times, own, seen) {
+  const C = (times || []).slice().sort((a, b) => a - b), near = (t) => own.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), Infinity); if (!C.length || !own.length) return null;
+  const hit = (o, tol) => C.filter((c) => seen.some(([a, b]) => c + o >= a && c + o < b)).map((c) => [c, near(c + o) - c]).map((x) => [...x, Math.abs(x[1] - o) <= tol]);
+  let best = null; for (let n = 0; n <= 80; n++) for (const o of n ? [-n / 50, n / 50] : [0]) { const q = hit(o, 0.15), k = q.filter((x) => x[2]).length; if (!best || k > best.k) best = { o, k }; } // 同じ数なら、ずれの小さいほう
+  const d = hit(best.o, 0.15).filter((x) => x[2]).map((x) => x[1]).sort((a, b) => a - b); if (d.length < 2) return null;
+  const all = hit(d[d.length >> 1], 0.25), ok = all.filter((x) => x[2]); if (ok.length < 2 || ok.length < 0.6 * all.length) return null;
+  return C.map((c) => c + ok.reduce((a, b) => (Math.abs(b[0] - c) < Math.abs(a[0] - c) ? b : a))[1]); // 頂点が重ならなかった振りは、近くの振りのずれで直す
+}
+// 録画から測り直した手首の頂点。P: [[秒, 手首の高さ], …](見ていない所は間があく)
+export function peaksOf(P) {
+  const G = []; for (const p of P.slice().sort((a, b) => a[0] - b[0])) { const g = G[G.length - 1]; if (g && p[0] - g[g.length - 1][0] < 1e-4) continue; if (g && p[0] - g[g.length - 1][0] < 0.6) g.push(p); else G.push([p]); }
+  return G.flatMap((g) => recount(g));
+}
 // ひと続きのコマから、振り下ろしごとの速さ。front: 向いている側(画面の右が 1)、hands: 両手のまん中、mpp: 1画素が何メートルか
 export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
   const A = centre(track(E, T), E), out = [], el = A.map((a) => { const r = a * Math.PI / 180; return Math.atan2(-Math.sin(r), Math.cos(r) * front) * 180 / Math.PI; });
@@ -124,7 +151,7 @@ export function swingSpeeds({ E, T, front, hands, mpp, effM, monoM }) {
     let n = 1; while (n < T.length - 1 && T[n] < t) n++; const r = (A[n - 1] + (A[n] - A[n - 1]) * (t - T[n - 1]) / (T[n] - T[n - 1])) * Math.PI / 180;
     const vh = [0, 1].map((k) => { const q = J.map((m) => [T[m] - t, hands[m][k]]), mx = q.reduce((s, p) => s + p[0], 0) / q.length, my = q.reduce((s, p) => s + p[1], 0) / q.length; return q.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / q.reduce((s, p) => s + (p[0] - mx) ** 2, 0) * mpp; });
     const at = (L) => Math.min(30, Math.hypot(vh[0] - w * L * Math.sin(r), vh[1] + w * L * Math.cos(r)));
-    out.push({ t, w: Math.abs(w) * 180 / Math.PI, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
+    out.push({ t, top, w: Math.abs(w) * 180 / Math.PI, tip: at(effM), mono: at(monoM), hand: Math.min(30, Math.hypot(vh[0], vh[1])) });
   }
   return out;
 }
@@ -181,7 +208,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     const nAll = Math.max(1, Math.ceil((hi - lo) / CHUNK)), at = (n) => { const q = []; for (let i = 0; i < n; i++) q.push(n === nAll ? lo + i * CHUNK : lo + (hi - lo - CHUNK) * i / Math.max(1, n - 1)); return q; };
     const inside = (q) => tm.filter((t) => q.some((a) => t + 0.3 >= a && t + 0.3 < a + CHUNK)).length; let nUse = Math.min(nAll, Math.floor(MAXSEC / CHUNK)); if (tm.length) for (let n = 1; n <= nUse; n++) if (inside(at(n)) >= WANT) { nUse = n; break; }
     const starts = at(nUse);
-    const Ps = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0, rate = FAST, tried = false, gap = POSE_GAP; const ms = [];
+    const Ps = [], wrist = []; let frames = 0, crop = 0, job = null, asked = 0, lag = 0, rate = FAST, tried = false, gap = POSE_GAP; const ms = [];
     const chunks = []; let film = film0; // 録画のコマを直接読む(コマが抜けない)。途中でだめになったら、その先は再生して拾う
     memo.step = 'コマ'; memo.read = memo.pose = 0;
     const speedsOf = (c, E) => swingSpeeds({ ...c, E, front: med(Ps.map((p) => p[1])) >= 0 ? 1 : -1, mpp: 0.5 / med(Ps.map((p) => p[0])), effM, monoM }).filter((s) => s.t >= c.from && s.t < c.to); // 胴(肩〜腰)は約50cm とみる(手の速さに使うだけ)
@@ -204,6 +231,7 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
       if (lost) { rate = 1; c--; continue; }
       memo.read += F.length; memo.pose += K.length; memo.film = !!film; K.sort((x, y) => x[0] - y[0]); if (F.length < 12 || K.length < 3) { part(1); continue; }
       const kpAt = (t) => { let i = 1; while (i < K.length - 1 && K[i][0] < t) i++; const [t0, p] = K[i - 1], [t1, q] = K[i], f = Math.max(0, Math.min(1, (t - t0) / Math.max(1e-6, t1 - t0))); return p.map((z, j) => [z[0] + (q[j][0] - z[0]) * f, z[1] + (q[j][1] - z[1]) * f]); };
+      for (const [t, k] of K) wrist.push([t, wristHeight(k)]);
       for (const [, k] of K) Ps.push([Math.hypot((k[5][0] + k[6][0] - k[11][0] - k[12][0]) / 2, (k[5][1] + k[6][1] - k[11][1] - k[12][1]) / 2), k[9][0] + k[10][0] - k[5][0] - k[6][0]]);
       const torso = med(Ps.map((p) => p[0])); if (torso < 12) continue;
       const E = [], H = [], kps = []; for (let i = 0; i < F.length; i++) { const kp = kpAt(F[i].t); kps.push(kp); E.push(polar(F[i].img, bg, kp, torso)); if (!sword) F[i].img = null; H.push([(kp[9][0] + kp[10][0]) / 2, (kp[9][1] + kp[10][1]) / 2]); if (i % 6 === 5) { part(0.7 + 0.3 * i / F.length); await sleep(0); } }
@@ -227,7 +255,8 @@ export async function measure({ blob, times = null, pose, sword = null, debug = 
     }
     if (job) await job; if (cancelled()) return null;
     if (!Ps.length) return null;
-    const all = (key) => { const q = []; for (const c of chunks) for (const s of speedsOf(c, c[key])) if (!q.some((r) => Math.abs(r.t - s.t) < 0.25)) q.push(s); return q; };
+    const all = (key) => { const q = []; for (const c of chunks) for (const s of speedsOf(c, c[key])) if (!q.some((r) => Math.abs(r.t - s.t) < 0.25)) q.push(s); return onlyCounted(q, gate); };
+    const gate = tm.length ? toFilm(tm, peaksOf(wrist), chunks.map((c) => [c.from, c.to])) : null; memo.gate = gate ? med(gate.map((t, i) => t - tm[i])).toFixed(2) : 'なし';
     // 背景だけで足りる本数が測れたら、そちらを使う。モデルを足すと、回る速さが緑の印より15〜39%高く出た(背景だけは -10〜+7%。家の録画3本、2026-12-27)。暗くて背景だけでは足りないときは、モデルを足した答えを使う
     let useB = false, res = all('E0'); if (asked && res.length < ENOUGH) { const q = all('E'); if (q.length > res.length) { res = q; useB = true; } }
     const m0 = res.length ? med(res.map((s) => s.tip)) : 0, ok = res.filter((s) => s.tip <= m0 * 1.4); // ふつうの振りの1.4倍を超えるものは、向きの読み違いとみて使わない(撮っている間の測り方と同じ上限)

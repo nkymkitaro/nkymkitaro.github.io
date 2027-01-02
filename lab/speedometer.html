@@ -403,7 +403,7 @@
 <script src="./js/mp4-flat.js?v=20261214a"></script>
 <script type="module">
 import { SwingEngine } from './js/swing-engine.js?v=20261221a'; // ?v=: 直したエンジンが古いまま読まれないように(ブラウザは最大10分ほど前の版を使うことがある)。直したら数字を変える
-import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20270101d'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
+import { measure as measureAfter, memo as afterMemo, wakeVideo } from './js/swing-after.js?v=20270102a'; // とめたあと: 録画から竹刀の向きを測り直して、速さを出す
 import { wristHeight, bodyAt, finalCount, recount, countFrom, inKamae } from './js/swing-recount.js?v=20270101a'; // 撮影画面の中だけ: 終わってから本数を数え直す
 import { changeOf, wordsOf, studyOf, STUDIES } from './js/swing-words.js?v=20261230f'; // 撮影画面の中だけ: 変わった所を言葉にする
 import { SwingBeat } from './js/swing-beat.js?v=20261226m'; // 振っている間の合図(手首の下り始め)
@@ -412,7 +412,7 @@ import { wireBack, dayOf, omegaOf, degPerSec, UNIT_KEY, useOmega } from './js/ke
 import { watchCamera } from '../js/camera-resume.js';
 import { startReport, note } from './js/report.js?v=20261227j'; // うまく動かないときに、状況を文字で送る(本人が押したときだけ)
 // このページの版(計算役の ?v= にも使う。2026-12-26 計算役の札の上げ忘れで骨格が出なかった)。ページかエンジンを直したら、日付と記号(同じ日の2回目は b, c …)を変える。上の札に「○月○日更新・版 ○○」と出し、診断にも入れる(2026-12-15 中山さん)
-const PAGE_VER = '20270101d';
+const PAGE_VER = '20270102a';
 import { initAnalytics, track } from '../js/analytics.js'; // 送るのは speedo_start(回数だけ)。速さの数字・映像は送らない
 const $ = (id) => document.getElementById(id);
 $('ver').textContent = `${+PAGE_VER.slice(4, 6)}月${+PAGE_VER.slice(6, 8)}日更新・版 ${PAGE_VER}`;
@@ -1076,7 +1076,7 @@ function afterPaint(h) { // 結果を描き直す。映像は同じものを置�
 }
 // どういう速さか(2026-12-31 yuta「どういう速度であるかは、どっかに書いておきたい」)。「?」を押したときだけ出す
 let howOn = false; const WHERE = { peak: '振り下ろしの中で、いちばん速いところの、', hit60: '振り下ろしの途中、竹刀が水平より60度上を通るときの、' }, HOW = { kmh: '刀身の先の速さです。竹刀をまっすぐな棒とみて、竹刀の回る速さと手の速さから計算しています。しなりは含みません。', w: '竹刀の回る速さです。360度/秒は、1秒で1回転する速さです。' };
-const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${WHERE[afterStat() || (afterPct >= 0 && downs().filter(isRel).length < REL_MIN) ? 'peak' : 'hit60']}${HOW[which()]}</p>` : '');
+const howBtn = () => (HOW[which()] ? `<button type="button" class="how" data-how aria-expanded="${howOn}" aria-label="${WHICH[which()]}の説明"></button>` : ''), howText = () => (HOW[which()] ? `<p class="howt"${howOn ? '' : ' hidden'}>${WHERE[afterStat() || ((afterPct >= 0 || afterRes) && downs().filter(isRel).length < REL_MIN) ? 'peak' : 'hit60']}${HOW[which()]}</p>` : '');
 $('help').addEventListener('click', (e) => { const b = e.target.closest('[data-how]'); if (!b) return; howOn = !howOn; b.setAttribute('aria-expanded', howOn); const t = $('help').querySelector('.howt'); if (t) t.hidden = !howOn; });
 function summaryHTML() {
   const D = downs(); if ((!D.length && !(fixN > 0)) || isFile) return '';
@@ -1708,7 +1708,7 @@ function diagText() {
   return [`ケンソク診断 ${new Date().toLocaleString()}`, `版 ${PAGE_VER}`, `端末 ${navigator.userAgent}`, `演出 ${live ? `あり・${live.info()}` : 'なし'}`, `見つけ方 選択=${$('detMode').value}・AIが答えたコマ ${sessFr ? Math.round(sessAi / sessFr * 100) : 0}%(竹刀を見つけた ${sessFr ? Math.round(sessAiOk / sessFr * 100) : 0}%)・AIの計算役 ${swWs.filter((W) => W.ready).length}/${AI_W}(${ONE ? '骨格と1つにまとめる' : '骨格と別々'}・預け${AI_DEPTH}・骨格の間隔${POSE_GAP}ms・骨格の幅${POSE_IN}・骨格の計算役${POSE_N}・骨格の部品${poseRt || '-'}・骨格を先に${LEAN ? 1 : 0}・骨格のモデル${POSE_M}・竹刀の自信${AI_CONF})・モデル ${AI_MODEL} / 録画 ${$('recSel').value} / カメラ ${st.width || '?'}x${st.height || '?'} ${st.frameRate ? Math.round(st.frameRate) : '?'}コマ`,
     `本数 AIの数え ${D.length} / 確かな振り ${D.filter(isRel).length} / 本人の本数 ${selfDone ? fixN : '未確認'} / 遅かった振り ${eng.lowFpsN || 0} / 平均(確かな振り) ${D.filter(isRel).length ? trimMean(D.filter(isRel).map(val)).toFixed(1) : '-'}`,
     `平均: 処理 ${avg(0)}コマ/秒 カメラ ${avg(1)}コマ/秒 | 1回あたりms 竹刀 ${avg(2)} 録画 ${avg(3)} 画面 ${avg(4)} 骨格送り ${avg(5)} | 骨格 ${avg(6)}回/秒 遅れ${avg(7)}ms`,
-    profText(), `とめたあとの速さ: ${afterMemo.step ? `${afterMemo.step}・動画 ${afterMemo.video ? '開けた' : '開けない'}・背景 ${afterMemo.bg || '-'}・コマ ${afterMemo.read || 0}(${afterMemo.film ? '直接' : '再生して'})・骨格 ${afterMemo.pose || 0}(1回${afterMemo.poseMs ?? '-'}ms)・測れた振り ${afterMemo.n ?? '-'}` : 'なし'}${wErr ? `・${wErr}` : ''}`,
+    profText(), `とめたあとの速さ: ${afterMemo.step ? `${afterMemo.step}・動画 ${afterMemo.video ? '開けた' : '開けない'}・背景 ${afterMemo.bg || '-'}・コマ ${afterMemo.read || 0}(${afterMemo.film ? '直接' : '再生して'})・骨格 ${afterMemo.pose || 0}(1回${afterMemo.poseMs ?? '-'}ms)・測れた振り ${afterMemo.n ?? '-'}・時刻のずれ ${afterMemo.gate ?? '-'}` : 'なし'}${wErr ? `・${wErr}` : ''}`,
     `数えなかった理由 ${JSON.stringify(sessRej)}`, `秒ごと[処理,カメラ,竹刀ms,録画ms,画面ms,骨格送りms,骨格回/秒,遅れms,AI] ${JSON.stringify(sessRows)}`].join('\n');
 }
 // ---- 本数は本人が決める(2026-12-16 中山さん「本数は最終的に自己申告」。2026-12-15 の「本数を直す」を、止めたらすぐ確かめる形に) ----
