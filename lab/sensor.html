@@ -246,10 +246,10 @@ async function toggleRec() {
 // lag: 動画がセンサーより遅れて記録される秒数。録画ごとに違う(4本で 0.005〜0.03秒)ので、撮ったあとに映像から測る。測れないときは間の 0.015 を使う
 const toT = (v) => (vStart + (v - lag - adj) * 1000 - off) / 1000, toV = (t) => (off + t * 1000 - vStart) / 1000 + lag + adj;
 const shown = () => { const v = $('play'); return shot != null && Math.abs(shot - v.currentTime) < 0.2 ? shot : v.currentTime; }; // いま画面に出ているコマの時刻(currentTime は次のコマの分まで先に進む)
-function spdAt(t) { let a = 0, b = spd.length - 1; if (b < 0 || t < spd[0][0] || t > spd[b][0]) return null; while (b - a > 1) { const m = (a + b) >> 1; if (spd[m][0] <= t) a = m; else b = m; } return spd[b][0] - spd[a][0] > 0.05 ? null : spd[a]; }
+function spdAt(t) { let a = 0, b = spd.length - 1; if (b < 0 || t < spd[0][0] || t > spd[b][0]) return null; while (b - a > 1) { const m = (a + b) >> 1; if (spd[m][0] <= t) a = m; else b = m; } return spd[b][0] - spd[a][0] > 0.02 ? null : spd[a]; } // 記録が抜けている所と、撮る前・撮ったあとは null
 const speedAt = (t) => spdAt(t)?.[1] ?? 0;
 // 映像に重ねる数字: 速さは向きによらない大きさ(止まった直後の戻りも、動いていれば出す)。向きは矢印で見せる。最高の瞬間がそのコマの間(前後半コマ)にあれば、最高の値を出す
-function nowAt(t) { const p = spdAt(t), x = down().find((d) => Math.abs(d.tp - t) <= frame / 2), n = f0(x ? kmh(x.w) : (p?.[1] ?? 0) * 3.6); return { n, dir: n === '0' || !p || !side ? '' : x || dot(p[2], side) * downSign() > 0 ? '↓' : '↑' }; }
+function nowAt(t) { const p = spdAt(t), x = down().find((d) => Math.abs(d.tp - t) <= frame / 2), n = x ? f0(kmh(x.w)) : p ? f0(p[1] * 3.6) : '–'; /* 測れていない所は 0 と見せない */ return { n, dir: n === '0' || !p || !side ? '' : x || dot(p[2], side) * downSign() > 0 ? '↓' : '↑' }; }
 function lastAt(t) { let r = null; for (const x of down()) if (x.tp <= t) r = x; return r; }
 const seeked = (v, x) => new Promise((ok) => { v.addEventListener('seeked', ok, { once: true }); v.currentTime = x; });
 async function review() {
@@ -278,7 +278,7 @@ async function findLag(bl) {
   } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
   // 1本ずつの答えはコマの抜けでぶれるので、全部の重なり具合を足して、一番高い所を取る
   const sum = G.map((_, i) => R.reduce((p, c) => p + c[i], 0) / (R.length || 1)), k = sum.indexOf(Math.max(...sum)), ok = R.length >= 3 && sum[k] > 0.7 && k > 0 && k < G.length - 1 && R.filter((c) => Math.abs(G[c.indexOf(Math.max(...c))] - G[k]) < 0.0101).length >= R.length * 0.6;
-  if (blob === bl && !kept && ok) { lag = Math.max(0, G[k]); lagOk = true; } L(`映像の遅れ ${lag.toFixed(4)}秒 ${ok ? '' : '測れず '}${R.length}本 重なり${sum[k].toFixed(2)} (${R.map((c) => G[c.indexOf(Math.max(...c))].toFixed(3)).join(' ')})`);
+  if (blob === bl && !kept && ok) { lag = Math.max(0, G[k]); lagOk = true; } L(`映像の遅れ ${lag.toFixed(4)}秒 ${!ok ? '測れず ' : lagOk ? '' : `測れた値 ${G[k].toFixed(4)} は使わず(保存のあと) `}${R.length}本 重なり${sum[k].toFixed(2)} (${R.map((c) => G[c.indexOf(Math.max(...c))].toFixed(3)).join(' ')})`);
 }
 const corr = (a, b) => { const A = a.reduce((p, x) => p + x, 0) / a.length, B = b.reduce((p, x) => p + x, 0) / b.length; let s = 0, p = 0, q = 0; a.forEach((x, i) => { const y = b[i] - B; s += (x - A) * y; p += (x - A) ** 2; q += y * y; }); return p && q ? s / Math.sqrt(p * q) : 0; };
 // 棒か表の1本を選ぶと、その前後だけをゆっくり流す
