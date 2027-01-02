@@ -40,6 +40,39 @@ export function inKamae(P, loose = false) {
   if (y.length < 4 || y.length < Q.length * 0.8 || Q[0][0] > e - 0.4) return false;
   const lo = Math.min(...y), hi = Math.max(...y); return lo > -0.9 && hi < -0.2 && hi - lo < (loose ? 0.25 : 0.12);
 }
+// 早素振りの区間を戻す(2027-01-02)。ゆっくり・ふつう・早素振り・全力を1回に続けて撮ると、全体のふつう(間隔約1秒)に比べて
+// 早素振り(約0.4秒、上下は半分ほど)が「近すぎる」「小さすぎる」で消えた(TSUBAMEの42本に対し38〜39本)。
+// 前の数え方で数えたあと、次の条件がそろって4本以上続く所だけ、その区間を1本ずつ数え直す:
+// 間隔がふつうの0.6倍より短くそろう(0.7〜1.4倍) / 高さがそろう(区間のふつうの0.65倍以上) / 間で手首が区間の高さの0.65倍以上下りる / 頂点の前か後のコマも高い(1コマだけの飛びを除く)
+const FAST_N = 4, FAST_GAP = 0.6;
+function fastRuns(P, raw, out, g, h) {
+  const Q = P.filter((p) => p[1] != null), wide = (e) => { const i = Q.findIndex((p) => p[0] === e.t), n = [Q[i - 1], Q[i + 1]].filter((p) => p && Math.abs(p[0] - e.t) < 0.2); return n.some((p) => p[1] >= e.top - e.h * 0.8); }; // 1コマだけ手首が飛んだ所は、前後のコマがずっと低い
+  const runs = []; let cur = [];
+  const close = () => { if (cur.length >= FAST_N) runs.push(cur); cur = []; };
+  for (let i = 0; i < raw.length; i++) {
+    const e = raw[i], b = cur[cur.length - 1];
+    if (b && e.t - b.t < g * FAST_GAP) { cur.push(e); continue; }
+    close(); cur = [e];
+  }
+  close();
+  let R = out;
+  for (const run0 of runs) {
+    // 区間の中をそろった所だけにしぼる(間隔・高さ・戻り)
+    const dt = mid(run0.slice(1).map((e, i) => e.t - run0[i].t)), hr = mid(run0.map((e) => e.h));
+    if (hr < h * SMALL) continue;
+    const fit = (e) => e.h >= hr * 0.65 && e.h <= hr * 1.6 && wide(e), pair = (p, e) => e.t - p.t >= dt * 0.7 && e.t - p.t <= dt * 1.4 && Math.min(p.top, e.top) - (e.top - e.h) >= hr * 0.65;
+    const parts = []; let s = [];
+    for (const e of run0) { if (fit(e) && (!s.length || pair(s[s.length - 1], e))) s.push(e); else { parts.push(s); s = fit(e) ? [e] : []; } }
+    parts.push(s);
+    for (const run of parts) {
+      if (run.length < FAST_N) continue;
+      const a = run[0].t - 0.05, z = run[run.length - 1].t + 0.05;
+      if (R.filter((e) => e.t >= a && e.t <= z).length >= run.length) continue;
+      R = [...R.filter((e) => e.t < a || e.t > z), ...run].sort((x, y) => x.t - y.t);
+    }
+  }
+  return R;
+}
 // P: [[秒, 手首の高さ], …]  seen: 竹刀で数えた振りの時刻(秒)。戻り値: 振りの時刻(手首がいちばん高い時)の列
 export function recount(P, seen) {
   let E = [], low = Infinity, up = false, top = 0, at = 0, from = 0;
@@ -49,21 +82,19 @@ export function recount(P, seen) {
     if (y > top) { top = y; at = t; }
     if (y < top - RISE) { E.push({ t: at, h: top - from, top }); up = false; low = y; }
   }
+  const raw = E.slice();
   if (E.length >= 4) {
-    // ふつうの大きさ・間隔は、近くの振り(前後3つずつ)から決める(2027-01-02: ゆっくり・ふつう・早素振り・全力を1回に続けて撮ると、
-    // 全体のふつう(間隔約1秒)に比べて、早素振り(約0.4秒)が「近すぎる」「小さすぎる」で消えていた。42本中38〜39本)
-    const near7 = (A, i, f) => mid(A.slice(Math.max(0, i - 3), i + 4).map(f)), gaps = (A, i) => { const B = A.slice(Math.max(0, i - 3), i + 4); return B.length > 1 ? mid(B.slice(1).map((e, j) => e.t - B[j].t)) : 0; };
-    const hAll = mid(E.map((e) => e.h)); E = E.filter((e, i, A) => e.h >= Math.min(hAll, near7(A, i, (x) => x.h)) * SMALL);
-    const loc = E.map((e, i) => ({ g: gaps(E, i), h: near7(E, i, (x) => x.h) })), out = [];
+    const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
+    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, lo = floorOf(g), near = Math.max(lo, g * NEAR), out = [];
     // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
     // 1本にまとめるときは、高いほうを残す(低いほうを残すと、最後の1本が「止めに来る動き」とみられて消えた)。間は、まとめた中の始めの頂点から測る(次の本物の1本まで巻きこまないように)
     let first = 0;
-    for (const [i, e] of E.entries()) {
-      const { g, h } = loc[i], lo = floorOf(g), near = Math.max(lo, g * NEAR), b = out[out.length - 1];
+    for (const e of E) {
+      const b = out[out.length - 1];
       if (b && e.t - first >= near && e.t - b.t < g * 0.7 && Math.min(b.top, e.top) - (e.top - e.h) < h * SPLIT) { if (e.top > b.top) out[out.length - 1] = e; continue; } // 振りかぶったまま手が頭や腕に隠れて、一瞬だけ低く読めた所
       if (!b || e.t - first >= near || (e.t - first >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) { out.push(e); first = e.t; } else if (e.top > b.top) out[out.length - 1] = e;
     }
-    E = out;
+    E = fastRuns(P, raw, out, g, h);
   }
   // 始めの2〜4つが続く動きで、そのあと大きく間があき、どれもふだんよりはっきり低い: 竹刀を持ち直して構える動きとみて、まとめて外す
   // (2026-12-27 6:49 の録画: 3つ続いてから6秒あけて振り始めた。1つずつ見る下の決まりでは、間が近いので外れなかった)

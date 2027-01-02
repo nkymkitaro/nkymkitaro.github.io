@@ -117,3 +117,19 @@ test('ゆっくりと早素振りを1回に続けて撮っても、早素振り�
   P.push([t, -0.5]);
   assert.equal(recount(P, []).length, 30);
 });
+
+// 審査で足した形(2027-01-02)。山の列 [時刻, 頂点, 幅] から手首の高さを作る。dips: 頂点の途中のへこみ [時刻, 深さ, 幅]
+const mk = (M, { hz = 30, dips = [], low = -0.5 } = {}) => { const end = Math.max(...M.map((m) => m[0])) + 1, P = []; for (let t = 0; t < end; t += 1 / hz) { let y = low; for (const [a, h, w] of M) y = Math.max(y, low + (h - low) * Math.max(0, Math.cos(Math.min(1, Math.abs(t - a) / w) * Math.PI / 2))); for (const [a, d, w] of dips) y -= d * Math.max(0, 1 - Math.abs(t - a) / w); P.push([t, y]); } return P; };
+const row = (n, g, h = 0.5, w = 0.42, t0 = 1) => Array.from({ length: n }, (_, i) => [t0 + i * g, h, w * g]);
+test('休みの間の小さな動き(汗をふく・持ち直す)が続いても数えない', () => {
+  for (const hz of [14, 30]) {
+    const a = row(10, 1), z = a[9][0] + 1.6, b = Array.from({ length: 6 }, (_, i) => [z + i * 0.7, -0.5 + 0.34, 0.3]), c = row(10, 1, 0.5, 0.42, z + 6 * 0.7 + 1.2);
+    assert.equal(recount(mk([...a, ...b, ...c], { hz }), []).length, 20, `骨格${hz}回/秒`);
+  }
+});
+test('頂点が深く割れた振りが続いても、2本に数えない', () => {
+  for (const hz of [14, 30]) {
+    const M = row(24, 1, 0.6, 0.45), dips = M.slice(8, 18).map((m) => [m[0], 0.6, 0.12]);
+    assert.equal(recount(mk(M, { hz, dips }), []).length, 24, `骨格${hz}回/秒`);
+  }
+});
