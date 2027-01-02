@@ -50,13 +50,16 @@ export function recount(P, seen) {
     if (y < top - RISE) { E.push({ t: at, h: top - from, top }); up = false; low = y; }
   }
   if (E.length >= 4) {
-    const h = mid(E.map((e) => e.h)); E = E.filter((e) => e.h >= h * SMALL);
-    const g = E.length > 1 ? mid(E.slice(1).map((e, i) => e.t - E[i].t)) : 0, lo = floorOf(g), near = Math.max(lo, g * NEAR), out = [];
+    // ふつうの大きさ・間隔は、近くの振り(前後3つずつ)から決める(2027-01-02: ゆっくり・ふつう・早素振り・全力を1回に続けて撮ると、
+    // 全体のふつう(間隔約1秒)に比べて、早素振り(約0.4秒)が「近すぎる」「小さすぎる」で消えていた。42本中38〜39本)
+    const near7 = (A, i, f) => mid(A.slice(Math.max(0, i - 3), i + 4).map(f)), gaps = (A, i) => { const B = A.slice(Math.max(0, i - 3), i + 4); return B.length > 1 ? mid(B.slice(1).map((e, j) => e.t - B[j].t)) : 0; };
+    const hAll = mid(E.map((e) => e.h)); E = E.filter((e, i, A) => e.h >= Math.min(hAll, near7(A, i, (x) => x.h)) * SMALL);
+    const loc = E.map((e, i) => ({ g: gaps(E, i), h: near7(E, i, (x) => x.h) })), out = [];
     // 間が近い2つは、頂点が2つに割れた1本(手首があまり戻らない)か、続けて打った2本(連続左右面など。手首が戻る)。戻りの深さで分ける
     // 1本にまとめるときは、高いほうを残す(低いほうを残すと、最後の1本が「止めに来る動き」とみられて消えた)。間は、まとめた中の始めの頂点から測る(次の本物の1本まで巻きこまないように)
     let first = 0;
-    for (const e of E) {
-      const b = out[out.length - 1];
+    for (const [i, e] of E.entries()) {
+      const { g, h } = loc[i], lo = floorOf(g), near = Math.max(lo, g * NEAR), b = out[out.length - 1];
       if (b && e.t - first >= near && e.t - b.t < g * 0.7 && Math.min(b.top, e.top) - (e.top - e.h) < h * SPLIT) { if (e.top > b.top) out[out.length - 1] = e; continue; } // 振りかぶったまま手が頭や腕に隠れて、一瞬だけ低く読めた所
       if (!b || e.t - first >= near || (e.t - first >= lo && Math.min(b.top, e.top) - (e.top - e.h) >= h * BACK)) { out.push(e); first = e.t; } else if (e.top > b.top) out[out.length - 1] = e;
     }

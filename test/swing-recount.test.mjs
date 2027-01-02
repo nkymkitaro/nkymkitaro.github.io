@@ -107,3 +107,13 @@ test('構えて止まったら合図を出す。歩いている・振りかぶ�
   assert.ok(inKamae(P((i) => -0.6 + 0.03 * (i % 2)))); assert.ok(!inKamae(P((i) => -0.8 + 0.05 * i))); assert.ok(!inKamae(P(() => 0.6))); assert.ok(!inKamae(P(() => null))); assert.ok(!inKamae([]));
   assert.ok(!inKamae(P((i) => -0.6 + 0.2 * (i % 2)))); assert.ok(inKamae(P((i) => -0.6 + 0.2 * (i % 2)), true));
 });
+
+test('ゆっくりと早素振りを1回に続けて撮っても、早素振りを消さない(2027-01-02 TSUBAMEと比べて42本中38〜39本だった)', () => {
+  const P = []; let t = 0;
+  const swing = (top, low, dur) => { for (let i = 0; i < 6; i++) P.push([t + dur * i / 12, low + (top - low) * i / 6]); for (let i = 0; i < 6; i++) P.push([t + dur * (6 + i) / 12, top - (top - low) * i / 6]); t += dur; };
+  for (let k = 0; k < 10; k++) swing(0.5, -0.5, 1.0);
+  for (let k = 0; k < 10; k++) swing(0.25, -0.2, 0.4); // 早素振り: 間0.4秒、上下は半分
+  for (let k = 0; k < 10; k++) swing(0.5, -0.5, 1.0);
+  P.push([t, -0.5]);
+  assert.equal(recount(P, []).length, 30);
+});
